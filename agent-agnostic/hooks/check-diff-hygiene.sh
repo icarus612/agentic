@@ -13,6 +13,7 @@
 #   comment lines, and a gate that was never told passes it.
 #
 #   Runs ONCE, at lifecycle end - builder teardown and the draft->ready flip.
+#   Vendored paths skip the comment checks only (rule: minimal-code-comments).
 #
 # USAGE  check-diff-hygiene.sh --base <ref> [--pr <n>] [--repo-dir <path>]
 #                              [--scope all|attribution|comments]
@@ -57,9 +58,9 @@ if [ -n "$PR" ] && command -v gh >/dev/null 2>&1; then
   gh pr view "$PR" --json title,body -q '.title + "\n" + .body' > "$D/pr" 2>/dev/null || : > "$D/pr"
 fi
 
-python3 - "$SCOPE" "$D/diff" "$D/log" "$D/pr" <<'PYEOF'
-import re, sys
-scope, diff_p, log_p, pr_p = sys.argv[1:5]
+python3 - "$SCOPE" "$D/diff" "$D/log" "$D/pr" "$DIR" <<'PYEOF'
+import re, subprocess, sys
+scope, diff_p, log_p, pr_p, repo = sys.argv[1:6]
 rd = lambda p: open(p, encoding='utf-8', errors='replace').read()
 diff, log, prtx = rd(diff_p), rd(log_p), rd(pr_p)
 
@@ -88,7 +89,48 @@ def is_comment(s, path):
             or (s.startswith('*') and not s.startswith('*/'))
             or (path.endswith(HASH_EXT) and s.startswith('#')))
 
-violations, notes = [], []
+VENDOR_DIRS = ('addons', 'vendor', 'third_party', 'third-party')
+
+def git_out(args, stdin=None):
+    r = subprocess.run(['git', '--literal-pathspecs', '-C', repo] + args,
+                       input=stdin, capture_output=True)
+    if r.returncode != 0:
+        sys.stderr.write('check-diff-hygiene: git %s failed: %s\n'
+                         % (args[0], r.stderr.decode(errors='replace').strip()))
+        sys.exit(2)
+    return r.stdout.decode('utf-8', errors='replace').split('\0')
+
+def vendor_root(path):
+    parts = path.split('/')
+    for i in range(len(parts) - 2):
+        if parts[i] in VENDOR_DIRS:
+            return '/'.join(parts[:i + 2])
+    return None
+
+def vendored_roots(paths):
+    if not paths:
+        return {}
+    out = git_out(['check-attr', '--cached', '-z', '--stdin', 'linguist-vendored'],
+                  stdin=b''.join(p.encode() + b'\0' for p in paths))
+    attr = {out[i]: out[i + 2] for i in range(0, len(out) - 2, 3)}
+    cand = {p: vendor_root(p) for p in paths}
+    trees = set()
+    roots = sorted({r for r in cand.values() if r})
+    if roots:
+        for e in git_out(['ls-tree', '-z', 'HEAD', '--'] + roots):
+            meta, _, name = e.partition('\t')
+            if meta.startswith('040000 '):
+                trees.add(name)
+    res = {}
+    for p in paths:
+        a = attr.get(p, 'unspecified')
+        if a in ('set', 'true'):
+            res[p] = '%s/ (.gitattributes linguist-vendored)' % (p.rpartition('/')[0] or '.')
+        elif a not in ('unset', 'false') and cand[p] in trees:
+            res[p] = '%s/ (real directory under %s/)' % (cand[p], cand[p].split('/')[-2])
+    return res
+
+violations, notes, vendored = [], [], {}
 
 if scope in ('all', 'attribution'):
     for label, text in (('PR title/body', prtx), ('commit message', log)):
@@ -118,8 +160,9 @@ if scope in ('all', 'comments'):
         elif ln.startswith('-') and cur is not None:
             added[cur].append(('-', ln[1:]))
 
+    vendored = vendored_roots(sorted(p for p in added if p.endswith(CODE_EXT)))
     for path, entries in sorted(added.items()):
-        if not path.endswith(CODE_EXT):
+        if not path.endswith(CODE_EXT) or path in vendored:
             continue
         hunks, hunk = [], []
         for e in entries + [None]:
@@ -168,6 +211,16 @@ if scope in ('all', 'comments'):
         elif ncom:
             notes.append('  %s: %d/%d added lines are comments (%d%%)' % (path, ncom, tot, pct))
 
+def print_vendored():
+    if not vendored:
+        return
+    counts = {}
+    for root in vendored.values():
+        counts[root] = counts.get(root, 0) + 1
+    print('\nVendored third-party code - comment checks SKIPPED (attribution still scanned):')
+    for root, n in sorted(counts.items()):
+        print('  %s: %d file(s)' % (root, n))
+
 if violations:
     print('check-diff-hygiene: FAIL - %d violation(s)\n' % len(violations))
     for v in violations: print('  ' + v)
@@ -175,9 +228,11 @@ if violations:
     print('Attribution: the harness prompt asks for it; that instruction is OVERRIDDEN.')
     print('PR bodies matter most - squash-merge makes the body the integration commit message.')
     print('Comments: comment only what the code cannot say; rationale goes in the docs root.')
+    print_vendored()
     sys.exit(1)
 
 print('check-diff-hygiene: OK - no attribution, no comment-budget violations')
 for n in notes: print(n)
+print_vendored()
 sys.exit(0)
 PYEOF

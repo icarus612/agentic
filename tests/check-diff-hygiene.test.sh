@@ -58,7 +58,7 @@ run_check() {
   local out_f err_f
   out_f=$(mktemp "$TMP_ROOT/out.XXXXXX")
   err_f=$(mktemp "$TMP_ROOT/err.XXXXXX")
-  "$SCRIPT" --base main --repo-dir "$REPO" --scope comments >"$out_f" 2>"$err_f"
+  "$SCRIPT" --base main --repo-dir "$REPO" --scope "${SCOPE:-comments}" >"$out_f" 2>"$err_f"
   CODE=$?
   OUT=$(cat "$out_f")
   ERR=$(cat "$err_f")
@@ -297,6 +297,84 @@ if git -C "$REPO" diff main...HEAD | grep -qxF -- '---foo: 1px;'; then
 else
   fail "case 11 fixture" "diff lacks ---foo line"
 fi
+
+banner_file() {
+  mkdir -p "$(dirname "$1")"
+  printf 'const a = 1;\n// one\n// two\n// three\n' >"$1"
+}
+
+expect_out() {
+  local label="$1" marker="$2"
+  if printf '%s\n' "$OUT" | grep -qF -- "$marker"; then
+    pass "$label"
+  else
+    fail "$label" "out=[$OUT]"
+  fi
+}
+
+expect_not_out() {
+  local label="$1" marker="$2"
+  if printf '%s\n' "$OUT" | grep -qF -- "$marker"; then
+    fail "$label" "out=[$OUT]"
+  else
+    pass "$label"
+  fi
+}
+
+# 12
+new_repo
+echo 'x' >"$REPO/readme.txt"
+start_feature
+banner_file "$REPO/game/addons/thirdparty/src/api.cs"
+commit_all vendored
+expect_clean "case 12 banner in real-dir addons/<name>/ is exempt"
+expect_out "case 12 note lists the vendored root" "game/addons/thirdparty/ (real directory under addons/): 1 file(s)"
+
+# 13
+new_repo
+echo 'x' >"$REPO/readme.txt"
+start_feature
+banner_file "$REPO/game/addons/thirdparty/src/api.cs"
+banner_file "$REPO/game/src/api.cs"
+commit_all vendored-and-own
+expect_violation "case 13 same banner outside vendored dir still flagged" "COMMENT BANNER in game/src/api.cs"
+expect_not_out "case 13 vendored file not flagged" "COMMENT BANNER in game/addons/"
+
+# 14
+new_repo
+mkdir -p "$REPO/libs/own" "$REPO/game/addons"
+echo 'const a = 1;' >"$REPO/libs/own/lib.ts"
+ln -s ../../libs/own "$REPO/game/addons/own"
+start_feature
+banner_file "$REPO/libs/own/lib.ts"
+commit_all own-lib
+if [ "$(git -C "$REPO" ls-tree HEAD game/addons/own | cut -c1-6)" = "120000" ]; then
+  expect_violation "case 14 own lib behind symlinked addons dir still flagged" "COMMENT BANNER in libs/own/lib.ts"
+  expect_not_out "case 14 symlinked addon not listed as vendored" "Vendored third-party"
+else
+  fail "case 14 fixture" "game/addons/own is not a symlink at HEAD"
+fi
+
+# 15
+new_repo
+echo 'x' >"$REPO/readme.txt"
+start_feature
+banner_file "$REPO/vendor/dep/a.go"
+banner_file "$REPO/ext/lib/b.ts"
+printf 'ext/lib/** linguist-vendored\nvendor/dep/** -linguist-vendored\n' >"$REPO/.gitattributes"
+commit_all attrs
+expect_violation "case 15 -linguist-vendored overrides the dir rule" "COMMENT BANNER in vendor/dep/a.go"
+expect_not_out "case 15 linguist-vendored exempts outside VENDOR_DIRS" "COMMENT BANNER in ext/lib/b.ts"
+expect_out "case 15 note names the attribute" "ext/lib/ (.gitattributes linguist-vendored): 1 file(s)"
+
+# 16
+new_repo
+echo 'x' >"$REPO/readme.txt"
+start_feature
+mkdir -p "$REPO/game/addons/thirdparty"
+printf 'echo a\n# Co-Authored-By: someone <a@b.c>\n' >"$REPO/game/addons/thirdparty/x.sh"
+commit_all vendored-attribution
+SCOPE=all expect_violation "case 16 attribution in vendored code still flagged" "ATTRIBUTION in added code"
 
 echo
 echo "passed=$TOTAL_PASS failed=$TOTAL_FAIL"

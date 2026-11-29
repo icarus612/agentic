@@ -30,4 +30,6 @@ Enforcement is mechanical, at the two points where the lifecycle ends:
 - **builder teardown** — `check-diff-hygiene.sh` runs over the lane diff before the exit report is written; a violation is the builder's own defect to fix, not a note to carry forward.
 - **the draft → ready flip** — `pr-ready-hygiene-guard.sh` blocks `gh pr ready` at the harness level, so no agent can route around it by calling `gh` directly.
 
+**Vendored third-party code is out of scope.** This rule judges the project's own code, not a dependency committed verbatim. The comment checks skip a path marked `linguist-vendored` in `.gitattributes`, and a path under `addons/`, `vendor/`, `third_party/` or `third-party/` `<name>/` where `<name>` is a real directory, not a symlink. A symlinked dir pointing at the project's own library is still scanned. `-linguist-vendored` turns the directory rule off for a path. Each skipped root is printed. Attribution is still checked on every path.
+
 Those hooks are the enforcement. This prose only explains what they check and why.
