@@ -403,8 +403,29 @@ run_go_tests() {
         # If this IS a test file, run it directly
         if [[ "$target" =~ _test\.go$ ]]; then
             echo -e "${BLUE}🧪 Running test file directly: $target${NC}" >&2
-            local test_output
-            if ! run_contained test_output "." $GO_TEST_CMD "$target"; then
+            local test_output run_dir="." run_arg="$target"
+            local abs_dir mod_dir
+            if [[ "$target" == /* ]]; then
+                abs_dir=$(dirname "$target")
+            else
+                abs_dir="$CWD_FROM_PAYLOAD/$(dirname "$target")"
+            fi
+            local repo_top
+            repo_top=$(git -C "$abs_dir" rev-parse --show-toplevel 2>/dev/null || true)
+            mod_dir="$abs_dir"
+            while [[ -n "$mod_dir" && ! -f "$mod_dir/go.mod" ]]; do
+                [[ "$mod_dir" == "/" || "$mod_dir" == "." || "$mod_dir" == "$repo_top" ]] && { mod_dir=""; break; }
+                mod_dir=$(dirname "$mod_dir")
+            done
+            if [[ -n "$mod_dir" ]]; then
+                run_dir="$mod_dir"
+                if [[ "$abs_dir" == "$mod_dir" ]]; then
+                    run_arg="."
+                else
+                    run_arg="./${abs_dir#"$mod_dir"/}"
+                fi
+            fi
+            if ! run_contained test_output "$run_dir" $GO_TEST_CMD "$run_arg"; then
                 echo -e "${RED}❌ Tests failed in $target${NC}" >&2
                 echo -e "\n${RED}Failed test output:${NC}" >&2
                 format_test_output "$test_output" "go" >&2

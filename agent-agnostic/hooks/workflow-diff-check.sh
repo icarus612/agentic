@@ -97,13 +97,38 @@ if [ ${#js[@]} -gt 0 ] && [ -x "$root/node_modules/.bin/vitest" ]; then
 fi
 # No local vitest → nothing to run; stay silent (don't block the stop).
 
-# ---- Go: go test on the packages of changed files -------------------------
+# ---- Go: go test per nearest go.mod, on the packages of changed files -----
+# nearest_go_mod <repo-relative-dir>: prints the module dir (relative, "." for
+# the root), walking up to and never above $root; returns 1 when none.
+nearest_go_mod() {
+  local d=$1
+  while :; do
+    [ -f "$d/go.mod" ] && { printf '%s\n' "$d"; return 0; }
+    [ "$d" = "." ] && return 1
+    d=$(dirname -- "$d")
+  done
+}
 if [ ${#go[@]} -gt 0 ] && command -v go >/dev/null 2>&1; then
-  pkgs=()
-  while IFS= read -r line; do pkgs+=("$line"); done \
-    < <(printf '%s\n' "${go[@]}" | xargs -n1 dirname | sort -u | sed 's|^|./|')
-  out=$(go test "${pkgs[@]}" 2>&1) \
-    || add_fail "go test ($root)" "$(printf '%s\n' "$out" | tail -30)"
+  pairs=""
+  for f in "${go[@]}"; do
+    pd=$(dirname -- "$f")
+    mod=$(nearest_go_mod "$pd") || continue
+    if [ "$mod" = "." ]; then rel="./$pd"
+    elif [ "$pd" = "$mod" ]; then rel="."
+    else rel="./${pd#"$mod"/}"; fi
+    pairs+="$mod"$'\t'"$rel"$'\n'
+  done
+  pairs=$(printf '%s' "$pairs" | sort -u)
+  mods=$(printf '%s\n' "$pairs" | cut -f1 | grep -v '^$' | sort -u)
+  while IFS= read -r mod; do
+    [ -n "$mod" ] || continue
+    pkgs=()
+    while IFS= read -r line; do pkgs+=("$line"); done \
+      < <(printf '%s\n' "$pairs" | awk -F'\t' -v m="$mod" '$1 == m { print $2 }')
+    if [ "$mod" = "." ]; then label="$root"; else label="$root/$mod"; fi
+    out=$(cd "$root/$mod" && go test "${pkgs[@]}" 2>&1) \
+      || add_fail "go test ($label)" "$(printf '%s\n' "$out" | tail -30)"
+  done <<< "$mods"
 fi
 
 # ---- Python: pytest on changed test files / dirs of changed sources -------

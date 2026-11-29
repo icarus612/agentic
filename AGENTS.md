@@ -9,6 +9,7 @@ agentic/
 ├── agent-agnostic/            ← GLOBAL: bound to no technology (ENTRY POINTS, WORKERS, and forks/gates)
 │   ├── rules/                 the always-on set (verify-dont-assume, push-policy, …)
 │   ├── skills/                dae (/dae — router + workflow siblings), orchestrate (/orchestrate),
+│   │                          pixel-art (/pixel-art, user-invoked, not dae),
 │   │                          explore, init-workspace, review-*, document-local, push-pr
 │   ├── agents/                planner.md (+ planner/plan-*.md modules), builder.md,
 │   │                          coder.md, documenter.md, contract-tester.md, committee.md

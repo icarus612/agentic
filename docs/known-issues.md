@@ -186,3 +186,24 @@ worktree's removal to the termination of the agents working in it.
 
 **Status.** No plan. Follow-ups: F1 (migrate mythic-made onto this hook, separate run in
 that repo), F2 (Antigravity wiring).
+
+## `lane-artifact-shell-guard.sh` false-positives on `2>&1` and `$VAR` redirect targets
+
+**Limitation.** The guard denies harmless shell commands that contain `2>&1` (read as a write to a
+file named `1`) or a redirect whose target starts with a `$VAR`. During the `pixel-art-skill` run
+builders had to rerun such commands without the redirect.
+
+**Source.** `agent-agnostic/hooks/lane-artifact-shell-guard.sh`.
+
+**Status.** Open, not fixed in the `pixel-art-skill` run, no plan yet.
+
+## Installed Stop hook fails on nested Go modules until sync
+
+**Limitation.** The `smart-test.sh` and `workflow-diff-check.sh` fix (Go tests run from the nearest
+`go.mod`, see `pipeline.md`) lives in the repo only. Until `push-main` lands it and `sync-install.sh`
+copies it, the INSTALLED `Stop` hook still blocks with "cannot find main module" on nested Go modules
+such as `agent-agnostic/skills/pixel-art`.
+
+**Source.** `agent-agnostic/hooks/smart-test.sh`, `agent-agnostic/hooks/workflow-diff-check.sh`.
+
+**Status.** Resolves itself on the next `push-main` plus `sync-install`; remove this entry then.

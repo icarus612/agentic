@@ -47,7 +47,8 @@ agentic/
 │   ├── rules/                 #   the always-on set (10)
 │   ├── skills/                #   the 9 tech-agnostic forks/gates, plus dae (router +
 │   │                          #   workflows.yaml type table + middle files +
-│   │                          #   report-skeleton.md) and orchestrate
+│   │                          #   report-skeleton.md) and orchestrate; plus pixel-art, a
+│   │                          #   standalone user-invoked Go skill (see below)
 │   ├── hooks/                 #   smart-lint, smart-test, ntfy, … (settings.json-wired),
 │   │                          #   plus workflow-setup.sh, resolve-config.sh, resolve-type.sh,
 │   │                          #   resolve-anchor.sh, sync-install.sh, scope-writes.sh,
@@ -67,6 +68,14 @@ agentic/
 ├── tests/                     # contract tests (13 suites) for the lifecycle + scope-verification scripts
 └── docs/                      # meta-docs about the repo (this tree)
 ```
+
+`agent-agnostic/skills/pixel-art/` is the one skill outside the dae pipeline: a
+standalone, user-invoked pixel-art generator (Go, stdlib only, nested module
+`pixelart` with its own `go.mod`). It builds role-structured palettes with OKLCH
+5-shade ramps, supports fixed palettes (`pico8`, `gb4`), draw and pixelate paths,
+and emits indexed PNG frames, sheets, GIFs and previews plus a `check` colour
+audit. Its procedure lives in its own
+[`SKILL.md`](../agent-agnostic/skills/pixel-art/SKILL.md); this page does not repeat it.
 
 See [`pipeline.md`](pipeline.md) for the dae pipeline and
 [`tool-based.md`](tool-based.md) for the tech layers.

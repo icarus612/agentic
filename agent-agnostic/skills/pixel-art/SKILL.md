@@ -1,0 +1,116 @@
+---
+name: pixel-art
+description: Make pixel art (still or animated) at 16x16, 32x32, or 64x64 with a hard cap on base colors and a role-structured palette (primary, secondary, tertiary, a contrasting accent for each, neutrals, optional aux). Invoke as /pixel-art, or when asked for pixel art, a sprite, a sprite animation, or 16/32/64 px art. Draw a sprite file by hand or pixelate a supplied image. Not part of the dae workflow.
+domain: universal
+rules: [verify-dont-assume, model-policy]
+model: sonnet
+model-fallback: [gemini-pro]
+---
+
+# pixel-art
+
+Staged procedure. A Go tool, `pixelart`, validates and renders; you write the sprite file or hand it an image. Only **base colors** count toward the limit. **Shades are free.**
+
+## 0. Build
+
+Run every time (incremental):
+
+```
+go build -C <skill base dir> -o "${XDG_CACHE_HOME:-$HOME/.cache}/pixel-art/pixelart" ./cmd/pixelart
+```
+
+`<skill base dir>` is the directory this file is in. If Go is missing, stop and tell the user. Below, `pixelart` means that binary.
+
+## 1. Brief
+
+Fix: subject, size (16, 32, or 64), frame count, any held item. Base-color budget = `size/4 + 4` (16: 8, 32: 12, 64: 20). `max_colors` is optional in the file (allowed 2..size); it defaults from size.
+
+## 2. Palette by role
+
+A palette is 6 mains/accents + neutrals + aux. Each is one **ramp**: a base hex plus up to 5 shades (`darker`, `dark`, `base`, `light`, `lighter`). The base shade is your hex exactly; the others are generated.
+
+- **Mains by area:** `primary` = largest material (a knight's armor), `secondary` = next (a cape), `tertiary` = third (a belt, hair).
+- **One accent per main** (`primary_accent`, `secondary_accent`, `tertiary_accent`) that sticks out against it: complementary or split-complementary hue, or the same hue with a big lightness jump. Run `pixelart accent <#RRGGBB of the main>` and pick a candidate. Contrast below 0.20 is rejected.
+- **Neutrals:** 1-2 ramps, typically a near-black outline and/or a near-white highlight. Black can only go lighter, white only darker (a shade that would collide has no color; declaring a key for it is an error).
+- **Aux:** 0-6 ramps, only for held items or effects (a blue fireball, a sword). Skip aux at 16 px (warning).
+- **Budget (base colors):**
+
+| Size | Mains + accents | Neutrals | Aux | Total |
+|---|---|---|---|---|
+| 16 | 6 | 1-2 | 0 | 7-8 |
+| 32 | 6 | 1-2 | up to 4 | up to 12 |
+| 64 | 6 | 1-2 | up to 6 | role cap 14 |
+
+- **Role mode never exceeds 14 base colors** and needs a limit of at least 7. Below 7, use fixed mode.
+- **Shades are free:** preview a ramp with `pixelart ramp <#RRGGBB> [--step S] [--hue-shift D]` (unavailable shades print `-`; `step` 0.04-0.20, `hue_shift` 0-20) and use as many of the 5 as reads well. The total rendered color count is reported, not limited.
+- **Fixed mode** (`"mode": "fixed"`) is for exact palettes or presets (`pico8`, `gb4`) only: a flat list of colors, no ramps, count 1..limit. `pixelart palettes` lists presets.
+
+## 3. Make
+
+**Draw:** write `./pixel-art/<name>/<name>.sprite.json` in role mode:
+
+```json
+{
+  "name": "knight",
+  "size": 16,
+  "mode": "roles",
+  "max_colors": 8,
+  "roles": {
+    "primary":          {"base": "#5a6988", "keys": {"darker": "a", "dark": "b", "base": "c", "light": "d"}},
+    "primary_accent":   {"base": "#e4a672", "keys": {"base": "e", "light": "f"}},
+    "secondary":        {"base": "#b13e53", "keys": {"dark": "g", "base": "h"}},
+    "secondary_accent": {"base": "#38b764", "keys": {"base": "i"}},
+    "tertiary":         {"base": "#8b5a2b", "keys": {"base": "j"}},
+    "tertiary_accent":  {"base": "#73eff7", "keys": {"base": "l"}},
+    "neutrals": [{"name": "outline", "base": "#000000", "keys": {"base": "k", "light": "m"}}],
+    "aux": []
+  },
+  "frames": [{"duration_ms": 150, "rows": ["....kkkkkkkk....", "..."]}]
+}
+```
+
+Abbreviated: `rows` must hold exactly `size` strings of exactly `size` characters. Ramp objects take optional `name`, `step`, `hue_shift` and a required `keys`. Fixed mode:
+
+```json
+{"name": "gbslime", "size": 16, "mode": "fixed", "colors": [{"key": "0", "color": "#0f380f"}], "frames": [{"duration_ms": 150, "rows": ["0000000000000000", "..."]}]}
+```
+
+Rules: a key is one printable ASCII character 0x21-0x7E except `.`, `"`, `\`; `.` is transparent; keys are unique; `duration_ms` is 20..10000; hex is `#RRGGBB`; at least 1 frame.
+
+**Pixelate** (you cannot generate an image yourself; the user must supply one):
+
+```
+pixelart quantize <img>... --size 16|32|64 [--mode roles|fixed] [--colors N] [--palette <preset|file>] [--dither none|fs] [--resample box|nearest] [--alpha-threshold 0..255] [--duration-ms D] [--name S] [--out <file>]
+```
+
+Each image is one frame; all share one palette. `--colors` is the base budget (default size/4+4, at most size; role mode needs 7 or more). `--palette` implies fixed mode; default mode is `roles`. Output is the same sprite file, so touch it up by hand.
+
+## 4. Validate
+
+```
+pixelart validate <file>
+```
+
+Exit 0 valid (warnings plus limit in effect, base count, and total rendered colors on stderr); exit 1 one line per problem; exit 2 usage error. Fix every problem. Never raise `max_colors` or drop a role to get past an error without the user agreeing.
+
+## 5. Render
+
+```
+pixelart render <file> [--out <dir>] [--scale N] [--no-gif] [--no-sheet]
+```
+
+Refuses an invalid sprite; there is no bypass. Default out `./pixel-art/<name>/`. Writes `<name>-f<NN>.png` per frame, `<name>-sheet.png`, `<name>.gif` (2+ frames), and an `@<N>x` upscaled copy of each (default N = 512/size, `--scale` 1..64).
+
+## 6. Look
+
+Read the `@<N>x` PNG (and the sheet). Judge silhouette, contrast, shading, and animation. Edit the sprite file and return to 4. Iterate until it reads well.
+
+## 7. Export
+
+Report the output paths, then:
+
+```
+pixelart check <png> --sprite <file> [--max-colors N]
+```
+
+Prints the distinct opaque color count; exit 1 if over `--max-colors` or if any opaque pixel is outside the sprite's palette.
