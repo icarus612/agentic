@@ -196,14 +196,3 @@ builders had to rerun such commands without the redirect.
 **Source.** `agent-agnostic/hooks/lane-artifact-shell-guard.sh`.
 
 **Status.** Open, not fixed in the `pixel-art-skill` run, no plan yet.
-
-## Installed Stop hook fails on nested Go modules until sync
-
-**Limitation.** The `smart-test.sh` and `workflow-diff-check.sh` fix (Go tests run from the nearest
-`go.mod`, see `pipeline.md`) lives in the repo only. Until `push-main` lands it and `sync-install.sh`
-copies it, the INSTALLED `Stop` hook still blocks with "cannot find main module" on nested Go modules
-such as `agent-agnostic/skills/pixel-art`.
-
-**Source.** `agent-agnostic/hooks/smart-test.sh`, `agent-agnostic/hooks/workflow-diff-check.sh`.
-
-**Status.** Resolves itself on the next `push-main` plus `sync-install`; remove this entry then.

@@ -220,7 +220,7 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   timeout too. `tests/hook-registrations.test.sh` asserts the inequality.
   In Go mode it runs `go test` from the nearest `go.mod` walking up from the
   changed file, bounded at the repo root, so nested modules (such as
-  `agent-agnostic/skills/pixel-art`) are tested instead of failing with
+  a module in a subdirectory of a repo with no root `go.mod`) are tested instead of failing with
   "cannot find main module". `workflow-diff-check.sh` resolves its Go test
   directory the same way.
 - Every `PreToolUse`, `PostToolUse` and `Stop` handler in `settings.json`

@@ -9,17 +9,33 @@ model-fallback: [gemini-pro]
 
 # pixel-art
 
-Staged procedure. A Go tool, `pixelart`, validates and renders; you write the sprite file or hand it an image. Only **base colors** count toward the limit. **Shades are free.**
+Staged procedure. A Go tool, `pixelart`, from the private repo `icarus612/pixel-art-builder`, validates and renders; you write the sprite file or hand it an image. Only **base colors** count toward the limit. **Shades are free.**
 
-## 0. Build
+## 0. Install
 
-Run every time (incremental):
+If `command -v pixelart` finds it, use it. Otherwise look in the Go install dir: `$(go env GOBIN)/pixelart`, or `$(go env GOPATH)/bin/pixelart` when GOBIN is empty.
+
+If neither exists, install only then:
 
 ```
-go build -C <skill base dir> -o "${XDG_CACHE_HOME:-$HOME/.cache}/pixel-art/pixelart" ./cmd/pixelart
+GOPRIVATE=github.com/icarus612/* go install github.com/icarus612/pixel-art-builder/cmd/pixelart@main
 ```
 
-`<skill base dir>` is the directory this file is in. If Go is missing, stop and tell the user. Below, `pixelart` means that binary.
+`@main` is the release (no version tags).
+
+Stop and tell the user if `go` is missing or older than 1.22, or if the install fails fetching the private module. Do not retry. Name both fixes:
+
+```
+gh auth setup-git
+```
+
+```
+git config --global url."git@github.com:".insteadOf https://github.com/
+```
+
+The skill never changes git config. To update, rerun the install line.
+
+Below, `pixelart` means that binary (the resolved path).
 
 ## 1. Brief
 

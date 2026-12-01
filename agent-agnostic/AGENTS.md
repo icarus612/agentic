@@ -98,7 +98,7 @@ inline inside the `documenter` agent's own turn (see that agent's row in
 |---|---|---|
 | **`dae`** | `/dae [--type\|-t <t>]` | The router: resolves the request to ONE of twelve types — build (`feature\|bugfix\|rework\|migration\|hotfix`), `live` (alias `adhoc` — an ad-hoc conversational build), `diagnose` (aliases `debug`, `triage` — breaking: these used to reach `bugfix`), `sync`, `map`, `analyze` (`map`'s own type, no longer a `document` alias), `document` (alias `doc`), `prove` (alias `disprove` — states a claim, gathers evidence, then dispatches a cold pass that must try to refute it) — whose `pipeline` axis selects the middle file it follows. Shared setup/ship stages, gate caps, kickback reason-code routing. |
 | **`orchestrate`** | `/orchestrate` | Generic task coordinator: decompose any multi-part task, delegate to subagents, verify and synthesize. Not tied to the dae pipeline. |
-| **`pixel-art`** | `/pixel-art` | Make 16/32/64 px pixel art, still or animated, with a hard base-color limit and a role-structured palette (draw a sprite file or pixelate an image). User-invoked; not part of the dae pipeline. |
+| **`pixel-art`** | `/pixel-art` | Make 16/32/64 px pixel art, still or animated, with a hard base-color limit and a role-structured palette (draw a sprite file or pixelate an image). User-invoked; not part of the dae pipeline. Installs the `pixelart` tool from the private repo `icarus612/pixel-art-builder` (`@main`) on first use. |
 
 ## `agents/` — worker agents
 
