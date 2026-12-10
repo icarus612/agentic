@@ -21,7 +21,7 @@ tool-based/<tech>/
 
 ## Status
 
-Seven layers have real content; six are placeholder stubs (an `AGENTS.md`
+Eight layers have real content; six are placeholder stubs (an `AGENTS.md`
 containing only a `_TODO` line):
 
 | Tech | Status | Rules | Skills |
@@ -33,6 +33,7 @@ containing only a `_TODO` line):
 | `godot` | **real** | `gdscript-standards` | `generate-hex-neighbors`, `run-godot-test` |
 | `medusa` | **real** | — | `medusa-api` |
 | `confluence` | **real** | `external-storage-cap` | `document-confluence` |
+| `github` | **real** | — | — (`ci/rulesets/`: importable branch rulesets) |
 | `bash` | stub | — | — |
 | `git` | stub | — | — |
 | `go` | stub | — | — |
