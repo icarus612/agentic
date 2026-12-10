@@ -59,7 +59,7 @@ a rule.
 | `optional-inputs-are-not-dead-code` | A prop/argument/option no current caller passes is flexibility, not dead code. Never flag it, propose removing it, or document it as "unused". Dead code means unreachable or superseded code. |
 | `respect-versions-and-conventions` | Use idioms correct for the installed MAJOR version; project conventions are hard constraints. |
 | `tech-agnostic` | Never assume or hard-code a stack; discover it, then load the skills whose `domain:` names it. |
-| `push-policy` | Two modes by whether the repo has `dev`: WITH dev, dev is the integration branch (remote squash-merged PRs) and main is off-limits except an authorized hotfix; WITHOUT dev, main is the integration branch, squash-merged locally and pushed. Always: squash, ask before every push, never force-push, never commit on the integration branch. |
+| `push-policy` | Two modes by whether the repo has `dev`: WITH dev, dev is the integration branch (remote squash-merged PRs) and main is off-limits except an authorized hotfix; WITHOUT dev, main is the integration branch, squash-merged locally and pushed. Always: squash (except dev → main PRs, which use a merge commit), ask before every push, never force-push, never commit on the integration branch. |
 | `model-policy` | Each skill declares `model:` plus an ordered `model-fallback:`. |
 | `artifact-locations` | Where docs, plans and their records, worktrees, and the base branch resolve from (config-resolved) — and how the docs target selects the documentation skill. |
 | `doc-format` | How docs are structured and placed. |
@@ -165,12 +165,12 @@ auto-allows `-d` deletes of workflow-namespace branches tied to the
 project's workflows dir and plain removals of lane-child worktrees
 (`-l<n>` under the workflows dir; parents still prompt), no opinion on
 everything else — note `-d` refuses any SQUASH-merged branch, since squash
-leaves no merge ancestry and `push-policy` makes squash universal, so on a
+leaves no merge ancestry and `push-policy` squash-merges every PR into the integration branch, so on a
 landed branch the real delete is `git branch -D`, which is NOT auto-allowed
 and prompts; that prompt is the safety check, and the content diff against
 the base is what establishes the branch landed), and `branch-squash-guard.sh`
 (`PreToolUse` on `Bash` and the write tools — enforces this user's two-mode
-dev/main squash-only branch policy per `push-policy`; mode is detected per
+dev/main branch policy per `push-policy`; mode is detected per
 invocation from the target repo, never a static toggle), and
 `workflow-dev-server.sh` (`PreToolUse` and `PostToolUse` on `Bash`, unscoped;
 starts the project's own dev server per build worktree and stops it on
