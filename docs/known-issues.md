@@ -107,6 +107,22 @@ that rewords a few existing comment lines can trip `COMMENT DENSITY` or `COMMENT
 
 **Status.** Resolved (agentic run `agentic-guard-fixes`, 2026-11-05). Within a hunk, reworded comment lines are paired with the removed ones and only unpaired added comment lines count. A pure reword passes; a new banner in one hunk still fails.
 
+## `pr-ready-hygiene-guard.sh`: scanned the cwd branch, not the named PR
+
+**Limitation.** The guard resolved its base and diff from the cwd repo rather than from the PR the
+command named, so a flip of another PR (or of a PR from another repo, via `-R`) was judged against
+the wrong branch, or not judged at all. It also never scanned the PR title or body, which become the
+squash commit message, and it failed open: a missing scanner, an unresolvable PR or a parser crash
+let the command through.
+
+**Source.** `agent-agnostic/hooks/pr-ready-hygiene-guard.sh`, `agent-agnostic/hooks/check-diff-hygiene.sh`
+(`--gh-repo`, `--remote`). Behaviour is described in `pipeline.md`.
+
+**Status.** Resolved (agentic run `pr-ready-guard-target`, 2026-12-11). Each target is resolved via
+`gh` and scanned locally or remotely, and every failure path blocks. Two limits remain: `cd` tracking
+covers only a leading `cd` and the pre-filter misses `$(...)`, `bash -c` and `VAR=1 cmd` forms; and
+the installed `~/.claude/hooks/` copies stay the old guard until `sync-install.sh` is run after merge.
+
 ## Hook `timeout` fails open, and `if` cannot narrow the write-tool and builder hooks
 
 **Limitation.** Every `PreToolUse`/`PostToolUse`/`Stop` handler in `settings.json` now has an

@@ -234,6 +234,32 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   on `Stop` stops the hook running); `smart-lint`, `smart-test`,
   `claude-install-drift` and `lane-bind-on-launch` are unscoped because `if`
   does not match their calls (see `known-issues.md`). The test pins this.
+- `pr-ready-hygiene-guard.sh` (`PreToolUse` on Bash) gates the draft-to-ready PR
+  flip. It judges each PR the command names, never the cwd branch. Each target
+  (number, URL or branch, plus any `-R`/`--repo` value) is resolved through `gh`
+  to its repo, head commit and base. It then picks one of two scans:
+  - **Local full scan** (attribution in the PR title, body and diff, plus the
+    comment checks): only when the origin repo matches the target repo, a
+    worktree sits at the PR's head commit, and `origin/<base>` is present there.
+    It runs `check-diff-hygiene.sh --base origin/<base> --repo-dir <worktree>
+    --pr <n> --gh-repo <owner/repo> --scope all`.
+  - **Remote scan** (attribution only, no checkout; comment checks need a local
+    tree): every other case. It runs `check-diff-hygiene.sh --remote --pr <n>
+    --gh-repo <owner/repo>`.
+
+  The guard fails closed. A missing scanner, an unresolvable PR (including `-R`
+  or `--repo` with no value), a parser failure (the parser must print its `done`
+  sentinel) or a scanner exit of 2 all block. Only a clean scanner exit lets the
+  command through; `--help` and `--undo` forms carry no target and pass.
+  Scanner flags: `--gh-repo <owner/repo>` points every `gh` call at that repo (a
+  `HOST/OWNER/REPO` value passes through unchanged); `--remote` selects the
+  attribution-only scan and requires `--pr` and `--gh-repo`; `--scope comments`
+  is rejected with it. With `--pr`, a failed `gh` lookup now exits 2 instead of
+  skipping the PR text.
+  Known limits: `cd` is tracked only as a leading `cd`, and the command
+  pre-filter misses `$(...)`, `bash -c` and `VAR=1 cmd` forms, so a flip written
+  that way is not seen. The installed copies under `~/.claude/hooks/` change
+  only when `agent-agnostic/hooks/sync-install.sh` is run after merge.
 - `build-dispatch.md` step 5 runs `git -C <parent> status --porcelain` after each
   lane-child removal; a non-empty result stops the schedule as an unclaimed write.
 - Wired: `workflow-diff-check.sh` (`Stop`, global via `settings.json`;

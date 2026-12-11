@@ -11,12 +11,12 @@ Earlier the same day the user had declined that change ("No just get all pr's re
 ## Phase syllabus
 
 - [ ] Phase 1: Regression tests (red first)
-  - [ ] 1.1: Guard contract test + scanner remote/gh-repo cases, observed red
+  - [x] 1.1: Guard contract test + scanner remote/gh-repo cases, observed red
 - [ ] Phase 2: Fix
-  - [ ] 2.1: `check-diff-hygiene.sh` — `--gh-repo`, `--remote`, fail-closed `--pr`   (after: 1.1)
-  - [ ] 2.2: `pr-ready-hygiene-guard.sh` — resolve each named PR, local-or-remote scan, fail closed   (after: 2.1)
+  - [x] 2.1: `check-diff-hygiene.sh` — `--gh-repo`, `--remote`, fail-closed `--pr`   (after: 1.1)
+  - [x] 2.2: `pr-ready-hygiene-guard.sh` — resolve each named PR, local-or-remote scan, fail closed   (after: 2.1)
 - [ ] Phase 3: Verify
-  - [ ] 3.1: Full test suite green, scanner clean on this branch's own diff   (after: 2.2)
+  - [x] 3.1: Full test suite green, scanner clean on this branch's own diff   (after: 2.2)
 
 Serial, one lane: every subphase touches the same two hooks or their tests, and 2.2 calls the scanner interface 2.1 defines.
 
