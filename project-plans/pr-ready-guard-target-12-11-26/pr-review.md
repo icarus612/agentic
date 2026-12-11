@@ -65,3 +65,27 @@ Severity profile: none supplied. Checks: origin/main is an ancestor of HEAD; ver
 ### Open questions
 
 - None. The quoted-mention question from round 2 is answered by the implementation (quoted non-executing mentions pass: `echo "<flip>"` and `git commit -m "<flip>"` return rc=0); keep that behaviour when closing the findings above.
+
+## Round 4 — 12-11-26
+
+```
+verdict: rejected
+next: impl-wrong
+blocking: 4
+non-blocking: 1
+```
+
+Severity profile: none supplied. Checks: origin/main fetched and is an ancestor of HEAD; verify-run-scope.sh: "OK: all 10 changed files claimed by 1 exit report(s) or harness-owned"; tests/pr-ready-hygiene-guard.test.sh passed=429 failed=0; tests/check-diff-hygiene.test.sh passed=43 failed=0. Probes ran from a script file against the branch guard (rc=0 means let through) with a cwd that has no PR, so any rc=0 is an unscanned pass.
+
+### Findings
+
+- [resolved] Round 3 bypass forms all block (rc=2): `sudo -u root bash -c`, `timeout 5 bash -c`, `nice -n 5 sh -c`, `env -i bash -c`, `bash -o pipefail -c`, `xargs ... sh -c`, `find -exec sh -c`, `echo "<flip>" | bash`, `source <(echo "<flip>")`, and the backslash-newline split. Must-pass mentions still pass (rc=0): `echo`, `git commit -m`, `git log --grep`, `grep`, `gh pr create --title`, `--help`. D4's allowlist, one-quoted-token rule and basename executor check are implemented as written for these forms.
+- [blocking] agent-agnostic/hooks/pr-ready-hygiene-guard.sh (`drop_redirects`, called from the tokenising loop in `process`). A here-string drops its payload with the redirect target before the phrase test, so `bash <<< "<flip> 5"` and `bash <<< '<flip> 5'` return rc=0: a real flip passes unscanned. Round 3 recorded here-string payloads as blocking, so this is a regression from the D4 rewrite. The segment keeps only `bash`, the `ready_re.search(" ".join(raw))` test fails, and nothing is emitted. Fix: test the phrase on the pre-drop segment (or on the redirect targets) and block, or treat a here-string target as a payload to process.
+- [blocking] agent-agnostic/hooks/pr-ready-hygiene-guard.sh (`has_subst`). It treats any `'` as opening a single-quoted span even inside double quotes, so an apostrophe hides a substitution: `echo "it's $(<flip> 5)"` and `echo "don't" "$(<flip> 5)"` return rc=0. The shell runs the flip, while the segment is `echo` with the phrase whole inside one quoted token, so it passes the allowlist. Fix: track double-quote state in `has_subst` (a `'` inside `"..."` is literal), or block any allowlisted mention whose token contains `$(` or a backtick.
+- [blocking] agent-agnostic/hooks/pr-ready-hygiene-guard.sh (pre-filter `grep -qE 'gh\s+pr\s+ready\b'` on the raw command, before tokenising). A flip with shell quoting or a variable in the command word never matches the pre-filter, so the guard exits 0 before parsing: `"gh" pr ready 5`, `'gh' pr ready 5`, `gh pr re""ady 5`, `g""h pr ready 5` and `X=gh; $X pr ready 5` all return rc=0. The tokenizer would reconstruct the phrase, but it is never reached. D4 lists only other interpreters and file-then-execute as accepted limits; this is neither, and docs/pipeline.md and docs/known-issues.md say the pre-filter "matches the phrase anywhere on the line". Fix: run the tokenised check on any command that contains `gh` and `ready` as words (or tokenise first and apply the phrase test to the joined tokens), or add these quoting forms to the documented limits with a user decision.
+- [blocking] agent-agnostic/hooks/pr-ready-hygiene-guard.sh (`runs_code`, later-segment executor check). It inspects only `seg[0]` after prefix stripping, so a shell reached through a compound or variable is not seen. rc=0 for `echo "<flip> 5" | (bash)`, `| { bash; }`, `&& (bash)`, `| $SHELL`, `| "$BASH"`, `| if true; then bash; fi`, `| while read l; do bash; done`, `| coproc bash`, `| busybox sh`, `| busybox ash`, `| rbash`, `| bash-5`, `| !bash`, `| ssh localhost`. The shells in D4's list are covered only when they are the first word of a segment. The accepted limit names other interpreters (`awk`, `python3`, `perl`, `node`); a shell (`bash`, `$SHELL`) behind `(`, `{`, a keyword or a variable is not that limit, and the docs claim the check covers `bash`, `sh`, etc. Fix: scan every token of each later segment (by basename) for an executor, and treat a variable or `$`-prefixed command word as an executor; or block any allowlisted mention followed by a segment that is not itself an allowlisted mention.
+- [non-blocking] docs/known-issues.md and docs/pipeline.md otherwise match the code (prefix set, allowlist, depth cap, cd tracking, `<(`/`>(` blocking, accepted limits). `echo "<flip>" > x.sh; bash x.sh` in a single call blocks (stricter than the documented cross-call limit), which is fine. Once the findings above are fixed, the "quoted mention ... no later segment may run a shell" sentence needs rewording to the final rule.
+
+### Open questions
+
+- None. All four blocking findings are observed rc=0 results, not inference; the repro command lines are above.
