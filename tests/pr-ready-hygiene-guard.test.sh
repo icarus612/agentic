@@ -1,0 +1,350 @@
+#!/usr/bin/env bash
+# Contract tests for agent-agnostic/hooks/pr-ready-hygiene-guard.sh (stub gh, no network).
+
+set -uo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+GUARD="$REPO_ROOT/agent-agnostic/hooks/pr-ready-hygiene-guard.sh"
+SCANNER="$REPO_ROOT/agent-agnostic/hooks/check-diff-hygiene.sh"
+
+TOTAL_PASS=0
+TOTAL_FAIL=0
+TMP_ROOT=$(mktemp -d)
+trap 'rm -rf "$TMP_ROOT"' EXIT
+
+pass() {
+  echo "PASS: $1"
+  TOTAL_PASS=$((TOTAL_PASS + 1))
+}
+
+fail() {
+  echo "FAIL: $1 ($2)"
+  TOTAL_FAIL=$((TOTAL_FAIL + 1))
+}
+
+BIN="$TMP_ROOT/bin"
+STUB="$TMP_ROOT/stub"
+HOME_DIR="$TMP_ROOT/home"
+GH_STUB_LOG="$TMP_ROOT/gh.log"
+mkdir -p "$BIN" "$STUB" "$HOME_DIR/.claude/hooks"
+ln -s "$SCANNER" "$HOME_DIR/.claude/hooks/check-diff-hygiene.sh"
+
+cat >"$BIN/gh" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$GH_STUB_LOG"
+[ "${GH_STUB_FAIL:-0}" = 1 ] && exit 1
+[ "${1:-}" = pr ] || exit 1
+sub="${2:-}"
+shift 2
+sel=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -R|--repo|--json|-q|--jq|--color) shift 2 ;;
+    -*) shift ;;
+    *) [ -z "$sel" ] && sel="$1"; shift ;;
+  esac
+done
+key="${sel##*/}"
+[ -n "$key" ] || key=current
+case "$sub" in
+  view) f="$GH_STUB_DIR/view-$key.json" ;;
+  diff) f="$GH_STUB_DIR/diff-$key.patch" ;;
+  *) exit 1 ;;
+esac
+[ -f "$f" ] || exit 1
+cat "$f"
+EOF
+chmod +x "$BIN/gh"
+
+CS="Claude-Session: https://claude.ai/code/session_x"
+CO="Co-Authored-By: Someone <s@example.com>"
+OTHER_URL="https://github.com/other/thing/pull/6"
+WIDGETS_URL="https://github.com/acme/widgets/pull"
+FAKE_OID=$(printf 'a%.0s' $(seq 1 40))
+
+OUT=""
+ERR=""
+CODE=0
+LOG=""
+REPO=""
+WT=""
+CNT=0
+STUB_FAIL=0
+
+view_json() {
+  python3 - "$@" <<'PY'
+import json, sys
+dest, number, url, head, oid, base, body, cbody = sys.argv[1:9]
+doc = {
+    "number": int(number),
+    "url": url,
+    "headRefName": head,
+    "headRefOid": oid,
+    "baseRefName": base,
+    "title": "Clean title",
+    "body": body,
+    "commits": [{"oid": oid, "messageHeadline": "change", "messageBody": cbody}],
+}
+open(dest, "w").write(json.dumps(doc))
+PY
+}
+
+put_view() {
+  view_json "$STUB/view-$1.json" "$2" "$3" "$4" "$5" "$6" "${7:-Clean body}" "${8:-}"
+}
+
+put_diff() {
+  {
+    printf 'diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n@@ -1 +1,2 @@\n hello\n'
+    printf '+%s\n' "${2:-added line}"
+  } >"$STUB/diff-$1.patch"
+}
+
+reset_case() {
+  rm -f "$STUB"/*
+  : >"$GH_STUB_LOG"
+  STUB_FAIL=0
+}
+
+commit_in() {
+  local dir="$1" msg="$2" trailer="${3:-}"
+  CNT=$((CNT + 1))
+  echo "$CNT" >"$dir/c$CNT.txt"
+  git -C "$dir" add "c$CNT.txt"
+  if [ -n "$trailer" ]; then
+    git -C "$dir" commit -q -m "$msg" -m "$trailer"
+  else
+    git -C "$dir" commit -q -m "$msg"
+  fi
+}
+
+mk_repo() {
+  REPO=$(mktemp -d "$TMP_ROOT/repo.XXXXXX")
+  git -C "$REPO" init -q -b main
+  git -C "$REPO" config user.name test
+  git -C "$REPO" config user.email test@example.com
+  git -C "$REPO" config core.hooksPath /dev/null
+  git -C "$REPO" remote add origin https://github.com/acme/widgets.git
+  commit_in "$REPO" base
+  local fork
+  fork=$(git -C "$REPO" rev-parse HEAD)
+  git -C "$REPO" branch dev "$fork"
+  git -C "$REPO" update-ref refs/remotes/origin/dev "$fork"
+  git -C "$REPO" update-ref refs/remotes/origin/main "$fork"
+  commit_in "$REPO" "main work" "${1:-}"
+}
+
+mk_wt() {
+  WT="$REPO.wt-$1"
+  git -C "$REPO" worktree add -q -b "$1" "$WT" dev
+}
+
+wt_oid() {
+  git -C "$WT" rev-parse HEAD
+}
+
+run_guard() {
+  local cmd="$1" cwd="$2" payload out_f err_f
+  payload=$(python3 -c 'import json,sys; print(json.dumps({"tool_input": {"command": sys.argv[1]}, "cwd": sys.argv[2]}))' "$cmd" "$cwd")
+  out_f=$(mktemp "$TMP_ROOT/out.XXXXXX")
+  err_f=$(mktemp "$TMP_ROOT/err.XXXXXX")
+  : >"$GH_STUB_LOG"
+  (
+    cd "$cwd" && printf '%s' "$payload" |
+      env -u CLAUDE_BASE_BRANCH HOME="$HOME_DIR" PATH="$BIN:$PATH" \
+        GH_STUB_LOG="$GH_STUB_LOG" GH_STUB_DIR="$STUB" GH_STUB_FAIL="$STUB_FAIL" \
+        bash "$GUARD"
+  ) >"$out_f" 2>"$err_f"
+  CODE=$?
+  OUT=$(cat "$out_f")
+  ERR=$(cat "$err_f")
+  LOG=$(cat "$GH_STUB_LOG")
+}
+
+expect_code() {
+  local label="$1" want="$2"
+  if [ "$CODE" -eq "$want" ]; then
+    pass "$label -> exit $want"
+  else
+    fail "$label -> exit $want" "code=$CODE out=[$OUT] err=[$ERR] log=[$LOG]"
+  fi
+}
+
+expect_err() {
+  local label="$1" marker="$2"
+  if printf '%s\n' "$ERR" | grep -qF -- "$marker"; then
+    pass "$label -> stderr has $marker"
+  else
+    fail "$label -> stderr has $marker" "err=[$ERR]"
+  fi
+}
+
+expect_log_empty() {
+  if [ -z "$LOG" ]; then
+    pass "$1 -> no gh calls"
+  else
+    fail "$1 -> no gh calls" "log=[$LOG]"
+  fi
+}
+
+expect_diff_call() {
+  local label="$1" num="$2" line
+  line=$(printf '%s\n' "$LOG" | grep -E "^pr diff.* $num( |\$)" | head -1)
+  if [ -z "$line" ]; then
+    fail "$label -> remote path (pr diff $num)" "log=[$LOG]"
+    return
+  fi
+  pass "$label -> remote path (pr diff $num)"
+  if [ -n "${3:-}" ]; then
+    if printf '%s\n' "$line" | grep -qF -- "-R $3"; then
+      pass "$label -> pr diff carries -R $3"
+    else
+      fail "$label -> pr diff carries -R $3" "line=[$line]"
+    fi
+  fi
+}
+
+expect_no_diff_call() {
+  if printf '%s\n' "$LOG" | grep -qE '^pr diff'; then
+    fail "$1 -> local path (no pr diff)" "log=[$LOG]"
+  else
+    pass "$1 -> local path (no pr diff)"
+  fi
+}
+
+expect_log_all() {
+  local label="$1" pat="$2"
+  if [ -z "$LOG" ] || printf '%s\n' "$LOG" | grep -vqF -- "$pat"; then
+    fail "$label -> every gh call carries $pat" "log=[$LOG]"
+  else
+    pass "$label -> every gh call carries $pat"
+  fi
+}
+
+# 1
+mk_repo "$CS"
+reset_case
+for cmd in 'ls' 'gh pr view 5' 'gh pr ready --help' 'gh pr ready 5 --undo' 'echo "gh pr ready"'; do
+  run_guard "$cmd" "$REPO"
+  expect_code "case 1 [$cmd]" 0
+  expect_log_empty "case 1 [$cmd]"
+done
+
+# 2
+mk_repo "$CS"
+reset_case
+mk_wt feat
+commit_in "$WT" "feat work"
+put_view 7 7 "$WIDGETS_URL/7" feat "$(wt_oid)" dev
+run_guard "gh pr ready 7" "$REPO"
+expect_code "case 2 main-only trailer ignored" 0
+
+# 3
+mk_repo
+reset_case
+mk_wt feat
+commit_in "$WT" "feat work" "$CO"
+put_view 7 7 "$WIDGETS_URL/7" feat "$(wt_oid)" dev
+run_guard "gh pr ready 7" "$REPO"
+expect_code "case 3 branch trailer" 2
+expect_err "case 3" "ATTRIBUTION in commit message"
+expect_no_diff_call "case 3"
+
+# 4
+mk_repo
+reset_case
+mk_wt feat
+commit_in "$WT" "feat work"
+put_view 4 4 "$WIDGETS_URL/4" feat "$(wt_oid)" dev "$CS"
+run_guard "gh pr ready 4" "$REPO"
+expect_code "case 4 body trailer" 2
+expect_err "case 4" "ATTRIBUTION in PR title/body"
+
+# 5
+mk_repo
+other_repo() {
+  local label="$1" cmd="$2" dirty="$3" all_r="$4"
+  reset_case
+  put_view 6 6 "$OTHER_URL" feat-other "$FAKE_OID" main
+  if [ "$dirty" = 1 ]; then put_diff 6 "$CO"; else put_diff 6; fi
+  run_guard "$cmd" "$REPO"
+  if [ "$dirty" = 1 ]; then
+    expect_code "$label dirty" 2
+    expect_err "$label dirty" "$OTHER_URL"
+  else
+    expect_code "$label clean" 0
+  fi
+  expect_diff_call "$label" 6 other/thing
+  if [ "$all_r" = 1 ]; then expect_log_all "$label" "-R other/thing"; fi
+}
+for spelling in "-R other/thing" "--repo other/thing" "--repo=other/thing"; do
+  for dirty in 1 0; do
+    other_repo "case 5 [$spelling]" "gh pr ready 6 $spelling" "$dirty" 1
+  done
+done
+for dirty in 1 0; do
+  other_repo "case 5 [url selector]" "gh pr ready $OTHER_URL" "$dirty" 0
+done
+
+# 6
+mk_repo
+reset_case
+put_view 8 8 "$WIDGETS_URL/8" ghost-branch "$FAKE_OID" dev
+put_diff 8
+run_guard "gh pr ready 8" "$REPO"
+expect_code "case 6 branch not checked out" 0
+expect_diff_call "case 6" 8
+
+# 7
+mk_repo
+reset_case
+mk_wt feat
+commit_in "$WT" "stale work" "$CS"
+put_view 9 9 "$WIDGETS_URL/9" feat "$FAKE_OID" dev
+put_diff 9
+run_guard "gh pr ready 9" "$WT"
+expect_code "case 7 stale HEAD ignored" 0
+expect_diff_call "case 7" 9
+
+# 8
+mk_repo
+mk_wt feat
+commit_in "$WT" "feat work"
+two_prs() {
+  local body7="$1" body6="$2" want_url="$3" label="$4"
+  reset_case
+  put_view 7 7 "$WIDGETS_URL/7" feat "$(wt_oid)" dev "$body7"
+  put_view 6 6 "$OTHER_URL" feat-other "$FAKE_OID" main "$body6"
+  put_diff 6
+  run_guard "gh pr ready 7 && gh pr ready 6 -R other/thing" "$REPO"
+  expect_code "$label" 2
+  expect_err "$label" "$want_url"
+}
+two_prs "Clean body" "$CS" "$OTHER_URL" "case 8 second PR dirty"
+two_prs "$CS" "Clean body" "$WIDGETS_URL/7" "case 8 first PR dirty"
+
+# 9
+mk_repo
+reset_case
+STUB_FAIL=1
+run_guard "gh pr ready 7" "$REPO"
+expect_code "case 9 gh failure" 2
+expect_err "case 9 gh failure" "unresolvable"
+
+reset_case
+put_view 6 6 "$OTHER_URL" feat-other "$FAKE_OID" main
+run_guard "gh pr ready 6 -R other/thing" "$REPO"
+expect_code "case 9 scan error" 2
+expect_err "case 9 scan error" "could not scan"
+expect_err "case 9 scan error" "$OTHER_URL"
+
+# 10
+mk_repo
+reset_case
+run_guard 'gh pr ready $(gh pr list -q x)' "$REPO"
+expect_code "case 10 unresolvable selector" 2
+expect_err "case 10" "unresolvable"
+
+echo
+echo "passed=$TOTAL_PASS failed=$TOTAL_FAIL"
+[ "$TOTAL_FAIL" -eq 0 ]
