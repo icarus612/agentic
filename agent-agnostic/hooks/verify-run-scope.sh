@@ -25,7 +25,10 @@
 #   claims_from_report() below is the single definition of what counts as a
 #   claim line: backticked paths, trailing annotations, trailing commas,
 #   `./` prefixes, and absolute paths are all normalized to one repo-relative
-#   token per bullet. validate-report.sh's own "## Files touched" line count
+#   token per bullet. A claim ending in `/` or `/**` is a folder claim and
+#   covers every changed file under that folder; one that would cover the
+#   whole tree or holds any other wildcard is ignored with a NOTE, so it
+#   fails closed. validate-report.sh's own "## Files touched" line count
 #   is deliberately left permissive and is NOT tightened to match this
 #   parser's accepted formats — tightening it would retroactively invalidate
 #   exit reports that already passed and fight the markdown builders
@@ -154,10 +157,36 @@ done
 claimed=$(printf '%s\n' "$claimed" | sed '/^$/d' | sort -u)
 reports=$(ls "$rundir"/reports/*-exit.md 2>/dev/null | wc -l | tr -d ' ')
 
+exact=""; dirs=""
+while IFS= read -r c; do
+  [ -n "$c" ] || continue
+  case "$c" in
+    */\*\* | */)
+      d="${c%/\*\*}"; d="${d%/}"
+      case "$d" in
+        '' | . | *'*'* | *'?'*) echo "NOTE: ignoring folder claim that is too broad or has a wildcard: $c" >&2 ;;
+        *) dirs="$dirs
+$d" ;;
+      esac
+      ;;
+    *) exact="$exact
+$c" ;;
+  esac
+done <<< "$claimed"
+
+claim_covers() {
+  grep -qxF -- "$1" <<< "$exact" && return 0
+  local d
+  while IFS= read -r d; do
+    [ -n "$d" ] && [[ "$1" == "$d"/* ]] && return 0
+  done <<< "$dirs"
+  return 1
+}
+
 fail=0
 while IFS= read -r f; do
   [ -n "$f" ] || continue
-  printf '%s\n' "$claimed" | grep -qxF "$f" && continue
+  claim_covers "$f" && continue
   ok=0
   while IFS= read -r a; do
     [ -n "$a" ] || continue
