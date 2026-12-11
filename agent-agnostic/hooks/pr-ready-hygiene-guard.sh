@@ -20,6 +20,7 @@ print((d.get("tool_input") or {}).get("command") or "")
 ' 2>/dev/null || true)
 [ -n "$cmd" ] || exit 0
 
+cmd=${cmd//$'\\\n'/ }
 printf '%s' "$cmd" | grep -qE 'gh\s+pr\s+ready\b' || exit 0
 
 payload_cwd=$(printf '%s' "$payload" | python3 -c '
@@ -76,9 +77,10 @@ def segments(tokens):
 
 assign_re = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 WRAPPERS = {"env", "command", "exec", "time", "nohup", "sudo"}
-SHELLS = {"bash", "sh", "zsh"}
+RUNNERS = {"bash", "sh", "zsh", "dash", "ksh", "fish", "eval", "source", ".", "xargs"}
+LEFTOVER = WRAPPERS | {"timeout", "nice", "ionice", "setsid", "stdbuf", "doas"}
 MAX_DEPTH = 5
-state = {"resolved": 0, "skipped": 0}
+MENTION_CMDS = {"echo", "printf", "grep", "rg"}
 
 def has_subst(line):
     i, n = 0, len(line)
@@ -91,7 +93,7 @@ def has_subst(line):
             j = line.find("\x27", i + 1)
             i = n if j < 0 else j + 1
             continue
-        if c == "$" and line[i + 1:i + 2] == "(":
+        if (c == "$" or c in "<>") and line[i + 1:i + 2] == "(":
             depth, j = 1, i + 2
             while j < n and depth:
                 if line[j] == "(":
@@ -117,39 +119,101 @@ def has_subst(line):
 def strip_prefixes(seg):
     while seg:
         tok = seg[0]
+        nxt = seg[1] if len(seg) > 1 else ""
         if assign_re.match(tok):
+            seg = seg[1:]
+        elif tok == "env":
+            if nxt.startswith("-"):
+                break
+            seg = seg[1:]
+            while seg and assign_re.match(seg[0]):
+                seg = seg[1:]
+        elif tok == "sudo":
+            if nxt.startswith("-"):
+                break
             seg = seg[1:]
         elif tok in WRAPPERS:
             seg = seg[1:]
-            if tok == "env":
-                while seg and assign_re.match(seg[0]):
-                    seg = seg[1:]
         else:
             break
     return seg
 
-def shell_payload(seg):
-    name = os.path.basename(seg[0])
-    if name == "eval":
-        return " ".join(seg[1:])
-    if name in SHELLS:
-        for i, a in enumerate(seg[1:], 1):
-            if a.startswith("-") and not a.startswith("--") and "c" in a:
-                return seg[i + 1] if i + 1 < len(seg) else ""
-            if not a.startswith("-"):
-                break
-    return None
+def whole_mention_ok(seg):
+    hits = [i for i, t in enumerate(seg) if ready_re.search(t)]
+    rest = " ".join(t for i, t in enumerate(seg) if i not in hits)
+    if ready_re.search(rest):
+        return False
+    head = seg[0]
+    if head in MENTION_CMDS:
+        return True
+    if head == "git" and seg[1:2] in (["log"], ["commit"]):
+        if seg[1] == "log":
+            return True
+        return all(
+            (i > 0 and seg[i - 1] in ("-m", "--message", "-F"))
+            or seg[i].startswith(("--message=", "-m"))
+            for i in hits
+        )
+    if head == "gh" and seg[1:2] == ["pr"] and seg[2:3] in (["create"], ["edit"]):
+        return all(
+            (i > 0 and seg[i - 1] in ("--title", "--body"))
+            or seg[i].startswith(("--title=", "--body="))
+            for i in hits
+        )
+    return False
+
+def runs_code(seg):
+    seg = strip_prefixes(seg)
+    if not seg:
+        return False
+    return os.path.basename(seg[0]) in RUNNERS or seg[0] in LEFTOVER
+
+def direct_flip(seg, d):
+    args = seg[3:]
+    if any(ready_re.search(a) for a in args):
+        emit("bad", "", "", d, " ".join(seg))
+        return
+    if any(a in ("--help", "-h", "--undo", "--undo=true") for a in args):
+        return
+    sel = repo = ""
+    malformed = False
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in ("-R", "--repo"):
+            if i + 1 < len(args):
+                repo = args[i + 1]
+            else:
+                malformed = True
+            i += 2
+            continue
+        if a.startswith("--repo="):
+            repo = a[len("--repo="):]
+            malformed = malformed or not repo
+        elif a.startswith("-R"):
+            repo = a[2:].lstrip("=") if a[2:3] == "=" else a[2:]
+            malformed = malformed or not repo
+        elif a.startswith("-"):
+            pass
+        elif not sel:
+            sel = a
+        i += 1
+    malformed = malformed or (("-R" in args or "--repo" in args) and not repo)
+    text_seg = " ".join(seg)
+    if malformed or re.search(r"[$`]", sel + repo):
+        emit("bad", sel, repo, d, text_seg)
+    else:
+        emit("ok", sel, repo, d, text_seg)
 
 def process(text, depth):
     global cwd
+    segs = []
     for line in text.splitlines():
         if depth > MAX_DEPTH:
             if ready_re.search(line):
-                state["resolved"] += 1
                 emit("bad", "", "", cwd, line.strip())
             continue
         if has_subst(line):
-            state["resolved"] += 1
             emit("subst", "", "", cwd, line.strip())
         try:
             lex = shlex.shlex(fd_re.sub(lambda m: m.group(1) + FD, line), posix=True, punctuation_chars=True)
@@ -158,69 +222,35 @@ def process(text, depth):
             tokens = list(lex)
         except ValueError:
             if ready_re.search(line):
-                state["resolved"] += 1
                 emit("bad", "", "", cwd, line.strip())
             continue
         for seg in segments(tokens):
-            seg = strip_prefixes(drop_redirects(seg))
-            if not seg:
-                continue
-            if seg[0] == "cd":
-                if len(seg) > 1:
-                    target = os.path.expanduser(seg[1])
-                    cwd = os.path.normpath(os.path.join(cwd, target))
-                continue
-            payload = shell_payload(seg)
-            if payload is not None:
-                process(payload, depth + 1)
-                continue
-            if seg[:3] != ["gh", "pr", "ready"]:
-                rest = " ".join(t for t in seg if not ready_re.search(t))
-                if ready_re.search(" ".join(seg)):
-                    if ready_re.search(rest):
-                        state["resolved"] += 1
-                        emit("bad", "", "", cwd, " ".join(seg))
-                    else:
-                        state["skipped"] += 1
-                continue
-            args = seg[3:]
-            if any(a in ("--help", "-h", "--undo", "--undo=true") for a in args):
-                state["skipped"] += 1
-                continue
-            sel = repo = ""
-            malformed = False
-            i = 0
-            while i < len(args):
-                a = args[i]
-                if a in ("-R", "--repo"):
-                    if i + 1 < len(args):
-                        repo = args[i + 1]
-                    else:
-                        malformed = True
-                    i += 2
-                    continue
-                if a.startswith("--repo="):
-                    repo = a[len("--repo="):]
-                    malformed = malformed or not repo
-                elif a.startswith("-R"):
-                    repo = a[2:].lstrip("=") if a[2:3] == "=" else a[2:]
-                    malformed = malformed or not repo
-                elif a.startswith("-"):
-                    pass
-                elif not sel:
-                    sel = a
-                i += 1
-            malformed = malformed or (("-R" in args or "--repo" in args) and not repo)
-            state["resolved"] += 1
-            text_seg = " ".join(seg)
-            if malformed or re.search(r"[$`]", sel + repo):
-                emit("bad", sel, repo, cwd, text_seg)
+            seg = drop_redirects(seg)
+            if seg:
+                segs.append(seg)
+    for idx, raw in enumerate(segs):
+        seg = strip_prefixes(raw)
+        if not seg:
+            continue
+        if not ready_re.search(" ".join(raw)):
+            if seg[0] == "cd" and len(seg) > 1:
+                cwd = os.path.normpath(os.path.join(cwd, os.path.expanduser(seg[1])))
+            continue
+        if seg[:3] == ["gh", "pr", "ready"]:
+            direct_flip(seg, cwd)
+        elif os.path.basename(seg[0]) in ("bash", "sh", "zsh") and seg[1:2] == ["-c"] and len(seg) > 2:
+            if any(ready_re.search(t) for t in seg[3:]):
+                emit("bad", "", "", cwd, " ".join(seg))
             else:
-                emit("ok", sel, repo, cwd, text_seg)
+                process(seg[2], depth + 1)
+        elif seg[0] == "eval":
+            process(" ".join(seg[1:]), depth + 1)
+        elif whole_mention_ok(seg) and not any(runs_code(later) for later in segs[idx + 1:]):
+            continue
+        else:
+            emit("bad", "", "", cwd, " ".join(seg))
 
 process(cmd, 0)
-if not state["resolved"] and not state["skipped"] and ready_re.search(cmd):
-    emit("bad", "", "", cwd, cmd.strip())
 print("\n".join(out))
 print("done")
 ' 2>/dev/null)
@@ -261,6 +291,7 @@ else:
 hookdir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 SCAN="$hookdir/check-diff-hygiene.sh"
 
+HINT="write the flip plainly, for example: gh pr ready <n> -R <owner>/<repo>"
 blocked=0
 reasons=""
 note() { reasons+="$1"$'\n'; blocked=1; }
@@ -269,11 +300,11 @@ while IFS="$SEP" read -r kind sel repoarg dir text; do
   [ -n "$kind" ] || continue
   [ "$kind" != done ] || continue
   if [ "$kind" = subst ]; then
-    note "- unresolvable invocation: cannot determine the PR targeted inside a command substitution: $text"
+    note "- unresolvable invocation: cannot determine the PR targeted inside a command substitution: $text"$'\n'"  $HINT"
     continue
   fi
   if [ "$kind" = bad ]; then
-    note "- unresolvable invocation (variable, substitution or unparseable): $text"
+    note "- unresolvable invocation (variable, substitution or unparseable): $text"$'\n'"  $HINT"
     continue
   fi
 
