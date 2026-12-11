@@ -121,9 +121,13 @@ let the command through.
 **Status.** Resolved (agentic run `pr-ready-guard-target`, 2026-12-11). Each target is resolved via
 `gh` and scanned locally or remotely, and every failure path blocks. Shell redirections and their
 targets are no longer taken as the PR selector, and the pre-filter matches the flip phrase anywhere on
-the line. Two limits remain: every plain `cd <dir>` segment is followed in order (including after
-`&&`) but `cd -`, `pushd`, subshells and `git -C` are not, and only a segment that begins with the flip
-is evaluated, so `$(...)`, `bash -c` and `VAR=1 cmd` forms are not seen; and the installed `~/.claude/hooks/` copies stay the old guard until `sync-install.sh` is run after merge.
+the line. Leading env assignments and the `env`, `command`, `exec`, `time`, `nohup` and `sudo`
+prefixes are stripped, `bash`/`sh`/`zsh -c` payloads and `eval` are parsed recursively (depth-capped),
+a `$(...)` or backtick substitution containing the flip blocks, quoted mentions in non-executing
+positions pass, and any other segment still containing the phrase (including wrappers with options,
+such as `sudo -u`) blocks as unresolvable. Two limits remain: every plain `cd <dir>` segment is
+followed in order (including after `&&`) but `cd -`, `pushd`, subshells and `git -C` are not; and the
+installed `~/.claude/hooks/` copies stay the old guard until `sync-install.sh` is run after merge.
 
 ## Hook `timeout` fails open, and `if` cannot narrow the write-tool and builder hooks
 

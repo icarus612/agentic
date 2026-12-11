@@ -262,10 +262,17 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   targets (`2>&1`, `> file`, `2>/dev/null`) are dropped from each segment, so they
   are never taken as the PR selector. Every plain `cd <dir>` segment is followed
   in order, including after `&&`, to find the directory a later flip runs in.
-  Known limits: `cd -`, `pushd`, subshells and `git -C` are not followed, and only
-  a segment that begins with the flip (optionally after `sudo`) is evaluated, so a
-  flip written as `$(...)`, `bash -c` or `VAR=1 cmd` is not seen. The installed copies under `~/.claude/hooks/` change
-  only when `agent-agnostic/hooks/sync-install.sh` is run after merge.
+  Leading env assignments (`VAR=1`) and the `env`, `command`, `exec`, `time`,
+  `nohup` and `sudo` prefixes are stripped before a segment is resolved and
+  scanned. `bash`, `sh` and `zsh -c` payloads and `eval` arguments are parsed
+  recursively, up to a depth cap; past the cap a line containing the phrase
+  blocks. A `$(...)` or backtick substitution that contains the flip blocks.
+  A quoted mention of the phrase in a non-executing position (an `echo`
+  argument, say) passes. Any other segment that still contains the phrase
+  blocks as unresolvable, including a wrapper with options such as `sudo -u`.
+  Known limits: `cd -`, `pushd`, subshells and `git -C` are not followed. The
+  installed copies under `~/.claude/hooks/` change only when
+  `agent-agnostic/hooks/sync-install.sh` is run after merge.
 - `build-dispatch.md` step 5 runs `git -C <parent> status --porcelain` after each
   lane-child removal; a non-empty result stops the schedule as an unclaimed write.
 - Wired: `workflow-diff-check.sh` (`Stop`, global via `settings.json`;
