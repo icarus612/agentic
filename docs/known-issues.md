@@ -121,13 +121,19 @@ let the command through.
 **Status.** Resolved (agentic run `pr-ready-guard-target`, 2026-12-11). Each target is resolved via
 `gh` and scanned locally or remotely, and every failure path blocks. Shell redirections and their
 targets are no longer taken as the PR selector, and the pre-filter matches the flip phrase anywhere on
-the line. Leading env assignments and the `env`, `command`, `exec`, `time`, `nohup` and `sudo`
-prefixes are stripped, `bash`/`sh`/`zsh -c` payloads and `eval` are parsed recursively (depth-capped),
-a `$(...)` or backtick substitution containing the flip blocks, quoted mentions in non-executing
-positions pass, and any other segment still containing the phrase (including wrappers with options,
-such as `sudo -u`) blocks as unresolvable. Two limits remain: every plain `cd <dir>` segment is
-followed in order (including after `&&`) but `cd -`, `pushd`, subshells and `git -C` are not; and the
-installed `~/.claude/hooks/` copies stay the old guard until `sync-install.sh` is run after merge.
+the line. Parsing is default-deny: backslash-newline is joined first; a direct flip after the simple
+prefixes (env assignments and bare `env`, `command`, `exec`, `time`, `nohup`, `sudo`), or inside a
+bare `bash`/`sh`/`zsh -c` or `eval` payload (depth-capped), is resolved and scanned; a quoted mention
+passes only for `echo`, `printf`, `grep`, `rg`, `git commit`, `git log` and `gh pr create`/`edit`,
+only when each occurrence sits wholly inside one quoted token, and only with no later shell or
+executor segment (compared by basename); a `$(...)`, backtick, `<(...)` or `>(...)` containing the
+phrase blocks; everything else blocks with "write the flip plainly", including wrappers with options
+(`timeout`, `nice`, `sudo -u`, `env -i`) and shells with options other than `-c`. Accepted limits:
+other interpreters that can run a piped mention are not covered (`awk` with `system()`, `python3 -c`,
+`perl -e`, `node -e`); a mention written to a file in one call and run in a later call is invisible to
+a per-call guard; every plain `cd <dir>` segment is followed in order (including after `&&`) but
+`cd -`, `pushd`, subshells and `git -C` are not; and the installed `~/.claude/hooks/` copies stay the
+old guard until `sync-install.sh` is run after merge.
 
 ## Hook `timeout` fails open, and `if` cannot narrow the write-tool and builder hooks
 

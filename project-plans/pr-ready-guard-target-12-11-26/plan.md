@@ -24,9 +24,9 @@ Option text it selected: "One more builder round: block any command containing t
 - [ ] Phase 3: Verify
   - [x] 3.1: Full test suite green, scanner clean on this branch's own diff   (after: 2.2)
 - [ ] Phase 4: Default-deny round
-  - [ ] 4.1: Must-block and must-pass guard cases for default-deny, observed red   (after: 3.1)
-  - [ ] 4.2: Guard default-deny parsing rule   (after: 4.1)
-  - [ ] 4.3: Full test suite green, scanner clean on the branch diff   (after: 4.2)
+  - [x] 4.1: Must-block and must-pass guard cases for default-deny, observed red   (after: 3.1)
+  - [x] 4.2: Guard default-deny parsing rule   (after: 4.1)
+  - [x] 4.3: Full test suite green, scanner clean on the branch diff   (after: 4.2)
 
 Serial, one lane. Every subphase touches the same two hooks or their tests, and 2.2 calls the scanner interface that 2.1 defines. Phase 4 touches only the guard and its test.
 
