@@ -512,6 +512,86 @@ blocked_case "case 19 unknown wrapper" "foo gh pr ready 6 -R other/thing" "unres
 blocked_case "case 19 quoted plus unquoted" 'echo "gh pr ready" gh pr ready 6' "unresolvable invocation"
 blocked_case "case 19 sudo with option" "sudo -u root gh pr ready 6 -R other/thing" "unresolvable invocation"
 
+# 20
+deny_case() {
+  local label="$1" cmd="$2"
+  mk_repo
+  reset_case
+  put_view 5 5 "$WIDGETS_URL/5" feat-x "$FAKE_OID" main
+  put_diff 5
+  run_guard "$cmd" "$REPO"
+  expect_code "$label" 2
+  expect_err "$label" "unresolvable invocation"
+  expect_err "$label" "write the flip plainly"
+  expect_log_empty "$label"
+}
+
+deny_case "case 20 sudo -u bash -c" 'sudo -u root bash -c "gh pr ready 5"'
+deny_case "case 20 timeout bash -c" 'timeout 5 bash -c "gh pr ready 5"'
+deny_case "case 20 nice sh -c" 'nice -n 5 sh -c "gh pr ready 5"'
+deny_case "case 20 env -i bash -c" 'env -i bash -c "gh pr ready 5"'
+deny_case "case 20 bash -o pipefail -c" 'bash -o pipefail -c "gh pr ready 5"'
+deny_case "case 20 xargs sh -c" 'echo 5 | xargs -I{} sh -c "gh pr ready {}"'
+deny_case "case 20 find -exec sh -c" 'find . -exec sh -c "gh pr ready 5" \;'
+deny_case "case 20 pipe to bash" 'echo "gh pr ready 5" | bash'
+deny_case "case 20 source process subst" 'source <(echo "gh pr ready 5")'
+deny_case "case 20 dot process subst" '. <(echo "gh pr ready 5")'
+deny_case "case 20 bash process subst" 'bash <(echo "gh pr ready 5")'
+deny_case "case 20 timeout gh" 'timeout 5 gh pr ready 5'
+deny_case "case 20 bash -lc" 'bash -lc "gh pr ready 5"'
+deny_case "case 20 bash --login -c" 'bash --login -c "gh pr ready 5"'
+deny_case "case 20 bash -x -c" 'bash -x -c "gh pr ready 5"'
+deny_case "case 20 echo to file then bash" 'echo "gh pr ready 5" > x.sh; bash x.sh'
+deny_case "case 20 printf to sh" "printf '%s' \"gh pr ready 5\" | sh"
+deny_case "case 20 pipe to /bin/bash" 'echo "gh pr ready 5" | /bin/bash'
+deny_case "case 20 pipe to dash" 'echo "gh pr ready 5" | dash'
+deny_case "case 20 git log to xargs" 'git log --grep "gh pr ready" | xargs echo'
+
+# 21
+expect_pr_view() {
+  if printf '%s\n' "$LOG" | grep -qE '^pr view'; then
+    pass "$1 -> pr view call"
+  else
+    fail "$1 -> pr view call" "log=[$LOG]"
+  fi
+}
+
+joined_case() {
+  local label="$1" cmd="$2"
+  mk_repo
+  reset_case
+  put_view 5 5 "$WIDGETS_URL/5" feat-x "$FAKE_OID" main "$CS"
+  put_diff 5
+  run_guard "$cmd" "$REPO"
+  expect_code "$label dirty" 2
+  expect_err "$label dirty" "ATTRIBUTION in PR title/body"
+  expect_pr_view "$label dirty"
+  reset_case
+  put_view 5 5 "$WIDGETS_URL/5" feat-x "$FAKE_OID" main
+  put_diff 5
+  run_guard "$cmd" "$REPO"
+  expect_code "$label clean" 0
+  expect_pr_view "$label clean"
+}
+
+joined_case "case 21 split before ready" $'gh pr \\\nready 5'
+joined_case "case 21 split before pr" $'gh \\\npr ready 5'
+
+# 22
+passes_case "case 22 echo" 'echo "gh pr ready"'
+passes_case "case 22 printf" "printf '%s\n' \"gh pr ready 5\""
+passes_case "case 22 grep file" 'grep -n "gh pr ready" notes.txt'
+passes_case "case 22 rg" 'rg "gh pr ready"'
+passes_case "case 22 commit message" 'git commit -m "fix gh pr ready guard"'
+passes_case "case 22 commit control" 'git commit -F msg.txt'
+passes_case "case 22 git log grep" 'git log --grep "gh pr ready"'
+passes_case "case 22 pr create body" 'gh pr create --title "x" --body "gh pr ready guard"'
+passes_case "case 22 pr edit body" 'gh pr edit 5 --body "gh pr ready guard"'
+passes_case "case 22 pr edit body=" 'gh pr edit 5 --body="gh pr ready guard"'
+passes_case "case 22 ready help" 'gh pr ready --help'
+passes_case "case 22 ready undo" 'gh pr ready 5 --undo'
+passes_case "case 22 echo piped to grep" 'echo "gh pr ready" | grep ready'
+
 echo
 echo "passed=$TOTAL_PASS failed=$TOTAL_FAIL"
 [ "$TOTAL_FAIL" -eq 0 ]
