@@ -65,3 +65,34 @@ non-blocking: 3
 ### Open questions
 
 - D1, D2, D3 remain user decisions at the gate (unchanged from round 1).
+
+## Round 3 — 12-11-26
+
+```
+verdict: tentative
+next: proceed
+blocking: 0
+non-blocking: 5
+```
+
+### Findings
+
+- [non-blocking] 4.1 claims `timeout 5 gh pr ready 5` is red because "today they are resolved, so with clean fixtures they exit 0". Probed against the current guard (1114b76; guard file unchanged through a2c0113): it already exits 2 with `unresolvable invocation`. It is red only because the new `write the flip plainly` marker is absent. Fix the wording; the "report a green-on-current case" rule is not triggered because the marker assertion keeps it red.
+- [non-blocking] Rule (b) has a vacuous-truth gap. "Every token containing the phrase is a single argument token" is satisfied with zero such tokens when the phrase exists only across tokens: `echo gh pr ready 6` and `echo "gh pr ready" gh pr ready 6`. Both are existing case 19 blocks, so the claim "existing cases 15-19 are all compatible" holds only if (b) also requires that the phrase in the joined segment is fully covered by single quoted tokens. State that clause in 4.2; the current guard handles it through its `rest` computation, which the plan deletes.
+- [non-blocking] The "later segment begins with bash|sh|zsh|eval|source|.|xargs" check in (b) is a denylist inside an otherwise default-deny rule. `/bin/bash`, `dash`, `ksh`, `fish`, `busybox sh`, `awk '{system($0)}'`, `python3` and `tee x | ...` after an allowlisted mention are not named. Minimum: compare by basename and add `dash|ksh|fish`; record the remaining executors as an accepted limit next to the cross-call file limit.
+- [non-blocking] Faithfulness to the chosen option. The option text names `echo, printf, grep or git commit` and a plain flip. D4 states the coordinator's amendment also admits `rg`, `git log`, `gh pr create|edit`, scanned `bash|sh|zsh -c`/`eval` recursion and the simple prefixes. The user did not see those additions. They keep scanning, not skipping, for the shell forms (existing case 16 needs them), so they are not an inversion, but D4's "Decided by the user" should say the allowlist extension is the coordinator's, and the caller should show it at the gate.
+- [non-blocking] D1, D2 and D3 are still written as open ("A is assumed", "Option A (planned)", "Keep the fallback if the human prefers"). The user decided them at the first gate (block / attribution-only / no local-base fallback). Reword them as decided.
+
+### Verified
+
+- Structure: `validate-plan.sh` OK (7 subphases); `plan-lifecycle.sh check project-plans` OK.
+- Phase 4 vs the chosen option: default-deny (phrase present is denied unless a direct flip, which is scanned, or a quoted mention to an allowlisted non-executing command). Not inverted; stricter than today for wrappers with options and shells with extra options.
+- Must-block cases on the CURRENT guard (probe script with stub gh and clean fixtures, run from a scratch dir): exit 0 and no `pr view` call for `sudo -u root bash -c`, `timeout 5 bash -c`, `nice -n 5 sh -c`, `env -i bash -c`, `bash -o pipefail -c`, `xargs ... sh -c`, `find -exec sh -c`, `echo "<flip>" | bash`, `source <(...)`, `. <(...)`, `bash <(...)`, `echo ... > x.sh; bash x.sh`, `printf ... | sh`, `git log --grep ... | xargs echo`. `bash -lc`, `bash --login -c` and `bash -x -c` exit 0 with a `pr view` call (resolved, so exit 0 with clean fixtures, as the plan says). `timeout 5 gh pr ready 5` is the one exception (finding 1). Backslash-newline, both split positions, clean and dirty bodies: exit 0, no `pr view`, no attribution error (red as stated).
+- Must-pass cases on the current guard: all 13 listed exit 0 with an empty log, so they are green now and have no baseline conflict.
+- Existing tests vs D4, read against `tests/pr-ready-hygiene-guard.test.sh`: cases 14-18 are compatible. Case 17 keeps its substitution marker because the `subst` record is emitted before segment classification. Case 19 is compatible only with the clause in finding 2. Case 19 `sudo -u root gh pr ready` still blocks under the sudo-option disqualifier.
+- File scope: phase 4 touches only `agent-agnostic/hooks/pr-ready-hygiene-guard.sh` and `tests/pr-ready-hygiene-guard.test.sh`. The docs rewrites go to `docs/pipeline.md` and `docs/known-issues.md` at Record. The stale overclaims exist as described (`docs/pipeline.md:272`, `docs/known-issues.md:128`), so the scopes are disjoint.
+- The ask's second entry is verbatim from the user's selected option. Single-lane serial scheduling is consistent with the shared files.
+
+### Open questions
+
+- Does the user accept the coordinator's allowlist extension (finding 4), or want exactly the four named commands?

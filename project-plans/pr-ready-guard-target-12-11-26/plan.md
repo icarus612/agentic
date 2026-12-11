@@ -8,6 +8,12 @@ Context (the offer this replied to, my own words, quoted for scope): "This false
 
 Earlier the same day the user had declined that change ("No just get all pr's ready"), then asked for it with the words above.
 
+**12-11-26 — appended, after the PR gate's 3-round cap, escalation choice** — Default-deny round (Recommended)
+
+Option text it selected: "One more builder round: block any command containing the ready phrase unless it's a plain flip (which gets checked) or a quoted mention given to echo, printf, grep or git commit. Then one fresh PR check."
+
+**12-11-26 — appended, plan gate round 3, allowlist additions** — Question asked: "Your default-deny choice named four commands that may mention the ready-flip phrase in quotes: echo, printf, grep and git commit. The plan also allows rg, git log, and gh pr create/edit (for PR titles and descriptions). It also checks, rather than blocks, a flip written as bash -c '<flip>' or eval '<flip>'. Keep those additions?" Answer: "Keep additions (Recommended)"
+
 ## Phase syllabus
 
 - [ ] Phase 1: Regression tests (red first)
@@ -17,8 +23,12 @@ Earlier the same day the user had declined that change ("No just get all pr's re
   - [x] 2.2: `pr-ready-hygiene-guard.sh` — resolve each named PR, local-or-remote scan, fail closed   (after: 2.1)
 - [ ] Phase 3: Verify
   - [x] 3.1: Full test suite green, scanner clean on this branch's own diff   (after: 2.2)
+- [ ] Phase 4: Default-deny round
+  - [ ] 4.1: Must-block and must-pass guard cases for default-deny, observed red   (after: 3.1)
+  - [ ] 4.2: Guard default-deny parsing rule   (after: 4.1)
+  - [ ] 4.3: Full test suite green, scanner clean on the branch diff   (after: 4.2)
 
-Serial, one lane: every subphase touches the same two hooks or their tests, and 2.2 calls the scanner interface 2.1 defines.
+Serial, one lane. Every subphase touches the same two hooks or their tests, and 2.2 calls the scanner interface that 2.1 defines. Phase 4 touches only the guard and its test.
 
 ## Goal & scope
 
@@ -35,8 +45,18 @@ Classification: **bugfix** (cause known and reproduced). The guard (`agent-agnos
    - A missing scanner also exits 0 (`[ -x "$SCAN" ] || exit 0`).
    - Seen while planning: `gh pr ready --help` is treated as a flip and scanned. The pre-filter regex matches it.
 
+4. **Wrapped flips pass unscanned.** This was found by PR gate round 3 (`pr-review.md`, Round 3) against the guard built in phases 1-3. A real flip returned rc 0 without being scanned when:
+   - it was wrapped by an option-bearing wrapper or shell: `sudo -u root bash -c`, `timeout 5 bash -c`, `nice -n 5 sh -c`, `env -i bash -c`, `bash -o pipefail -c`;
+   - it was run through `xargs … sh -c` or `find -exec sh -c`;
+   - it was piped into a shell (`echo "<flip>" | bash`);
+   - it was given to `source <(...)`;
+   - it was split by backslash-newline, which defeats the pre-filter.
+
+   The user chose a default-deny rule (Ask of record, second entry, and D4). Phase 4 implements it.
+
 **In scope:**
 - the guard's targeting, PR resolution, and blocking behaviour;
+- the guard's default-deny parsing rule (phase 4);
 - the scanner's new `--gh-repo` and `--remote` options, plus fail-closed `--pr`;
 - tests for both.
 
@@ -267,21 +287,123 @@ Supersedes no plan.
   - Both hooks pass `bash -n`.
 - **Test oracle:** `existing suite`.
 
+## Phase 4: Default-deny round
+
+The rule this phase implements is fixed by D4. Phase 4 changes only how a command is classified. The resolution, the local-or-remote scan and the blocking from 2.2 apply unchanged to every invocation that rule (a) admits.
+
+### 4.1: Must-block and must-pass guard cases for default-deny, observed red
+
+- **File scope:** `tests/pr-ready-hygiene-guard.test.sh`. Append new numbered cases after the last existing case (`# 19`). Existing cases change only where listed under "Intended expectation changes" below.
+- **Pattern:**
+  - the existing `blocked_case`, `passes_case` and `resolved_case` helpers;
+  - the stub `gh`, its call log, and the `$TAIL` selector convention already in that file.
+- **Must block** (exit 2; stderr contains `unresolvable invocation` and `write the flip plainly`; the stub log shows no `pr view` call). These are the round 3 forms plus the forms the rule newly denies:
+  - `sudo -u root bash -c "gh pr ready 5"`
+  - `timeout 5 bash -c "gh pr ready 5"`
+  - `nice -n 5 sh -c "gh pr ready 5"`
+  - `env -i bash -c "gh pr ready 5"`
+  - `bash -o pipefail -c "gh pr ready 5"`
+  - `echo 5 | xargs -I{} sh -c "gh pr ready {}"`
+  - `find . -exec sh -c "gh pr ready 5" \;`
+  - `echo "gh pr ready 5" | bash`
+  - `source <(echo "gh pr ready 5")` (also `. <(...)` and `bash <(...)`)
+  - `timeout 5 gh pr ready 5` (a wrapper outside the simple-prefix list)
+  - `bash -lc "gh pr ready 5"`, `bash --login -c "gh pr ready 5"`, `bash -x -c "gh pr ready 5"` (shell options other than `-c`)
+  - `echo "gh pr ready 5" > x.sh; bash x.sh` (an allowlisted mention followed by a shell)
+  - `printf '%s' "gh pr ready 5" | sh`
+  - `echo "gh pr ready 5" | /bin/bash` and `echo "gh pr ready 5" | dash` (shell matched by basename; `dash`/`ksh`/`fish` included)
+  - `git log --grep "gh pr ready" | xargs echo` (an allowlisted mention piped into `xargs`)
+- **Backslash-newline is joined, then scanned.** The command is `gh pr \` + newline + `ready 5`.
+  - With PR 5's view JSON body carrying an attribution line: exit 2, stderr contains `ATTRIBUTION in PR title/body`, and the stub log shows a `pr view` call.
+  - With clean fixtures: exit 0, and the stub log shows a `pr view` call.
+  - The same check applies with the split elsewhere in the phrase (`gh \` + newline + `pr ready 5`).
+- **Must pass untouched** (exit 0, empty stub log):
+  - `echo "gh pr ready"`
+  - `printf '%s\n' "gh pr ready 5"`
+  - `grep -n "gh pr ready" notes.txt`
+  - `rg "gh pr ready"`
+  - `git commit -m "fix gh pr ready guard"`
+  - `git commit -F msg.txt` (no phrase; a control)
+  - `git log --grep "gh pr ready"`
+  - `gh pr create --title "x" --body "gh pr ready guard"`
+  - `gh pr edit 5 --body "gh pr ready guard"`
+  - `gh pr edit 5 --body="gh pr ready guard"`
+  - `gh pr ready --help`
+  - `gh pr ready 5 --undo`
+  - `echo "gh pr ready" | grep ready` (piped into a non-shell)
+- **Must be resolved and scanned** (clean fixtures give exit 0 and a `pr view` call in the log; a dirty PR body gives exit 2). The existing case 15 and 16 forms already cover these and stay as they are. Add `sudo gh pr ready $TAIL` after `ls &&` and `eval "gh pr ready $TAIL"` only if they are not already present.
+- **Intended expectation changes:** none are expected. Existing cases 15-19 are all compatible with D4. Every case 19 block keeps its `unresolvable invocation` marker. If an existing case does conflict with D4, the builder reports it in the exit report and changes only that expectation, toward blocking. A pass is never loosened.
+- **Acceptance:**
+  - Against the current guard (HEAD `a2c0113` or later on the parent branch), every must-block case that round 3 observed at rc 0 comes out red. That covers the first nine bullets, `printf … | sh`, and the `git log … | xargs` form.
+  - **`timeout 5 gh pr ready 5`** already exits 2 today (the phrase spans unquoted tokens, so the current guard blocks it as an unresolvable invocation). It is red only through the missing `write the flip plainly` marker.
+  - **The `bash -lc` / `--login` / `-x` forms** are red because today they are resolved, so with clean fixtures they exit 0. The `> x.sh; bash x.sh` form is red because its mention is skipped and `bash x.sh` holds no phrase.
+  - The backslash-newline cases are red because the pre-filter exits 0 with no `pr view` call.
+  - The must-pass cases are green on the current guard. They must stay green.
+  - The exit report records the red output case by case. A listed case that comes out green on the current guard is reported, not re-expected.
+- **Test oracle:** `new contract tests`, written from this plan text. The contract-tester does not read the guard source.
+
+### 4.2: Guard default-deny parsing rule
+
+- **File scope:** `agent-agnostic/hooks/pr-ready-hygiene-guard.sh`.
+- **Pattern:** the current `process`, `segments`, `strip_prefixes`, `shell_payload` and `has_subst` functions and the `WRAPPERS` set. The rule replaces the classification logic in `process`. Delete the "single token contains the phrase" skip and the final whole-command backstop. Default-deny makes both unnecessary, and keeping them beside the new rule is the old-and-new duplication the conventions forbid.
+- **Behaviour (D4):**
+  - **Normalise first.** Join backslash-newline into a space before both the pre-filter and the tokenizer.
+  - **Pre-filter.** It matches `gh\s+pr\s+ready\b` anywhere in the normalised command. No match means exit 0, as today.
+  - **Process substitution.** `<(…)` and `>(…)` whose content contains the phrase block, as `$(…)` and backticks already do.
+  - **Per segment.** A segment is split on `&&`, `||`, `;`, `|` and newline, as today. A segment that contains the phrase in any token is allowed only under (a) or (b).
+    - **(a) Direct flip.**
+      - Strip the simple prefixes: `NAME=value`; `env` followed by assignments only (any `env` option disqualifies it); `command`; `exec`; `time`; `nohup`; and `sudo` immediately followed by a non-option word (any `sudo` option disqualifies it).
+      - What remains must begin `gh pr ready`. It is then parsed as in 2.2 (the `--help`/`--undo` skips, `-R` forms, `$`/backtick selector block) and then resolved and scanned.
+      - **Recursion.** After prefix stripping, the segment may be exactly `bash|sh|zsh -c <payload>` (no other shell option before or after `-c`; trailing positional args allowed only if none contains the phrase), or `eval <args…>`. Then the payload, or the joined args, is processed recursively under the same rule, keeping the existing depth cap. Hitting the cap blocks.
+    - **(b) Non-executing mention.** Two conditions:
+      - The segment's command is one of `echo`, `printf`, `grep`, `rg`, `git commit`, `git log`, `gh pr create` or `gh pr edit`.
+      - Each occurrence of the phrase is fully contained in one quoted argument token. The phrase spans spaces, so a whole occurrence inside one token means it was quoted in the source.
+        - A phrase spread across unquoted tokens blocks, even on an allowlisted command. Detect it by matching the phrase against the segment's tokens joined with spaces, after removing the tokens that contain it whole.
+        - This keeps the existing case 19 blocks: `echo gh pr ready 6` (all words unquoted) and `echo "gh pr ready" gh pr ready 6` (one quoted occurrence plus one unquoted).
+        - For `git commit` such a token must be the value of `-m`/`--message`/`-F`.
+        - For `gh pr create`/`gh pr edit` it must be the value of `--title`/`--body` (including the `=` form).
+
+      A mention is still denied if any later segment in the same command, by any operator including `|`, begins (after simple prefixes) with a shell or executor. The command word is compared by basename, so absolute paths such as `/bin/bash` match. The names are `bash`, `sh`, `zsh`, `dash`, `ksh`, `fish`, `eval`, `source`, `.` and `xargs`. 4.1 adds must-block cases `echo "gh pr ready 5" | /bin/bash` and `echo "gh pr ready 5" | dash`.
+    - **Everything else that contains the phrase blocks.** The record is emitted as an unresolvable invocation. Stderr keeps the existing `unresolvable invocation` marker and adds: `write the flip plainly, for example: gh pr ready <n> -R <owner>/<repo>`.
+  - **Here-doc bodies keep today's line-by-line handling.** A body line holding a plain flip is resolved and scanned. A body line holding any other form of the phrase falls under the same rule.
+- **Acceptance:**
+  - All 4.1 cases go green.
+  - Every existing guard case stays green, apart from any intended change reported under 4.1.
+  - `tests/hook-registrations.test.sh` stays green.
+- **Test oracle:** `existing suite` plus the 4.1 cases.
+
+### 4.3: Full test suite green, scanner clean on the branch diff
+
+- **File scope:** none (read-only verification). Fixes found here go back into 4.2's file, or 4.1's file for a test defect.
+- **Acceptance:**
+  - Every `tests/*.test.sh` passes.
+  - `agent-agnostic/hooks/check-diff-hygiene.sh --base main --scope all` exits 0 on the lane's committed diff.
+  - The guard passes `bash -n`.
+  - The guard's comment budget holds: no banner, and no density violation.
+- **Test oracle:** `existing suite`.
+
 ## Risks, open questions, decision points
 
-- **D1: missing scanner.**
-  - Option A (planned): block with "scanner not installed next to the guard". This fails closed, consistent with defect 3.
-  - Option B: keep exit 0.
+- **D4: default-deny parsing rule. Decided by the user** (Ask of record, second entry: "Default-deny round (Recommended)").
+  - The choice: block any command containing the ready phrase unless it is a direct flip, which is checked, or a quoted mention given to a non-executing command.
+  - The coordinator's amendment added `rg`, `git log` and `gh pr create`/`edit` (`--title`/`--body`) to the allowlist. It also kept the `--help`/`--undo` skips and the simple-prefix set already supported.
+  - **The additions are user-decided** (Ask of record, third entry: "Keep additions (Recommended)"). They are:
+    - the `rg`, `git log` and `gh pr create`/`edit` mentions;
+    - checking, rather than blocking, a flip written as bare `bash -c '<flip>'` or `eval '<flip>'`.
+  - **Accepted limit:** the later-segment check covers shells (`bash`, `sh`, `zsh`, `dash`, `ksh`, `fish`) and `eval`, `source`, `.` and `xargs`, by basename. Other interpreters that can execute a piped mention are not covered: `awk` with `system()`, `python3 -c` / `perl -e` / `node -e` reading stdin, and similar. Record this in the known limits alongside the file-then-execute limit.
+  - Recorded consequence: forms that today are resolved and scanned are now refused, and must be rewritten plainly. These are wrappers with options (`timeout`, `nice`, `sudo -u`, `env -i`) and shells with any option other than `-c` (`-l`, `--login`, `-x`, `-o`). Refusing is stricter than scanning, never looser.
+  - Accepted limit: a mention written to a file in one tool call and executed in another (`echo "<flip>" > x.sh`, then later `bash x.sh`) cannot be seen by a per-call guard. The mention is allowed and the later call holds no phrase. Record this in the known limits.
+  - Accepted inconvenience: an allowlisted mention followed by a shell segment in the same command is refused, even when the shell segment is unrelated.
 
-  A is assumed. The scanner and guard ship together through `sync-install.sh`, so absence is an install fault.
-- **D2: remote mode is attribution-only.**
-  - Option A (planned, per the caller's direction): no comment checks remotely, with the notice line printed. Comment noise is still enforced at builder teardown, which always scans locally. A PR flipped from a session that has no matching worktree loses the ready-flip comment check.
-  - Option B: run the comment checks remotely with vendored detection disabled. This risks false positives on vendored code, which `minimal-code-comments` exempts.
-- **D3: local base fallback.**
-  - The caller suggested `origin/<base>` falling back to local `<base>`. This plan drops the local-branch fallback and goes to the remote scan instead.
-  - Reason: a stale or diverged local base branch is exactly the cwd-config trust this fix removes.
-  - A stale `origin/<base>` is acceptable. It moves the merge-base earlier, so the scanned range is a superset: possible false positive, never a false negative.
-  - Keep the fallback if the human prefers fewer remote calls.
+- **D1: missing scanner — decided by the user at the first plan gate: block.** The guard blocks with "scanner not installed next to the guard", failing closed as defect 3 requires. The rejected alternative was to keep exit 0. The scanner and guard ship together through `sync-install.sh`, so a missing scanner is an install fault.
+- **D2: remote mode — decided by the user at the first plan gate: attribution-only.**
+  - Remote scans run no comment checks, and print the notice line instead. Comment noise is still enforced at builder teardown, which always scans locally.
+  - Accepted cost: a PR flipped from a session with no matching worktree gets no comment check at the ready flip.
+  - The rejected alternative was remote comment checks with vendored detection disabled, which risked false positives on vendored code.
+- **D3: base ref — decided by the user at the first plan gate: no local-base fallback.**
+  - The local scan uses `origin/<baseRefName>`. If that does not resolve, the guard runs the remote scan, never a scan against the local `<base>` branch.
+  - Reason: a stale or diverged local base is exactly the cwd-config trust this fix removes.
+  - A stale `origin/<base>` is acceptable. It only widens the scanned range: possible false positive, never a false negative.
 - **Assumption, unverified: `gh pr view --json commits` may be capped** (GraphQL page size, possibly 100). Only a 42-commit PR was observed. A PR with more commits than the cap would have its tail commits unscanned in remote mode, though not their diff lines. Follow-up if it matters: `gh api --paginate repos/<r>/pulls/<n>/commits`.
 - **Assumption, unverified: `gh pr diff` may have a size limit.** GitHub may refuse a very large diff. If it does, gh exits non-zero and the remote scan returns rc 2. The guard then blocks with "could not scan", which is safe though inconvenient. Nothing passes unscanned.
 - **Dirty PR worktree blocks** (see 2.2). This is deliberate fail-closed behaviour, not a defect.
@@ -293,7 +415,7 @@ Supersedes no plan.
 
 ## Skill mapping
 
-- **builder** (one lane, l1): runs 1.1 → 2.1 → 2.2 → 3.1 in its child worktree off `bug/pr-ready-guard-target`.
+- **builder** (one lane, l1): runs 1.1 → 2.1 → 2.2 → 3.1 in its child worktree off `bug/pr-ready-guard-target`. The default-deny round runs 4.1 → 4.2 → 4.3 the same way, in one lane. Its file scope is the guard and its test only.
   - **contract-tester** writes 1.1 from this plan text, blind to the hook sources.
   - **coder** packets implement 2.1, then 2.2.
   - Builder teardown runs `check-diff-hygiene.sh` on the lane diff.
@@ -302,5 +424,10 @@ Supersedes no plan.
   - add a `docs/known-issues.md` entry: "pr-ready-hygiene-guard scanned the cwd branch, not the named PR". Give it Limitation, Source and Status sections, matching the neighbouring entries, with Status Resolved by this run;
   - update the guard's description in `docs/pipeline.md` if any behavioural text there names the old cwd/base resolution. Today only the timeout line at `docs/pipeline.md:228` mentions it.
   - The repo has no changelog file. The changelog is the commit message, per `document-local`.
+  - **Default-deny round, required at Record:** reword the parsing text in `docs/pipeline.md` (the Parsing bullet, around line 272) and in `docs/known-issues.md` (the Status paragraph, around line 128).
+    - Both currently overclaim that any segment still holding the phrase "including wrappers with options, such as `sudo -u`" blocks. Round 3 showed `sudo -u root bash -c "<flip>"` passing.
+    - Replace that text with D4's rule as implemented: direct flips after simple prefixes, or inside a bare `bash|sh|zsh -c` / `eval`, are scanned; quoted mentions to the non-executing allowlist pass; everything else blocks with "write the flip plainly".
+    - List the accepted limit: a mention written to a file in one tool call and executed in a later one.
+    - The Record pass re-ticks the syllabus, including 4.1-4.3.
 - **push-pr:** `open-draft`, `update` and `finalize` stages.
 - **Post-merge user step (not a builder subphase; builders never write `~/.claude`):** from the agentic main checkout after merge, run `agent-agnostic/hooks/sync-install.sh` (usage: `[<git-range>] [--full] [--check] [--home <dir>] [--agy] [--claude]`). It installs both hooks to `~/.claude/hooks/`, replacing the byte-identical stale copies.
