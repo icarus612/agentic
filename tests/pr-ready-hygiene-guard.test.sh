@@ -385,6 +385,47 @@ run_guard "gh pr ready 6 -R ghe.example.com/other/thing" "$REPO"
 expect_code "case 13 GHES host dirty" 2
 expect_diff_call "case 13" 6 ghe.example.com/other/thing
 
+# 14
+redir_case() {
+  local label="$1" cmd="$2" key="$3" viewpat="$4" badpat="$5"
+  mk_repo
+  reset_case
+  mk_wt feat
+  commit_in "$WT" "feat work"
+  put_view "$key" 7 "$WIDGETS_URL/7" feat "$(wt_oid)" dev
+  put_view 7 7 "$WIDGETS_URL/7" feat "$(wt_oid)" dev
+  run_guard "$cmd" "$REPO"
+  expect_code "$label" 0
+  if printf '%s\n' "$LOG" | grep -qE -- "$viewpat"; then
+    pass "$label -> pr view call matches $viewpat"
+  else
+    fail "$label -> pr view call matches $viewpat" "log=[$LOG]"
+  fi
+  if printf '%s\n' "$LOG" | grep -qE -- "$badpat"; then
+    fail "$label -> no gh call matches $badpat" "log=[$LOG]"
+  else
+    pass "$label -> no gh call matches $badpat"
+  fi
+}
+
+CUR='^pr view --json'
+SEL7='^pr view 7 --json'
+redir_case "case 14 no selector 2>&1" "gh pr ready 2>&1" current "$CUR" '^pr view 2'
+redir_case "case 14 no selector > file" "gh pr ready > out.txt" current "$CUR" 'out\.txt'
+redir_case "case 14 no selector >> file" "gh pr ready >> out.txt" current "$CUR" 'out\.txt'
+redir_case "case 14 no selector 2>/dev/null" "gh pr ready 2>/dev/null" current "$CUR" '^pr view 2|/dev/null'
+redir_case "case 14 no selector &> file" "gh pr ready &> out.txt" current "$CUR" 'out\.txt'
+redir_case "case 14 no selector >&2" "gh pr ready >&2" current "$CUR" '^pr view 2'
+redir_case "case 14 no selector < file" "gh pr ready < in.txt" current "$CUR" 'in\.txt'
+redir_case "case 14 no selector >file attached" "gh pr ready >out.txt" current "$CUR" 'out\.txt'
+redir_case "case 14 selector > file" "gh pr ready 7 > out.txt" 7 "$SEL7" 'out\.txt'
+redir_case "case 14 selector 2>/dev/null" "gh pr ready 7 2>/dev/null" 7 "$SEL7" '/dev/null'
+redir_case "case 14 selector 2>&1" "gh pr ready 7 2>&1" 7 "$SEL7" '^pr view 2'
+redir_case "case 14 selector &> file" "gh pr ready 7 &> out.txt" 7 "$SEL7" 'out\.txt'
+redir_case "case 14 redirect before selector" "gh pr ready > out.txt 7" 7 "$SEL7" 'out\.txt'
+redir_case "case 14 redirect then chained" "gh pr ready 7 2>&1 && echo done" 7 "$SEL7" '^pr view 2'
+redir_case "case 14 leading redirect" "2>/dev/null gh pr ready 7" 7 "$SEL7" '/dev/null'
+
 echo
 echo "passed=$TOTAL_PASS failed=$TOTAL_FAIL"
 [ "$TOTAL_FAIL" -eq 0 ]

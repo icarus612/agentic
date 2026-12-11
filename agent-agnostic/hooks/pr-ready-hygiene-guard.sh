@@ -20,7 +20,7 @@ print((d.get("tool_input") or {}).get("command") or "")
 ' 2>/dev/null || true)
 [ -n "$cmd" ] || exit 0
 
-printf '%s' "$cmd" | grep -qE '(^|[;&|]|\n)\s*(sudo\s+)?gh\s+pr\s+ready\b' || exit 0
+printf '%s' "$cmd" | grep -qE 'gh\s+pr\s+ready\b' || exit 0
 
 payload_cwd=$(printf '%s' "$payload" | python3 -c '
 import json, sys
@@ -42,6 +42,23 @@ cmd = sys.stdin.read()
 cwd = start
 out = []
 ready_re = re.compile(r"\bgh\s+pr\s+ready\b")
+FD = "\x1e"
+redir_re = re.compile(r"[<>&|]+")
+fd_re = re.compile(r"(?<!\S)(\d+)(?=[<>])")
+
+def drop_redirects(seg):
+    kept = []
+    i = 0
+    while i < len(seg):
+        tok = seg[i]
+        if tok.endswith(FD):
+            i += 1
+        elif redir_re.fullmatch(tok) and tok not in OPS:
+            i += 2
+        else:
+            kept.append(tok)
+            i += 1
+    return kept
 
 def emit(kind, sel, repo, d, text):
     clean = lambda s: s.replace(SEP, " ").replace("\n", " ")
@@ -59,7 +76,7 @@ def segments(tokens):
 
 for line in cmd.splitlines():
     try:
-        lex = shlex.shlex(line, posix=True, punctuation_chars=True)
+        lex = shlex.shlex(fd_re.sub(lambda m: m.group(1) + FD, line), posix=True, punctuation_chars=True)
         lex.whitespace_split = True
         lex.commenters = ""
         tokens = list(lex)
@@ -68,6 +85,7 @@ for line in cmd.splitlines():
             emit("bad", "", "", cwd, line.strip())
         continue
     for seg in segments(tokens):
+        seg = drop_redirects(seg)
         if seg and seg[0] == "sudo":
             seg = seg[1:]
         if not seg:
