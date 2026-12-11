@@ -16,46 +16,77 @@
 #   Vendored paths skip the comment checks only (rule: minimal-code-comments).
 #
 # USAGE  check-diff-hygiene.sh --base <ref> [--pr <n>] [--repo-dir <path>]
-#                              [--scope all|attribution|comments]
+#          [--scope all|attribution|comments] [--gh-repo <owner/repo>]
+#        check-diff-hygiene.sh --remote --pr <n> --gh-repo <owner/repo>  (attribution only, no checkout)
 # EXIT   0 clean | 1 violations | 2 usage/env error
 set -uo pipefail
 
-BASE=""; PR=""; DIR="."; SCOPE="all"
+BASE=""; PR=""; DIR="."; SCOPE="all"; GHREPO=""; REMOTE=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --base) BASE="${2:-}"; shift 2 ;;
     --pr) PR="${2:-}"; shift 2 ;;
     --repo-dir) DIR="${2:-}"; shift 2 ;;
     --scope) SCOPE="${2:-}"; shift 2 ;;
+    --gh-repo) GHREPO="${2:-}"; shift 2 ;;
+    --remote) REMOTE=1; shift ;;
     *) echo "check-diff-hygiene: unknown arg: $1" >&2; exit 2 ;;
   esac
 done
-[ -n "$BASE" ] || { echo "usage: check-diff-hygiene.sh --base <ref> [--pr <n>] [--repo-dir <path>] [--scope all|attribution|comments]" >&2; exit 2; }
-git -C "$DIR" rev-parse --verify -q "$BASE" >/dev/null 2>&1 || { echo "check-diff-hygiene: base ref not found: $BASE" >&2; exit 2; }
-
+USAGE="usage: check-diff-hygiene.sh --base <ref> [--pr <n>] [--repo-dir <path>] [--scope all|attribution|comments] [--gh-repo <owner/repo>] | --remote --pr <n> --gh-repo <owner/repo>"
+GHR=()
+[ -n "$GHREPO" ] && GHR=(-R "$GHREPO")
 D=$(mktemp -d)
 trap 'rm -rf "$D"' EXIT
-# An empty diff is NOT a clean diff. This scan reads COMMITTED history only, so
-# running it before committing compares nothing and would report OK - a clean
-# result that could never have failed. Refuse instead.
-dirty=$(git -C "$DIR" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
-git -C "$DIR" diff "$BASE"...HEAD > "$D/diff" 2>/dev/null
-if [ ! -s "$D/diff" ]; then
-  if [ "$dirty" != "0" ]; then
-    echo "check-diff-hygiene: REFUSING - no committed diff vs $BASE, but $dirty uncommitted path(s) present." >&2
-    echo "  This scan reads COMMITTED history only. Commit first, then re-run; an OK here would be meaningless." >&2
-    exit 2
+
+need_gh() {
+  command -v gh >/dev/null 2>&1 || { echo "check-diff-hygiene: gh is not installed (needed for $1)" >&2; exit 2; }
+}
+
+if [ "$REMOTE" = 1 ]; then
+  [ -n "$PR" ] || { echo "check-diff-hygiene: --remote requires --pr <n>. $USAGE" >&2; exit 2; }
+  [ -n "$GHREPO" ] || { echo "check-diff-hygiene: --remote requires --gh-repo <owner/repo>. $USAGE" >&2; exit 2; }
+  [ "$SCOPE" != "comments" ] || { echo "check-diff-hygiene: --scope comments is not available with --remote (comment checks need a local checkout)" >&2; exit 2; }
+  SCOPE="attribution"
+  echo "check-diff-hygiene: remote mode - attribution only (comment checks need a local checkout)"
+  need_gh "--remote"
+  gh pr diff "$PR" ${GHR[@]+"${GHR[@]}"} --color never > "$D/diff" 2>"$D/err" || { echo "check-diff-hygiene: gh pr diff failed: $(cat "$D/err")" >&2; exit 2; }
+  gh pr view "$PR" ${GHR[@]+"${GHR[@]}"} --json title,body,commits > "$D/view.json" 2>"$D/err" || { echo "check-diff-hygiene: gh pr view failed: $(cat "$D/err")" >&2; exit 2; }
+  python3 - "$D/view.json" "$D/pr" "$D/log" <<'PYEOF' || { echo "check-diff-hygiene: could not parse gh pr view output" >&2; exit 2; }
+import json, sys
+d = json.load(open(sys.argv[1], encoding='utf-8'))
+open(sys.argv[2], 'w', encoding='utf-8').write((d.get('title') or '') + '\n' + (d.get('body') or ''))
+open(sys.argv[3], 'w', encoding='utf-8').write(''.join(
+    '%s\n%s\n\n%s\n' % (c.get('oid', ''), c.get('messageHeadline') or '', c.get('messageBody') or '')
+    for c in d.get('commits') or []))
+PYEOF
+else
+  [ -n "$BASE" ] || { echo "$USAGE" >&2; exit 2; }
+  git -C "$DIR" rev-parse --verify -q "$BASE" >/dev/null 2>&1 || { echo "check-diff-hygiene: base ref not found: $BASE" >&2; exit 2; }
+  # An empty diff is NOT a clean diff. This scan reads COMMITTED history only, so
+  # running it before committing compares nothing and would report OK - a clean
+  # result that could never have failed. Refuse instead.
+  dirty=$(git -C "$DIR" status --porcelain 2>/dev/null | wc -l | tr -d ' ')
+  git -C "$DIR" diff "$BASE"...HEAD > "$D/diff" 2>/dev/null
+  if [ ! -s "$D/diff" ]; then
+    if [ "$dirty" != "0" ]; then
+      echo "check-diff-hygiene: REFUSING - no committed diff vs $BASE, but $dirty uncommitted path(s) present." >&2
+      echo "  This scan reads COMMITTED history only. Commit first, then re-run; an OK here would be meaningless." >&2
+      exit 2
+    fi
+    echo "check-diff-hygiene: nothing to scan - no committed changes vs $BASE (and working tree clean)."
+    exit 0
   fi
-  echo "check-diff-hygiene: nothing to scan - no committed changes vs $BASE (and working tree clean)."
-  exit 0
-fi
-if [ "$dirty" != "0" ]; then
-  echo "check-diff-hygiene: WARNING - $dirty uncommitted path(s) are NOT covered by this scan (committed history only)." >&2
-fi
-git -C "$DIR" log "$BASE"..HEAD --format='%H%n%B' > "$D/log" 2>/dev/null
-: > "$D/pr"
-if [ -n "$PR" ] && command -v gh >/dev/null 2>&1; then
-  gh pr view "$PR" --json title,body -q '.title + "\n" + .body' > "$D/pr" 2>/dev/null || : > "$D/pr"
+  if [ "$dirty" != "0" ]; then
+    echo "check-diff-hygiene: WARNING - $dirty uncommitted path(s) are NOT covered by this scan (committed history only)." >&2
+  fi
+  git -C "$DIR" log "$BASE"..HEAD --format='%H%n%B' > "$D/log" 2>/dev/null
+  : > "$D/pr"
+  if [ -n "$PR" ]; then
+    need_gh "--pr"
+    gh pr view "$PR" ${GHR[@]+"${GHR[@]}"} --json title,body > "$D/view.json" 2>"$D/err" || { echo "check-diff-hygiene: gh pr view failed: $(cat "$D/err")" >&2; exit 2; }
+    python3 -c 'import json,sys; d=json.load(open(sys.argv[1], encoding="utf-8")); print((d.get("title") or "") + "\n" + (d.get("body") or ""))' "$D/view.json" > "$D/pr" || { echo "check-diff-hygiene: could not parse gh pr view output" >&2; exit 2; }
+  fi
 fi
 
 python3 - "$SCOPE" "$D/diff" "$D/log" "$D/pr" "$DIR" <<'PYEOF'

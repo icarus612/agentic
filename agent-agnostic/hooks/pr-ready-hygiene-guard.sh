@@ -20,24 +20,194 @@ print((d.get("tool_input") or {}).get("command") or "")
 ' 2>/dev/null || true)
 [ -n "$cmd" ] || exit 0
 
-# Only the draft->ready transition.
 printf '%s' "$cmd" | grep -qE '(^|[;&|]|\n)\s*(sudo\s+)?gh\s+pr\s+ready\b' || exit 0
 
-BASE="${CLAUDE_BASE_BRANCH:-}"
-if [ -z "$BASE" ] && [ -x "$HOME/.claude/hooks/resolve-config.sh" ]; then
-  BASE=$("$HOME/.claude/hooks/resolve-config.sh" CLAUDE_BASE_BRANCH --base-branch-default 2>/dev/null | tail -n1)
-fi
-[ -n "$BASE" ] || BASE=$(git rev-parse --verify -q dev >/dev/null 2>&1 && echo dev || echo main)
+payload_cwd=$(printf '%s' "$payload" | python3 -c '
+import json, sys
+try: d = json.load(sys.stdin)
+except Exception: sys.exit(0)
+print(d.get("cwd") or "")
+' 2>/dev/null || true)
+startdir="${payload_cwd:-$PWD}"
 
-SCAN="$HOME/.claude/hooks/check-diff-hygiene.sh"
-[ -x "$SCAN" ] || exit 0
+SEP=$'\x1f'
 
-out=$("$SCAN" --base "$BASE" 2>&1); rc=$?
-if [ "$rc" = 1 ]; then
+# One record per evaluated invocation: kind SEP selector SEP repo SEP dir SEP text.
+records=$(printf '%s' "$cmd" | START="$startdir" python3 -c '
+import os, re, shlex, sys
+SEP = "\x1f"
+OPS = {"&&", "||", ";", "|", "&", ";;", "|&"}
+start = os.environ["START"]
+cmd = sys.stdin.read()
+cwd = start
+out = []
+ready_re = re.compile(r"\bgh\s+pr\s+ready\b")
+
+def emit(kind, sel, repo, d, text):
+    clean = lambda s: s.replace(SEP, " ").replace("\n", " ")
+    out.append(SEP.join([kind, clean(sel), clean(repo), clean(d), clean(text)]))
+
+def segments(tokens):
+    seg = []
+    for tok in tokens:
+        if tok in OPS:
+            yield seg
+            seg = []
+        else:
+            seg.append(tok)
+    yield seg
+
+for line in cmd.splitlines():
+    try:
+        lex = shlex.shlex(line, posix=True, punctuation_chars=True)
+        lex.whitespace_split = True
+        lex.commenters = ""
+        tokens = list(lex)
+    except ValueError:
+        if ready_re.search(line):
+            emit("bad", "", "", cwd, line.strip())
+        continue
+    for seg in segments(tokens):
+        if seg and seg[0] == "sudo":
+            seg = seg[1:]
+        if not seg:
+            continue
+        if seg[0] == "cd":
+            if len(seg) > 1:
+                target = os.path.expanduser(seg[1])
+                cwd = os.path.normpath(os.path.join(cwd, target))
+            continue
+        if seg[:3] != ["gh", "pr", "ready"]:
+            continue
+        args = seg[3:]
+        if any(a in ("--help", "-h", "--undo", "--undo=true") for a in args):
+            continue
+        sel = repo = ""
+        i = 0
+        while i < len(args):
+            a = args[i]
+            if a in ("-R", "--repo"):
+                repo = args[i + 1] if i + 1 < len(args) else ""
+                i += 2
+                continue
+            if a.startswith("--repo="):
+                repo = a[len("--repo="):]
+            elif a.startswith("-"):
+                pass
+            elif not sel:
+                sel = a
+            i += 1
+        text = " ".join(seg)
+        if re.search(r"[$`]", sel + repo):
+            emit("bad", sel, repo, cwd, text)
+        else:
+            emit("ok", sel, repo, cwd, text)
+print("\n".join(out))
+' 2>/dev/null || true)
+
+[ -n "$records" ] || exit 0
+
+norm_repo() {
+  python3 -c '
+import re, sys
+s = sys.argv[1].strip()
+m = (re.match(r"^[a-z][a-z0-9+.-]*://(?:[^/@]*@)?[^/]+/([^/]+)/([^/]+?)(?:\.git)?/?$", s, re.I)
+     or re.match(r"^(?:[^/@]+@)?[^/:]+:([^/]+)/([^/]+?)(?:\.git)?/?$", s))
+if m:
+    print((m.group(1) + "/" + m.group(2)).lower())
+' "$1" 2>/dev/null
+}
+
+pr_field() {
+  printf '%s' "$1" | python3 -c '
+import json, re, sys
+try: d = json.load(sys.stdin)
+except Exception: sys.exit(1)
+key = sys.argv[1]
+if key == "repo":
+    m = re.match(r"^https?://[^/]+/([^/]+)/([^/]+)/pull/\d+", d.get("url") or "")
+    print((m.group(1) + "/" + m.group(2)) if m else "")
+else:
+    print(d.get(key) or "")
+' "$2" 2>/dev/null
+}
+
+hookdir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+SCAN="$hookdir/check-diff-hygiene.sh"
+
+blocked=0
+reasons=""
+note() { reasons+="$1"$'\n'; blocked=1; }
+
+while IFS="$SEP" read -r kind sel repoarg dir text; do
+  [ -n "$kind" ] || continue
+  if [ "$kind" = bad ]; then
+    note "- unresolvable invocation (variable, substitution or unparseable): $text"
+    continue
+  fi
+
+  viewargs=(pr view)
+  [ -z "$sel" ] || viewargs+=("$sel")
+  [ -z "$repoarg" ] || viewargs+=(-R "$repoarg")
+  viewargs+=(--json number,url,headRefName,headRefOid,baseRefName)
+  info=$(cd "$dir" 2>/dev/null && gh "${viewargs[@]}" 2>/dev/null) || info=""
+  num=$(pr_field "$info" number)
+  url=$(pr_field "$info" url)
+  head=$(pr_field "$info" headRefName)
+  oid=$(pr_field "$info" headRefOid)
+  base=$(pr_field "$info" baseRefName)
+  slug=$(pr_field "$info" repo)
+  if [ -z "$num" ] || [ -z "$url" ] || [ -z "$head" ] || [ -z "$oid" ] || [ -z "$base" ] || [ -z "$slug" ]; then
+    note "- unresolvable PR for invocation (gh pr view failed in $dir): $text"
+    continue
+  fi
+
+  if [ ! -x "$SCAN" ]; then
+    note "- $url: scanner not installed next to the guard ($SCAN)"
+    continue
+  fi
+
+  wt=""
+  mode=remote
+  if git -C "$dir" rev-parse --git-dir >/dev/null 2>&1; then
+    origin=$(git -C "$dir" remote get-url origin 2>/dev/null || true)
+    if [ "$(norm_repo "$origin")" = "$(printf '%s' "$slug" | tr '[:upper:]' '[:lower:]')" ]; then
+      curwt="" curhead="" curbranch=""
+      while IFS= read -r wline || [ -n "$wline" ]; do
+        case "$wline" in
+          "worktree "*) curwt=${wline#worktree }; curhead=""; curbranch="" ;;
+          "HEAD "*) curhead=${wline#HEAD } ;;
+          "branch "*) curbranch=${wline#branch } ;;
+          "")
+            if [ "$curbranch" = "refs/heads/$head" ] && [ "$curhead" = "$oid" ]; then wt=$curwt; fi
+            ;;
+        esac
+      done < <(git -C "$dir" worktree list --porcelain 2>/dev/null; echo)
+      if [ -n "$wt" ] && ! git -C "$wt" rev-parse --verify -q "origin/$base^{commit}" >/dev/null 2>&1; then
+        wt=""
+      fi
+    fi
+  fi
+
+  if [ -n "$wt" ]; then
+    mode=local
+    out=$("$SCAN" --base "origin/$base" --repo-dir "$wt" --pr "$num" --gh-repo "$slug" --scope all 2>&1); rc=$?
+  else
+    out=$("$SCAN" --remote --pr "$num" --gh-repo "$slug" 2>&1); rc=$?
+  fi
+
+  case "$rc" in
+    0) ;;
+    1) note "- $url (mode: $mode)"$'\n'"$out" ;;
+    *) note "- could not scan $url (mode: $mode)"$'\n'"$out" ;;
+  esac
+done <<< "$records"
+
+if [ "$blocked" = 1 ]; then
   {
     echo "pr-ready-hygiene-guard: BLOCKED - refusing to flip this PR to ready."
     echo
-    echo "$out"
+    printf '%s' "$reasons"
     echo
     echo "Fix the branch and push again, then retry. Do not route around this by"
     echo "editing the PR in the web UI - the violations are in the branch."
