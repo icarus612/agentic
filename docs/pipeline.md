@@ -256,9 +256,15 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   attribution-only scan and requires `--pr` and `--gh-repo`; `--scope comments`
   is rejected with it. With `--pr`, a failed `gh` lookup now exits 2 instead of
   skipping the PR text.
-  Known limits: `cd` is tracked only as a leading `cd`, and the command
-  pre-filter misses `$(...)`, `bash -c` and `VAR=1 cmd` forms, so a flip written
-  that way is not seen. The installed copies under `~/.claude/hooks/` change
+  Parsing: the cheap pre-filter matches the ready-flip phrase anywhere on the
+  line, so a leading redirect no longer skips the guard. The command is then split
+  into segments on `&&`, `||`, `;`, `|` and `&`. Shell redirections and their
+  targets (`2>&1`, `> file`, `2>/dev/null`) are dropped from each segment, so they
+  are never taken as the PR selector. Every plain `cd <dir>` segment is followed
+  in order, including after `&&`, to find the directory a later flip runs in.
+  Known limits: `cd -`, `pushd`, subshells and `git -C` are not followed, and only
+  a segment that begins with the flip (optionally after `sudo`) is evaluated, so a
+  flip written as `$(...)`, `bash -c` or `VAR=1 cmd` is not seen. The installed copies under `~/.claude/hooks/` change
   only when `agent-agnostic/hooks/sync-install.sh` is run after merge.
 - `build-dispatch.md` step 5 runs `git -C <parent> status --porcelain` after each
   lane-child removal; a non-empty result stops the schedule as an unclaimed write.

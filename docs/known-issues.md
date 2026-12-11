@@ -119,9 +119,11 @@ let the command through.
 (`--gh-repo`, `--remote`). Behaviour is described in `pipeline.md`.
 
 **Status.** Resolved (agentic run `pr-ready-guard-target`, 2026-12-11). Each target is resolved via
-`gh` and scanned locally or remotely, and every failure path blocks. Two limits remain: `cd` tracking
-covers only a leading `cd` and the pre-filter misses `$(...)`, `bash -c` and `VAR=1 cmd` forms; and
-the installed `~/.claude/hooks/` copies stay the old guard until `sync-install.sh` is run after merge.
+`gh` and scanned locally or remotely, and every failure path blocks. Shell redirections and their
+targets are no longer taken as the PR selector, and the pre-filter matches the flip phrase anywhere on
+the line. Two limits remain: every plain `cd <dir>` segment is followed in order (including after
+`&&`) but `cd -`, `pushd`, subshells and `git -C` are not, and only a segment that begins with the flip
+is evaluated, so `$(...)`, `bash -c` and `VAR=1 cmd` forms are not seen; and the installed `~/.claude/hooks/` copies stay the old guard until `sync-install.sh` is run after merge.
 
 ## Hook `timeout` fails open, and `if` cannot narrow the write-tool and builder hooks
 
