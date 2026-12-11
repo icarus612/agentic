@@ -89,3 +89,27 @@ Severity profile: none supplied. Checks: origin/main fetched and is an ancestor 
 ### Open questions
 
 - None. All four blocking findings are observed rc=0 results, not inference; the repro command lines are above.
+
+## Round 5 — 12-11-26
+
+```
+verdict: tentative
+next: proceed
+blocking: 0
+non-blocking: 1
+```
+
+Severity profile: none supplied. Checks: origin/main fetched and is an ancestor of HEAD; verify-run-scope.sh: "OK: all 10 changed files claimed by 2 exit report(s) or harness-owned"; tests/pr-ready-hygiene-guard.test.sh passed=602 failed=0; tests/check-diff-hygiene.test.sh passed=43 failed=0; check-diff-hygiene.sh on this branch against main: OK (no attribution, comment budget fine). Probes ran from script files against the branch guard with a stub `gh` that logs argv and fails (rc=0 with no gh call = unscanned pass).
+
+### Findings
+
+- [resolved] D5 and D6 are implemented as written. Shape 1 (a plain flip, optional leading `cd <dir> &&`, redirects dropped, chained only to `gh pr view` or further plain flips) calls `gh pr view` for each flip with the right selector, `-R` and cwd. Shape 2 (exactly one allowlisted mention, optionally chained to read-only `gh pr view`) passes with no gh call; two mentions, a third segment, `gh pr view --web` and a pipe to a shell all block. `--undo`, `-h` and `--help` pass. D1 to D3 hold in the code: a missing scanner blocks, the remote scan is attribution-only, and there is no local-base fallback (a worktree without `origin/<base>` goes remote).
+- [resolved] Every round 1 to 4 bypass blocks (rc=2, no unscanned pass): here-string payloads, `echo "it's $(...)"`, quoted or split command words (`"gh"`, `g""h`, `re""ady`, `X=gh; $X`), pipes into `(bash)`, `{ bash; }`, `$SHELL`, `"$BASH"`, `coproc`, `busybox sh`, `rbash`, `ssh`, `!bash`, wrappers with options (`sudo -u`, `timeout`, `env -i`, `bash -o pipefail -c`, `xargs`, `find -exec`), `source <(...)`, `FOO=1`, `$(...)`, backticks, `eval`, `/usr/bin/gh`, `command gh`, and a backslash-newline split (the joined line is scanned via gh).
+- [resolved] The historical shapes pass or scan as expected: a plain flip with a number, `-R o/r` or `--repo o/r`; `cd <dir> && ...`; `> /dev/null 2>&1` and `2>/dev/null`; `gh pr view ... && <flip>`; and the mentions (`echo`, `printf`, `git commit -m`, `git log --grep`, `grep`, `rg`, `gh pr create`/`edit`, a mention redirected to a file, a mention chained to `gh pr view`, `progress-log.sh`).
+- [non-blocking] docs/pipeline.md (Shape 2 bullet) and docs/known-issues.md (Status paragraph) say the mention command "has no `$`". The code only rejects a `$` outside single quotes: an `echo` of a single-quoted string holding `$X` passes (rc=0), because the tokenizer treats single-quoted content as literal. Harmless (a single-quoted `$` cannot expand), but the docs overstate; reword to "no `$` outside single quotes".
+
+### Open questions
+
+- None. No real flip passes unscanned under D5/D6 as written. D7 accepted-limit forms were not counted.
+
+Severity profile applied: none.
