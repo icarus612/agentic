@@ -426,6 +426,92 @@ redir_case "case 14 redirect before selector" "gh pr ready > out.txt 7" 7 "$SEL7
 redir_case "case 14 redirect then chained" "gh pr ready 7 2>&1 && echo done" 7 "$SEL7" '^pr view 2'
 redir_case "case 14 leading redirect" "2>/dev/null gh pr ready 7" 7 "$SEL7" '/dev/null'
 
+resolved_case() {
+  local label="$1" cmd="$2"
+  mk_repo
+  reset_case
+  put_view 6 6 "$OTHER_URL" feat-other "$FAKE_OID" main
+  put_diff 6 "$CO"
+  run_guard "$cmd" "$REPO"
+  expect_code "$label dirty" 2
+  expect_err "$label dirty" "$OTHER_URL"
+  expect_diff_call "$label dirty" 6 other/thing
+  put_diff 6
+  run_guard "$cmd" "$REPO"
+  expect_code "$label clean" 0
+  expect_diff_call "$label clean" 6 other/thing
+}
+
+blocked_case() {
+  local label="$1" cmd="$2" marker="$3"
+  mk_repo
+  reset_case
+  put_view 6 6 "$OTHER_URL" feat-other "$FAKE_OID" main
+  put_diff 6
+  run_guard "$cmd" "$REPO"
+  expect_code "$label" 2
+  expect_err "$label" "$marker"
+  expect_log_empty "$label"
+}
+
+passes_case() {
+  local label="$1" cmd="$2"
+  mk_repo
+  reset_case
+  run_guard "$cmd" "$REPO"
+  expect_code "$label" 0
+  expect_log_empty "$label"
+}
+
+# 15
+TAIL='6 -R other/thing'
+resolved_case "case 15 env assignment" "VAR=1 gh pr ready $TAIL"
+resolved_case "case 15 two assignments" "A=1 B=2 gh pr ready $TAIL"
+resolved_case "case 15 env command" "env X=1 gh pr ready $TAIL"
+resolved_case "case 15 time" "time gh pr ready $TAIL"
+resolved_case "case 15 nohup" "nohup gh pr ready $TAIL"
+resolved_case "case 15 command" "command gh pr ready $TAIL"
+resolved_case "case 15 exec" "exec gh pr ready $TAIL"
+resolved_case "case 15 sudo" "sudo gh pr ready $TAIL"
+resolved_case "case 15 stacked prefixes" "A=1 env X=1 time sudo gh pr ready $TAIL"
+resolved_case "case 15 prefix after separator" "ls && VAR=1 gh pr ready $TAIL"
+
+# 16
+resolved_case "case 16 bash -c single" "bash -c 'gh pr ready $TAIL'"
+resolved_case "case 16 sh -c double" "sh -c \"gh pr ready $TAIL\""
+resolved_case "case 16 zsh -c" "zsh -c 'gh pr ready $TAIL'"
+resolved_case "case 16 bash -c with chain" "bash -c 'ls && gh pr ready $TAIL'"
+resolved_case "case 16 env bash -c" "VAR=1 bash -c 'gh pr ready $TAIL'"
+resolved_case "case 16 nested bash -c" "bash -c \"sh -c 'gh pr ready $TAIL'\""
+resolved_case "case 16 eval quoted" "eval 'gh pr ready $TAIL'"
+resolved_case "case 16 eval bare" "eval gh pr ready $TAIL"
+passes_case "case 16 bash -c without flip" "bash -c 'echo hi'"
+passes_case "case 16 bash -c help" "bash -c 'gh pr ready --help'"
+passes_case "case 16 bash -c quoted mention" "bash -c 'echo \"gh pr ready\"'"
+
+# 17
+SUBST="cannot determine the PR targeted inside a command substitution"
+blocked_case "case 17 dollar paren" 'echo $(gh pr ready 6 -R other/thing)' "$SUBST"
+blocked_case "case 17 double-quoted dollar paren" 'echo "$(gh pr ready 6 -R other/thing)"' "$SUBST"
+blocked_case "case 17 backticks" 'echo `gh pr ready 6 -R other/thing`' "$SUBST"
+blocked_case "case 17 assignment" 'x=$(gh pr ready 6 -R other/thing)' "$SUBST"
+blocked_case "case 17 inside bash -c" "bash -c 'echo \$(gh pr ready 6)'" "$SUBST"
+
+# 18
+passes_case "case 18 echo double" 'echo "gh pr ready"'
+passes_case "case 18 echo single" "echo 'gh pr ready 6'"
+passes_case "case 18 printf" "printf '%s\n' \"gh pr ready\""
+passes_case "case 18 grep" 'grep "gh pr ready" notes.txt'
+passes_case "case 18 commit message" 'git commit -m "fix gh pr ready guard"'
+passes_case "case 18 single-quoted substitution" "echo '\$(gh pr ready 6)'"
+
+# 19
+blocked_case "case 19 xargs" "xargs gh pr ready 6" "unresolvable invocation"
+blocked_case "case 19 unquoted echo" "echo gh pr ready 6" "unresolvable invocation"
+blocked_case "case 19 unknown wrapper" "foo gh pr ready 6 -R other/thing" "unresolvable invocation"
+blocked_case "case 19 quoted plus unquoted" 'echo "gh pr ready" gh pr ready 6' "unresolvable invocation"
+blocked_case "case 19 sudo with option" "sudo -u root gh pr ready 6 -R other/thing" "unresolvable invocation"
+
 echo
 echo "passed=$TOTAL_PASS failed=$TOTAL_FAIL"
 [ "$TOTAL_FAIL" -eq 0 ]

@@ -74,61 +74,153 @@ def segments(tokens):
             seg.append(tok)
     yield seg
 
-for line in cmd.splitlines():
-    try:
-        lex = shlex.shlex(fd_re.sub(lambda m: m.group(1) + FD, line), posix=True, punctuation_chars=True)
-        lex.whitespace_split = True
-        lex.commenters = ""
-        tokens = list(lex)
-    except ValueError:
-        if ready_re.search(line):
-            emit("bad", "", "", cwd, line.strip())
-        continue
-    for seg in segments(tokens):
-        seg = drop_redirects(seg)
-        if seg and seg[0] == "sudo":
+assign_re = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+WRAPPERS = {"env", "command", "exec", "time", "nohup", "sudo"}
+SHELLS = {"bash", "sh", "zsh"}
+MAX_DEPTH = 5
+state = {"resolved": 0, "skipped": 0}
+
+def has_subst(line):
+    i, n = 0, len(line)
+    while i < n:
+        c = line[i]
+        if c == "\\":
+            i += 2
+            continue
+        if c == "\x27":
+            j = line.find("\x27", i + 1)
+            i = n if j < 0 else j + 1
+            continue
+        if c == "$" and line[i + 1:i + 2] == "(":
+            depth, j = 1, i + 2
+            while j < n and depth:
+                if line[j] == "(":
+                    depth += 1
+                elif line[j] == ")":
+                    depth -= 1
+                j += 1
+            if ready_re.search(line[i + 2:j]):
+                return True
+            i += 2
+            continue
+        if c == "`":
+            j = i + 1
+            while j < n and line[j] != "`":
+                j += 2 if line[j] == "\\" else 1
+            if ready_re.search(line[i + 1:j]):
+                return True
+            i = j + 1
+            continue
+        i += 1
+    return False
+
+def strip_prefixes(seg):
+    while seg:
+        tok = seg[0]
+        if assign_re.match(tok):
             seg = seg[1:]
-        if not seg:
-            continue
-        if seg[0] == "cd":
-            if len(seg) > 1:
-                target = os.path.expanduser(seg[1])
-                cwd = os.path.normpath(os.path.join(cwd, target))
-            continue
-        if seg[:3] != ["gh", "pr", "ready"]:
-            continue
-        args = seg[3:]
-        if any(a in ("--help", "-h", "--undo", "--undo=true") for a in args):
-            continue
-        sel = repo = ""
-        malformed = False
-        i = 0
-        while i < len(args):
-            a = args[i]
-            if a in ("-R", "--repo"):
-                if i + 1 < len(args):
-                    repo = args[i + 1]
-                else:
-                    malformed = True
-                i += 2
-                continue
-            if a.startswith("--repo="):
-                repo = a[len("--repo="):]
-                malformed = malformed or not repo
-            elif a.startswith("-R"):
-                repo = a[2:].lstrip("=") if a[2:3] == "=" else a[2:]
-                malformed = malformed or not repo
-            elif a.startswith("-"):
-                pass
-            elif not sel:
-                sel = a
-            i += 1
-        malformed = malformed or (("-R" in args or "--repo" in args) and not repo)
-        text = " ".join(seg)
-        if malformed or re.search(r"[$`]", sel + repo):
-            emit("bad", sel, repo, cwd, text)
+        elif tok in WRAPPERS:
+            seg = seg[1:]
+            if tok == "env":
+                while seg and assign_re.match(seg[0]):
+                    seg = seg[1:]
         else:
-            emit("ok", sel, repo, cwd, text)
+            break
+    return seg
+
+def shell_payload(seg):
+    name = os.path.basename(seg[0])
+    if name == "eval":
+        return " ".join(seg[1:])
+    if name in SHELLS:
+        for i, a in enumerate(seg[1:], 1):
+            if a.startswith("-") and not a.startswith("--") and "c" in a:
+                return seg[i + 1] if i + 1 < len(seg) else ""
+            if not a.startswith("-"):
+                break
+    return None
+
+def process(text, depth):
+    global cwd
+    for line in text.splitlines():
+        if depth > MAX_DEPTH:
+            if ready_re.search(line):
+                state["resolved"] += 1
+                emit("bad", "", "", cwd, line.strip())
+            continue
+        if has_subst(line):
+            state["resolved"] += 1
+            emit("subst", "", "", cwd, line.strip())
+        try:
+            lex = shlex.shlex(fd_re.sub(lambda m: m.group(1) + FD, line), posix=True, punctuation_chars=True)
+            lex.whitespace_split = True
+            lex.commenters = ""
+            tokens = list(lex)
+        except ValueError:
+            if ready_re.search(line):
+                state["resolved"] += 1
+                emit("bad", "", "", cwd, line.strip())
+            continue
+        for seg in segments(tokens):
+            seg = strip_prefixes(drop_redirects(seg))
+            if not seg:
+                continue
+            if seg[0] == "cd":
+                if len(seg) > 1:
+                    target = os.path.expanduser(seg[1])
+                    cwd = os.path.normpath(os.path.join(cwd, target))
+                continue
+            payload = shell_payload(seg)
+            if payload is not None:
+                process(payload, depth + 1)
+                continue
+            if seg[:3] != ["gh", "pr", "ready"]:
+                rest = " ".join(t for t in seg if not ready_re.search(t))
+                if ready_re.search(" ".join(seg)):
+                    if ready_re.search(rest):
+                        state["resolved"] += 1
+                        emit("bad", "", "", cwd, " ".join(seg))
+                    else:
+                        state["skipped"] += 1
+                continue
+            args = seg[3:]
+            if any(a in ("--help", "-h", "--undo", "--undo=true") for a in args):
+                state["skipped"] += 1
+                continue
+            sel = repo = ""
+            malformed = False
+            i = 0
+            while i < len(args):
+                a = args[i]
+                if a in ("-R", "--repo"):
+                    if i + 1 < len(args):
+                        repo = args[i + 1]
+                    else:
+                        malformed = True
+                    i += 2
+                    continue
+                if a.startswith("--repo="):
+                    repo = a[len("--repo="):]
+                    malformed = malformed or not repo
+                elif a.startswith("-R"):
+                    repo = a[2:].lstrip("=") if a[2:3] == "=" else a[2:]
+                    malformed = malformed or not repo
+                elif a.startswith("-"):
+                    pass
+                elif not sel:
+                    sel = a
+                i += 1
+            malformed = malformed or (("-R" in args or "--repo" in args) and not repo)
+            state["resolved"] += 1
+            text_seg = " ".join(seg)
+            if malformed or re.search(r"[$`]", sel + repo):
+                emit("bad", sel, repo, cwd, text_seg)
+            else:
+                emit("ok", sel, repo, cwd, text_seg)
+
+process(cmd, 0)
+if not state["resolved"] and not state["skipped"] and ready_re.search(cmd):
+    emit("bad", "", "", cwd, cmd.strip())
 print("\n".join(out))
 print("done")
 ' 2>/dev/null)
@@ -176,6 +268,10 @@ note() { reasons+="$1"$'\n'; blocked=1; }
 while IFS="$SEP" read -r kind sel repoarg dir text; do
   [ -n "$kind" ] || continue
   [ "$kind" != done ] || continue
+  if [ "$kind" = subst ]; then
+    note "- unresolvable invocation: cannot determine the PR targeted inside a command substitution: $text"
+    continue
+  fi
   if [ "$kind" = bad ]; then
     note "- unresolvable invocation (variable, substitution or unparseable): $text"
     continue
