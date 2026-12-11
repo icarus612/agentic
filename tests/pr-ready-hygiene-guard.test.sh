@@ -277,7 +277,7 @@ other_repo() {
   expect_diff_call "$label" 6 other/thing
   if [ "$all_r" = 1 ]; then expect_log_all "$label" "-R other/thing"; fi
 }
-for spelling in "-R other/thing" "--repo other/thing" "--repo=other/thing"; do
+for spelling in "-R other/thing" "--repo other/thing" "--repo=other/thing" "-Rother/thing" "-R=other/thing"; do
   for dirty in 1 0; do
     other_repo "case 5 [$spelling]" "gh pr ready 6 $spelling" "$dirty" 1
   done
@@ -344,6 +344,46 @@ reset_case
 run_guard 'gh pr ready $(gh pr list -q x)' "$REPO"
 expect_code "case 10 unresolvable selector" 2
 expect_err "case 10" "unresolvable"
+
+# 11
+mk_repo
+reset_case
+run_guard "gh pr ready 6 -R" "$REPO"
+expect_code "case 11 -R without value" 2
+expect_err "case 11" "unresolvable"
+expect_log_empty "case 11"
+
+reset_case
+run_guard "gh pr ready 6 --repo=" "$REPO"
+expect_code "case 11 empty --repo=" 2
+expect_log_empty "case 11 empty --repo="
+
+# 12
+mk_repo
+reset_case
+mkdir -p "$TMP_ROOT/badpy"
+cat >"$TMP_ROOT/badpy/python3" <<EOF2
+#!/usr/bin/env bash
+case "\$*" in *shlex*) exit 1 ;; esac
+exec "$(command -v python3)" "\$@"
+EOF2
+chmod +x "$TMP_ROOT/badpy/python3"
+OLD_PATH="$PATH"
+PATH="$TMP_ROOT/badpy:$PATH"
+run_guard "gh pr ready 7" "$REPO"
+PATH="$OLD_PATH"
+expect_code "case 12 parser crash" 2
+expect_err "case 12" "unresolvable"
+expect_log_empty "case 12"
+
+# 13
+mk_repo
+reset_case
+put_view 6 6 "$OTHER_URL" feat-other "$FAKE_OID" main
+put_diff 6 "$CO"
+run_guard "gh pr ready 6 -R ghe.example.com/other/thing" "$REPO"
+expect_code "case 13 GHES host dirty" 2
+expect_diff_call "case 13" 6 ghe.example.com/other/thing
 
 echo
 echo "passed=$TOTAL_PASS failed=$TOTAL_FAIL"

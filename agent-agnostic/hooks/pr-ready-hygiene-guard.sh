@@ -83,29 +83,45 @@ for line in cmd.splitlines():
         if any(a in ("--help", "-h", "--undo", "--undo=true") for a in args):
             continue
         sel = repo = ""
+        malformed = False
         i = 0
         while i < len(args):
             a = args[i]
             if a in ("-R", "--repo"):
-                repo = args[i + 1] if i + 1 < len(args) else ""
+                if i + 1 < len(args):
+                    repo = args[i + 1]
+                else:
+                    malformed = True
                 i += 2
                 continue
             if a.startswith("--repo="):
                 repo = a[len("--repo="):]
+                malformed = malformed or not repo
+            elif a.startswith("-R"):
+                repo = a[2:].lstrip("=") if a[2:3] == "=" else a[2:]
+                malformed = malformed or not repo
             elif a.startswith("-"):
                 pass
             elif not sel:
                 sel = a
             i += 1
+        malformed = malformed or (("-R" in args or "--repo" in args) and not repo)
         text = " ".join(seg)
-        if re.search(r"[$`]", sel + repo):
+        if malformed or re.search(r"[$`]", sel + repo):
             emit("bad", sel, repo, cwd, text)
         else:
             emit("ok", sel, repo, cwd, text)
 print("\n".join(out))
-' 2>/dev/null || true)
-
-[ -n "$records" ] || exit 0
+print("done")
+' 2>/dev/null)
+parse_rc=$?
+if [ "$parse_rc" -ne 0 ] || [ "${records##*$'\n'}" != done ]; then
+  {
+    echo "pr-ready-hygiene-guard: BLOCKED - could not parse this ready invocation."
+    echo "- unresolvable invocation (parser failed): $cmd"
+  } >&2
+  exit 2
+fi
 
 norm_repo() {
   python3 -c '
@@ -141,6 +157,7 @@ note() { reasons+="$1"$'\n'; blocked=1; }
 
 while IFS="$SEP" read -r kind sel repoarg dir text; do
   [ -n "$kind" ] || continue
+  [ "$kind" != done ] || continue
   if [ "$kind" = bad ]; then
     note "- unresolvable invocation (variable, substitution or unparseable): $text"
     continue
@@ -189,11 +206,17 @@ while IFS="$SEP" read -r kind sel repoarg dir text; do
     fi
   fi
 
+  ghrepo="$slug"
+  case "$repoarg" in
+    *://*|*:*|*@*) ;;
+    */*/*) ghrepo="$repoarg" ;;
+  esac
+
   if [ -n "$wt" ]; then
     mode=local
-    out=$("$SCAN" --base "origin/$base" --repo-dir "$wt" --pr "$num" --gh-repo "$slug" --scope all 2>&1); rc=$?
+    out=$("$SCAN" --base "origin/$base" --repo-dir "$wt" --pr "$num" --gh-repo "$ghrepo" --scope all 2>&1); rc=$?
   else
-    out=$("$SCAN" --remote --pr "$num" --gh-repo "$slug" 2>&1); rc=$?
+    out=$("$SCAN" --remote --pr "$num" --gh-repo "$ghrepo" 2>&1); rc=$?
   fi
 
   case "$rc" in
