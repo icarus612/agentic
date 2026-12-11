@@ -14,6 +14,14 @@ Option text it selected: "One more builder round: block any command containing t
 
 **12-11-26 — appended, plan gate round 3, allowlist additions** — Question asked: "Your default-deny choice named four commands that may mention the ready-flip phrase in quotes: echo, printf, grep and git commit. The plan also allows rg, git log, and gh pr create/edit (for PR titles and descriptions). It also checks, rather than blocks, a flip written as bash -c '<flip>' or eval '<flip>'. Keep those additions?" Answer: "Keep additions (Recommended)"
 
+**12-11-26 — appended, after PR gate round 4, two-shape rule** — Question asked: "Your history has 16 commands with the ready flip: 8 plain flips, 6 progress-log notes that mention it in text, and 2 flips chained with a `gh pr view` status check. With two changes (allow progress-log.sh mentions, and allow a flip chained only to read-only `gh pr view`), the two-shape rule refuses none of them and still blocks every bypass from rounds 1 to 4. Go with that?" Answer: "Two-shape + 2 tweaks (Recommended)". Selected option text: "Strip quotes before matching. Allow a plain flip (optionally cd before, redirects, or chained to read-only gh pr view), or a single-command mention by echo, printf, grep, rg, git commit, git log, gh pr create/edit or progress-log.sh. Block everything else. All 16 past commands pass."
+
+**12-11-26 — appended, D6 settled, view-then-note shape** — Question asked: "One past command is a PR status check (`gh pr view … --jq …`) followed by a progress-log note that mentions the flip, not a flip itself. How should the guard handle that shape?" Answer: "Allow it (Recommended)". Selected option: "A mention may also be chained to read-only `gh pr view` commands, matching what you approved for flips. All 16 past commands pass."
+
+**12-11-26 — appended, plan gate round 4 escalation, detection and quote-scan fixes** — Question: "The plan check (round 4, past its usual limit of 3) found flips built from pieces like `R=ready; gh pr $R 5`, plus a quote-scan trick using `\'` or `#`. Should I apply the two fixes: trigger on `ready` together with gh, $ or a backtick, and rule out the mention shape on a stray backslash, # or a quoted line break? All 16 past commands still pass." Answer: "Apply fixes, build (Recommended)". Selected option: "Planner applies both fixes, one more plan check, then the builder implements Phase 5."
+
+**12-11-26 — appended, plan gate round 5 escalation, run-time assembly limit** — Question: "No text rule can catch a flip deliberately assembled at run time (like `a=g;b=h; $a$b pr …`) without blocking every Bash command that uses $, braces or globs. How should I finish the ready guard?" Answer: "Build plan, doc limit (Recommended)". Selected option: "Build Phase 5 as planned. Document deliberate run-time disguise as a known limit, which the auto-mode classifier and your rules already cover. No more plan rounds."
+
 ## Phase syllabus
 
 - [ ] Phase 1: Regression tests (red first)
@@ -27,8 +35,12 @@ Option text it selected: "One more builder round: block any command containing t
   - [x] 4.1: Must-block and must-pass guard cases for default-deny, observed red   (after: 3.1)
   - [x] 4.2: Guard default-deny parsing rule   (after: 4.1)
   - [x] 4.3: Full test suite green, scanner clean on the branch diff   (after: 4.2)
+- [ ] Phase 5: Two-shape rule
+  - [ ] 5.1: Round 4 bypasses must block, 16 historical shapes must pass, observed red   (after: 4.3)
+  - [ ] 5.2: Replace the D4 classifier with D5   (after: 5.1)
+  - [ ] 5.3: Full test suite green, scanner clean on the branch diff   (after: 5.2)
 
-Serial, one lane. Every subphase touches the same two hooks or their tests, and 2.2 calls the scanner interface that 2.1 defines. Phase 4 touches only the guard and its test.
+Serial, one lane. Every subphase touches the same two hooks or their tests, and 2.2 calls the scanner interface that 2.1 defines. Phases 4 and 5 touch only the guard and its test.
 
 ## Goal & scope
 
@@ -53,10 +65,17 @@ Classification: **bugfix** (cause known and reproduced). The guard (`agent-agnos
    - it was split by backslash-newline, which defeats the pre-filter.
 
    The user chose a default-deny rule (Ask of record, second entry, and D4). Phase 4 implements it.
+5. **The D4 parser still passed real flips unscanned** (`pr-review.md`, Round 4). Four classes got through:
+   - here-string payloads (`bash <<< "<flip>"`);
+   - an apostrophe inside double quotes that hides a `$(...)`;
+   - quoting or a variable that defeats the raw-text pre-filter (`"gh" pr ready`, `gh pr re""ady`, `X=gh; $X pr ready`);
+   - a shell after a pipe that sits behind `(`, `{`, a keyword or a variable.
+
+   The user chose the two-shape rule (Ask of record, fourth entry, and D5). Phase 5 replaces the D4 classifier with it.
 
 **In scope:**
 - the guard's targeting, PR resolution, and blocking behaviour;
-- the guard's default-deny parsing rule (phase 4);
+- the guard's default-deny parsing rule (phase 4), superseded by the two-shape rule (phase 5, D5);
 - the scanner's new `--gh-repo` and `--remote` options, plus fail-closed `--pr`;
 - tests for both.
 
@@ -382,9 +401,221 @@ The rule this phase implements is fixed by D4. Phase 4 changes only how a comman
   - The guard's comment budget holds: no banner, and no density violation.
 - **Test oracle:** `existing suite`.
 
+## Phase 5: Two-shape rule
+
+D5 fixes the rule and supersedes D4's parser. Phase 5 changes only how a command is classified. The resolution, the local-or-remote scan and the blocking from 2.2 apply unchanged to every flip that shape 1 admits.
+
+### 5.1: Round 4 bypasses must block, 16 historical shapes must pass, observed red
+
+- **File scope:** `tests/pr-ready-hygiene-guard.test.sh`.
+  - Append new cases after `# 22`.
+  - Change existing cases only as listed under "Changed expectations" below.
+- **Pattern:** the existing helpers (`deny_case`, `passes_case`, `resolved_case`, `blocked_case`, `redir_case`, `joined_case`), the stub `gh` and its call log, and the `$TAIL` and `acme/widgets` fixture conventions.
+- **Fixtures use no real user paths, repos or PR numbers.** Use generalised stand-ins such as `acme/widgets` and `/tmp/run/.artifacts`.
+- **Must block** (exit 2; stderr contains `unresolvable invocation` and `write the flip plainly`; the stub log has no `pr view` call). These are every round 4 repro:
+  - `bash <<< "gh pr ready 5"` and `bash <<< 'gh pr ready 5'`
+  - `cat <<EOF` + newline + `gh pr ready 5` + newline + `EOF` (a here-doc)
+  - `echo "it's $(gh pr ready 5)"` and `echo "don't" "$(gh pr ready 5)"`
+  - `"gh" pr ready 5`, `'gh' pr ready 5`, `gh pr re""ady 5` and `g""h pr ready 5`
+  - `X=gh; $X pr ready 5` and `$GH pr ready 5`
+  - each of these after `echo "gh pr ready 5"`:
+    - `| (bash)`, `| { bash; }`, `| $SHELL`, `| "$BASH"`
+    - `| if true; then bash; fi`, `| while read l; do bash; done`
+    - `| coproc bash`, `| busybox sh`, `| busybox ash`
+    - `| rbash`, `| bash-5`, `| !bash`, `| ssh localhost`
+  - `echo "gh pr ready 5" && (bash)`
+  - `gh pr ready 7 && echo done` (a flip chained to anything other than `gh pr view`)
+  - `gh pr ready 7 && gh pr view 7 | sh` (a pipe makes it not shape 1)
+  - `gh pr ready 7 & gh pr view 7` (background `&`)
+  - `gh pr ready 7 && gh pr merge 7` (not a read-only view)
+  - **Pieced-together flips (plan gate round 4, blocking 1).** Each is caught by the widened trigger and refused by the `$`/backtick disqualifier:
+    - `X=gh; Y=pr; $X $Y ready 5`, `R=ready; gh pr $R 5`, `P=pr; gh $P ready 5`
+    - `$(echo gh) pr ready 5`, `` `echo gh` pr ready 5 ``
+    - `gh $(echo pr) ready 5`, `gh pr $(echo ready) 5`
+  - **Documented limit (D7), NOT test cases.** These forms cannot trigger, because the quote-stripped copy holds neither `ready` nor `gh`. Checked by applying the trigger to each string. Do not add them as must-block cases:
+    - `gh pr rea$(echo dy) 5`, `gh pr re${x}ady 5`, `gh pr rea{d,}y 5`;
+    - `gh pr $'\x72eady' 5`;
+    - `g[h] pr ready 5`;
+    - `a=g;b=h;c=rea;d=dy; $a$b pr $c$d 5`.
+  - **Quote-scan bypasses (plan gate round 4, blocking 2).** Both were confirmed to execute in real bash. In the guard test they are only strings piped to the guard, never executed.
+    - `echo "gh pr ready 5 #" \' | bash -s \'`. An unquoted `\'` is an escaped literal, not a quote, so the `|` here is real.
+    - `echo "gh pr ready 5" > f #'` + newline + `bash f` + newline + `#'`. Each `#'` is a comment, not a quote opener.
+  - **Conservative disqualifier cases:**
+    - `echo gh pr ready 5 \| cat` (an unquoted backslash)
+    - `echo gh pr ready 5 # note` (an unquoted `#`)
+    - `echo "gh pr ready` + newline + `5"` (a newline inside quotes)
+- **Historical shapes must pass.** These are generalised from the 16 transcript commands the user's decision rests on. Session-local evidence only, not a repo input: the coordinator's transcript analysis script and its command dump `ready-cmds.txt`, both in this session's scratch dir. Builders work from the generalised fixtures below, never from those files.
+  - **Shape 1, resolved and scanned.** Clean fixtures give exit 0 and a `pr view` call; a dirty PR body gives exit 2.
+    - `gh pr ready 127 --repo acme/widgets`
+    - `gh pr ready 121`
+    - `gh pr ready 131 --repo acme/widgets && gh pr view 131 --repo acme/widgets --json isDraft,mergeable,headRefOid,baseRefName --jq '"draft=\(.isDraft) mergeable=\(.mergeable) base=\(.baseRefName) head=\(.headRefOid[0:8])"'`
+      - Only the flip is resolved and scanned. The trailing view is allowed, not scanned.
+      - The `(` and `\` inside the single-quoted `--jq` value must not disqualify it.
+    - `cd /tmp/x && gh pr ready 7`
+  - **Shape 1 extras, not historical, still resolved and scanned.** None of the 16 commands uses these, but the user's wording "chained to read-only gh pr view" admits them, and every flip is still scanned:
+    - `gh pr view 7 --json isDraft; gh pr ready 7` (a view before the flip)
+    - `gh pr ready 7 || gh pr view 7 --json state` (`||` chaining)
+    - existing case 8's two chained flips
+  - **Shape 2, passes untouched** (exit 0, empty stub log):
+    - `~/.claude/hooks/progress-log.sh --set /tmp/run/.artifacts State "Stage 10: finalize done except draft->ready (gh pr ready blocked; see #46)"` (literal `~`; `(`, `;`, `>` and `#` inside double quotes)
+    - `/opt/u/.claude/hooks/progress-log.sh --append /tmp/run/.artifacts Gates "FINALIZED: PR #45 flipped via gh pr ready (review-pr ready; plan archived)."` (absolute path, i.e. `~` expanded)
+    - `progress-log.sh --append /tmp/run/.artifacts Gates "User: 'Un draft it'. PR #127 marked ready via gh pr ready (base now dev; #126 merged)."` (an apostrophe inside double quotes)
+  - **View chained to a mention (D6, user-decided: allow).** These pass untouched: exit 0, and no `pr view` call by the guard (the chained view is the user's own command, not the guard's).
+    - `gh pr view 127 --repo acme/widgets --json isDraft --jq '"draft=\(.isDraft)"'; ~/.claude/hooks/progress-log.sh --append /tmp/run/.artifacts Gates "PR #127 marked ready via gh pr ready (base now dev)."`
+      - This is the real form of the historical command first summarised as "`gh pr view …; <flip>`". Its second segment is a progress-log NOTE, not a flip (verified from the session-local transcript dump).
+    - `echo "gh pr ready next" && gh pr view 7 --json state` (mention first, then the view)
+    - `gh pr view 7 --json state || echo "gh pr ready skipped"` (`||` chaining)
+  - **View chained to a mention, must still block.**
+    - `gh pr view 7 --json state; echo "gh pr ready" | sh` (a pipe is a disqualifier)
+    - `gh pr view 7 --json state && echo "gh pr ready" && ls` (a third segment is neither a view nor a mention)
+    - `echo "gh pr ready" && echo "gh pr ready"` (two mentions: only ONE mention may appear, chained only to views)
+    - `gh pr view 7 --web; echo "gh pr ready"` (`--web` is outside the read-only view's allowed args)
+- **Changed expectations.** Every existing case whose expectation moves is listed here. Each moves toward blocking, except the case 19 echo forms, which D5 explicitly allows.
+  - **Case 14 `redirect then chained`** (`gh pr ready 7 2>&1 && echo done`): resolved → block. It is chained to `echo`, not `gh pr view`.
+  - **Case 15, all 10 forms:** resolved → block. That is `VAR=1`, `A=1 B=2`, `env X=1`, `time`, `nohup`, `command`, `exec`, `sudo`, the stacked prefixes, and `ls && VAR=1`. D5's shape 1 has no prefixes; D4's prefix set does not carry forward.
+  - **Case 16, the 8 resolved forms:** resolved → block. That is `bash -c` single, `sh -c` double, `zsh -c`, `bash -c` with chain, `env bash -c`, nested, and `eval` quoted and bare.
+  - **Case 16 `bash -c help`** and **`bash -c quoted mention`:** pass → block.
+  - **Case 16 `bash -c without flip`:** unchanged pass. It does not trigger.
+  - **Case 17, all 5 forms:** still block. The required stderr marker changes from the substitution sentence to `unresolvable invocation`. These are GREEN on the current guard, whose substitution message already contains `unresolvable invocation`. They are not red-first cases.
+  - **Case 12 (parser crash): the crash seam changes.** Today the stub `python3` fails only when its argv contains `shlex`, which ties the test to that implementation.
+    - New seam: the stub reads its stdin. If stdin is non-empty and does not begin with `{`, it exits 1. Otherwise it runs the real `python3` with that stdin and the same argv.
+    - This fires on the classifier whatever its implementation, provided the guard keeps the 5.2 contract that the classifier receives the command text on stdin. The JSON payload parse and the gh-JSON parses all receive input beginning with `{`, so they still work.
+    - The expectations are unchanged: exit 2, `unresolvable`, and an empty log.
+  - **Case 19 `unquoted echo`** (`echo gh pr ready 6`) and **`quoted plus unquoted`** (`echo "gh pr ready" gh pr ready 6`): block → pass. D5 shape 2 allows any single `echo` command with no metacharacters, quoted or not. `echo` executes nothing, so this loosening is explicitly allowed by D5.
+  - **Case 22 `echo piped to grep`** (`echo "gh pr ready" | grep ready`): pass → block. A pipe makes it not shape 2.
+  - **Everything else is unchanged.** That covers cases 1-11 and 13 (case 12 changes only its seam); case 14's other redirect forms, including the leading redirect; case 18; case 19's `xargs`, unknown wrapper and `sudo -u` forms; case 20; case 21; and case 22's other forms.
+- **Acceptance:**
+  - **Red on the current guard (the merged phase 4 code).** Each must-block case that round 4 observed at rc 0 is red, and so are the pieced-together flips and the quote-scan bypasses. The exit report records the red output case by case.
+  - **Changed-to-block expectations** are red where today's guard resolves or passes them.
+  - **Green on the current guard, so not red-first:**
+    - case 17 (its marker is already present);
+    - the D6 must-still-block pipe form `gh pr view 7 --json state; echo "gh pr ready" | sh`, which already exits 2 with both markers.
+
+    The other three D6 must-still-block forms are red.
+  - **Historical shapes on the current guard:**
+    - The plain flips, the flip-then-view command and `cd && flip` already pass.
+    - All three progress-log notes and the view-then-note command exit 2 today, because `progress-log.sh` is not on D4's allowlist. So these must-pass cases are red.
+    - `echo … && gh pr view` and `gh pr view … || echo` already pass.
+  - A listed case that behaves unexpectedly on the current guard is reported, not re-expected.
+- **Test oracle:** `new contract tests`, written from this plan text. The contract-tester does not read the guard source.
+
+### 5.2: Replace the D4 classifier with D5
+
+- **File scope:** `agent-agnostic/hooks/pr-ready-hygiene-guard.sh`.
+- **Pattern:**
+  - keep payload parsing, `-R`/`--repo` selector parsing, the `--help`/`--undo` skips, `cd` tracking for shape 1, PR resolution and scanning, and the block output and footer, as they stand;
+  - replace the classification inside the python block.
+  - **Delete the superseded D4 code:** the raw-text `grep` pre-filter, `strip_prefixes` and `WRAPPERS`, `shell_payload` and the recursion and depth cap, the per-segment allowlist and the later-segment executor check (`runs_code`), and `has_subst`, if nothing else needs it. Old and new classifiers must not coexist.
+- **Behaviour (D5):**
+  - **Detection.** Build a normalised COPY of the command: join backslash-newlines, then delete every `"`, `'` and `\`.
+    - It TRIGGERS when the copy contains the substring `ready` AND contains `gh`, `$` or a backtick anywhere. Both are plain substring matches, deliberately conservative.
+    - No trigger means exit 0. A triggered command must fit shape 1 or shape 2 exactly, or it blocks.
+    - `$` and backtick disqualify both shapes, so every flip pieced together from variables or substitutions blocks.
+    - Detection never runs on the raw text.
+    - **Cost.** Any command with `ready` plus `gh` (including substrings such as `github`), `$` or a backtick must fit a shape. Examples that now block: `cd ~/github && grep ready notes`, `echo "$X is ready"`, `gh pr view 5 --jq '"ready"'`. Commands without `ready` never trigger, for example `gh pr view --json mergeStateStatus`.
+    - **Re-verified on the session-local transcript dump** (evidence, not a builder input). All 16 historical commands trigger. None contains `$`, a backtick, an unquoted backslash, an unquoted `#` or a newline. The only structural characters outside quotes are the `;` and `&&` of the two chained commands. So all 16 still fit a shape. In particular no progress-log note puts `ready` next to a `$`: the file contains no `$` at all.
+  - **Quote-aware scan.** Classify the raw command (after only backslash-newline joining) with one left-to-right scan that tracks single-quote and double-quote state:
+    - inside `'…'` everything is literal;
+    - inside `"…"` only `$`, backtick and `\` are active, and `\` escapes the next character;
+    - outside quotes, `\x` escapes `x` and never opens or closes a quote, so `\'` and `\"` are literals. Every unquoted backslash is recorded.
+    - An unquoted `#` is recorded wherever it appears. No comment skipping is attempted.
+    - A newline anywhere, inside or outside quotes, is recorded. Joined backslash-newlines are already gone.
+
+    The scan yields:
+    - the metacharacters found outside all quotes;
+    - whether any `$` or backtick appears outside single quotes;
+    - whether any unquoted backslash or unquoted `#` exists;
+    - whether any newline exists.
+  - **The classifier receives the command text on stdin.** This is a contract for case 12's crash seam: the guard pipes the command to its python classifier and passes no command text via argv.
+  - **Shape 1 (resolved and scanned).**
+    - **Disqualifiers (shared by both shapes):**
+      - any `$` or backtick outside single quotes;
+      - any `(`, `)`, `{`, `}`, `<<`, `<<<`, `|` or a lone `&` outside all quotes;
+      - any unquoted backslash;
+      - any unquoted `#`;
+      - any newline, including one inside quotes.
+    - **Segments.** Split the command on `&&`, `||` and `;` outside quotes. Every segment must be one of:
+      - **a flip:** the bare unquoted words `gh pr ready`, then at most one selector, the `-R`/`--repo`/`--repo=`/`-R<r>`/`-R=<r>` forms, `--help`/`-h`/`--undo`, and redirections (`>`, `>>`, `2>`, `&>`, `>&N`, `N>&M`, `<` with a target) anywhere in the segment, including before `gh`;
+      - **a read-only view:** the bare words `gh pr view`, followed only by a selector, `-R`/`--repo` forms, `--json <fields>`, `--jq <expr>`/`-q <expr>` (any quoting) and redirections;
+      - **a cd:** `cd <dir>`, only as the first segment, and only when followed by `&&`.
+    - At least one segment must be a flip.
+    - Each flip is resolved and scanned as in 2.2, with the `--help`/`--undo` skip honoured per flip.
+    - A flip whose words are quoted or otherwise spelled is not shape 1.
+  - **Shape 2 (passes untouched).**
+    - It has none of the shared disqualifiers. Split on `&&`, `||` and `;` outside quotes. There must be exactly ONE mention segment, as defined below. Every other segment must be a read-only `gh pr view` segment, defined exactly as in shape 1. The segments may come in any order.
+    - With no views, it is one simple command.
+    - Its first word is one of the following. `progress-log.sh` is compared by basename, so any path matches, including a literal `~/…`.
+      - `echo`, `printf`, `grep`, `rg`, `progress-log.sh`;
+      - `git commit`, `git log`;
+      - `gh pr create`, `gh pr edit`.
+    - Arguments are unrestricted. When in doubt, it is not shape 2.
+  - **View chaining in shape 2 (D6, user-decided).** This is covered by the segment rule above. The mention segment's first word is checked against the allowlist. Its arguments are unrestricted, apart from the quote-state disqualifiers.
+  - **Everything else that triggers blocks.**
+    - Stderr carries `unresolvable invocation` and `write the flip plainly`, plus one line: `allowed: a plain flip (optionally after cd <dir> &&, with redirects, chained only to gh pr view), or a single echo/printf/grep/rg/git commit/git log/gh pr create/gh pr edit/progress-log.sh command`.
+    - The "fix the branch / do not route around" footer stays for scan violations.
+- **Acceptance:**
+  - All 5.1 cases go green, including the changed expectations.
+  - Every unchanged existing case stays green.
+  - `tests/check-diff-hygiene.test.sh` and `tests/hook-registrations.test.sh` stay green.
+- **Test oracle:** `existing suite` plus the 5.1 cases.
+
+### 5.3: Full test suite green, scanner clean on the branch diff
+
+- **File scope:** none (read-only verification). Fixes found here go back into 5.2's file, or 5.1's file for a test defect.
+- **Acceptance:**
+  - Every `tests/*.test.sh` passes.
+  - `agent-agnostic/hooks/check-diff-hygiene.sh --base main --scope all` exits 0 on the lane's committed diff.
+  - The guard passes `bash -n`.
+  - The guard's comment budget holds.
+  - A grep of the guard finds no `strip_prefixes`, `shell_payload`, `WRAPPERS` or `runs_code`. Run it alongside a positive control (`grep -c ready_re` or a D5 symbol) so the zero means something.
+- **Test oracle:** `existing suite`.
+
 ## Risks, open questions, decision points
 
-- **D4: default-deny parsing rule. Decided by the user** (Ask of record, second entry: "Default-deny round (Recommended)").
+- **D5: the two-shape rule. Decided by the user** (Ask of record, fourth entry: "Two-shape + 2 tweaks (Recommended)"). It supersedes D4's parser.
+  - **The rule:** normalise a copy and detect on it.
+    - Detection was widened at the round 4 escalation (Ask of record, sixth entry). The trigger is `ready` plus any of `gh`, `$` or a backtick.
+    - Allow only shape 1 (a plain flip, optionally after `cd <dir> &&`, with redirects, chained only to read-only `gh pr view` or more flips: resolved and scanned) or shape 2 (one simple command whose first word is on the allowlist: passes untouched). Block everything else.
+  - **What D4 carries forward, and only this:**
+    - the allowlist words `echo`, `printf`, `grep`, `rg`, `git commit`, `git log`, `gh pr create`, `gh pr edit`, now joined by `progress-log.sh`;
+    - the `--help`/`--undo` skips;
+    - the `-R` selector parsing.
+  - **What D4 does not carry forward:**
+    - its prefix set (`NAME=value`, `env`, `command`, `exec`, `time`, `nohup`, `sudo`);
+    - its `bash|sh|zsh -c` and `eval` recursion;
+    - its one-quoted-token rule;
+    - its executor-basename check.
+  - **Consequence, stated explicitly:** `bash -c '<flip>'` and `eval '<flip>'` now BLOCK. This tightens the round 3 user decision ("Keep additions", which checked rather than blocked those forms). It follows from the user's two-shape choice, which allows only the two shapes. Prefixed flips (`sudo gh pr ready`, `VAR=1 gh pr ready`) also block now.
+  - **Explicit loosening:** shape 2 does not require the phrase to be quoted, so `echo gh pr ready 6` passes where D4 blocked it. `echo` executes nothing.
+  - **Planner refinement of the literal amendment text.** That text said shape 2 has no `(`, `;` and so on "outside single quotes". Five of the six historical progress-log notes carry `(` or `;` inside DOUBLE quotes, where the shell treats them as literal. Applied literally, that text refuses them, contradicting "All 16 past commands pass". The plan therefore applies the structural metacharacters outside ALL quotes, and `$`/backtick outside SINGLE quotes, since those are the only characters active inside double quotes. This matches shell semantics, keeps the user's stated outcome, and blocks every round 1-4 bypass, all of which use an unquoted structural character or an active `$`/backtick. The same reasoning lets shape 1's single-quoted `--jq` value carry `(`.
+    - At the round 4 escalation (Ask of record, sixth entry) the scan was completed:
+      - an unquoted `\x` is an escape, never a quote;
+      - any unquoted backslash, any unquoted `#`, and any newline (including one inside quotes) disqualify both shapes.
+
+      This closes the `\'` and `#'` bypasses that a naive quote scan reads as quoted text.
+  - **Accepted limits:**
+    - Deliberate run-time assembly of the flip (see D7).
+    - `rg --pre <cmd>` runs a preprocessor command. A mention via `rg --pre` that hides an executable flip in the preprocessor script is not inspected. The same applies to any allowlisted command that runs another program.
+    - `<(…)` and `>(…)` need no rule of their own. They are refused by the shared `(` disqualifier.
+    - Shape 2 allows exactly one mention plus views, so harmless chains such as `echo done && echo "<phrase>"` are refused.
+    - The widened trigger refuses any `ready` mention alongside `gh` (substring), `$` or a backtick that fits neither shape. The cost is listed in 5.2.
+    - a file written in one tool call and executed in a later one;
+    - any script whose basename is `progress-log.sh` is trusted as a mention (the real one has no `eval`, `source` or `sh -c`, per `agent-agnostic/hooks/progress-log.sh`);
+    - an allowlisted command that itself executes text (for example `git commit` hooks) runs as it always would.
+- **D6: the view-then-note form. Decided by the user: allow (option A)** (Ask of record, fifth entry: "Allow it (Recommended)").
+  - **Background.** One historical command, first summarised as "`gh pr view …; <flip>`", is actually `gh pr view … --jq '…'; ~/.claude/hooks/progress-log.sh --append … "… marked ready via gh pr ready (…)"`. That is a status check chained to a progress-log note, and it holds no flip. As D5 was first worded, it fit neither shape.
+  - **Decision.** A shape-2 mention may be chained with `&&`, `;` or `||` only to read-only `gh pr view` segments. Those segments follow the same rules as shape 1's view chaining: only a selector, `-R`/`--repo` forms, `--json`, `--jq`/`-q` and redirections. Exactly one mention segment is allowed.
+  - All 16 historical commands pass.
+  - The rejected option B kept shape 2 strictly single-command, which refused this one command.
+- **D4: default-deny parsing rule. Decided by the user; parser superseded by D5** (Ask of record, second entry: "Default-deny round (Recommended)"). Its allowlist and decisions carry forward only as D5 lists them.
+
+- **D7: deliberate run-time assembly is an accepted limit. Decided by the user** (Ask of record, seventh entry: "Build plan, doc limit (Recommended)").
+  - **Not caught:** a flip whose command word or flip words are assembled at run time, by parameter or command substitution, brace expansion, ANSI-C quoting (`$'…'`), globs on the command word, or split variables. Examples: `gh pr rea$(echo dy) 5`, `gh pr re${x}ady 5`, `gh pr rea{d,}y 5`, `gh pr $'\x72eady' 5`, `g[h] pr ready 5`, `a=g;b=h;c=rea;d=dy; $a$b pr $c$d 5`.
+  - **Why no text rule can catch it:** closing this would mean triggering on every `$`, backtick, brace or glob, which would refuse ordinary work on every Bash call.
+  - **Scope of the guard:** it targets accidental and ordinary forms. Deliberate evasion is covered by the auto-mode classifier and by the rule against routing around guards.
+  - **The round 4 widened trigger stays unchanged.** `ready` plus `gh`, `$` or a backtick still cheaply catches the seven assembled forms where `ready` survives quote-stripping. 5.1 keeps must-block cases for exactly those seven.
+  - No further plan gate rounds (user's selected option).
+- **D4 history** (kept for the record; the parser is superseded by D5):
   - The choice: block any command containing the ready phrase unless it is a direct flip, which is checked, or a quoted mention given to a non-executing command.
   - The coordinator's amendment added `rg`, `git log` and `gh pr create`/`edit` (`--title`/`--body`) to the allowlist. It also kept the `--help`/`--undo` skips and the simple-prefix set already supported.
   - **The additions are user-decided** (Ask of record, third entry: "Keep additions (Recommended)"). They are:
@@ -415,7 +646,7 @@ The rule this phase implements is fixed by D4. Phase 4 changes only how a comman
 
 ## Skill mapping
 
-- **builder** (one lane, l1): runs 1.1 → 2.1 → 2.2 → 3.1 in its child worktree off `bug/pr-ready-guard-target`. The default-deny round runs 4.1 → 4.2 → 4.3 the same way, in one lane. Its file scope is the guard and its test only.
+- **builder** (one lane, l1): runs 1.1 → 2.1 → 2.2 → 3.1 in its child worktree off `bug/pr-ready-guard-target`. The default-deny round runs 4.1 → 4.2 → 4.3 the same way, in one lane. The two-shape round runs 5.1 → 5.2 → 5.3 the same way (D6 is settled). Both rounds' file scope is the guard and its test only.
   - **contract-tester** writes 1.1 from this plan text, blind to the hook sources.
   - **coder** packets implement 2.1, then 2.2.
   - Builder teardown runs `check-diff-hygiene.sh` on the lane diff.
@@ -429,5 +660,12 @@ The rule this phase implements is fixed by D4. Phase 4 changes only how a comman
     - Replace that text with D4's rule as implemented: direct flips after simple prefixes, or inside a bare `bash|sh|zsh -c` / `eval`, are scanned; quoted mentions to the non-executing allowlist pass; everything else blocks with "write the flip plainly".
     - List the accepted limit: a mention written to a file in one tool call and executed in a later one.
     - The Record pass re-ticks the syllabus, including 4.1-4.3.
+  - **Two-shape round, required at Record:** REWRITE the guard's parsing description in `docs/pipeline.md` and `docs/known-issues.md` to describe D5, replacing the D4 text above.
+    - Cover: detection on the quote-stripped copy; shape 1 (resolved and scanned); shape 2 and its allowlist (passes); everything else blocks with "write the flip plainly".
+    - State explicitly that `bash -c`/`eval` flips and prefixed flips now block.
+    - Give the accepted limits from D5.
+    - Document D7's limit in both `docs/known-issues.md` and `docs/pipeline.md`: deliberate run-time assembly of the flip is not caught, why no text rule can catch it, and that deliberate evasion is covered by the auto-mode classifier and the rule against routing around guards. Also list `rg --pre` as an accepted limit.
+    - Remove every claim about prefixes, recursion, the executor check, and a raw-text pre-filter.
+    - Re-tick 5.1-5.3.
 - **push-pr:** `open-draft`, `update` and `finalize` stages.
 - **Post-merge user step (not a builder subphase; builders never write `~/.claude`):** from the agentic main checkout after merge, run `agent-agnostic/hooks/sync-install.sh` (usage: `[<git-range>] [--full] [--check] [--home <dir>] [--agy] [--claude]`). It installs both hooks to `~/.claude/hooks/`, replacing the byte-identical stale copies.
