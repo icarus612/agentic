@@ -160,7 +160,7 @@ $c" ;;
 done <<< "$reported"
 
 covered() {
-  printf '%s\n' "$exact" | grep -qxF "$1" && return 0
+  grep -qxF -- "$1" <<< "$exact" && return 0
   local d
   while IFS= read -r d; do
     [ -n "$d" ] && [[ "$1" == "$d"/* ]] && return 0
@@ -176,7 +176,7 @@ done <<< "$changed"
 
 while IFS= read -r f; do
   [ -n "$f" ] || continue
-  printf '%s\n' "$changed" | grep -qxF "$f" || echo "UNCHANGED: $f (reported but no diff)"
+  grep -qxF -- "$f" <<< "$changed" || echo "UNCHANGED: $f (reported but no diff)"
 done <<< "$exact"
 
 while IFS= read -r d; do

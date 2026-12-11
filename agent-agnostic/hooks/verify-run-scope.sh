@@ -175,7 +175,7 @@ $c" ;;
 done <<< "$claimed"
 
 claim_covers() {
-  printf '%s\n' "$exact" | grep -qxF "$1" && return 0
+  grep -qxF -- "$1" <<< "$exact" && return 0
   local d
   while IFS= read -r d; do
     [ -n "$d" ] && [[ "$1" == "$d"/* ]] && return 0

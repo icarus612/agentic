@@ -137,6 +137,23 @@ else
   fail "verify-scope: exact-path claims still work unchanged" "code=$CODE out=[$OUT]"
 fi
 
+bwt=$(new_repo)
+bbase=$(git -C "$bwt" rev-parse HEAD)
+mkdir -p "$bwt/bulk/deep/nested/folder/for/long/paths"
+for i in $(seq 1 3000); do
+  printf '%s\n' "$i" >"$bwt/bulk/deep/nested/folder/for/long/paths/file_with_a_long_name_$i.txt"
+done
+ln -s bulk "$bwt/aaa-link"
+git -C "$bwt" add bulk aaa-link
+git -C "$bwt" commit -q -m bulk
+report_with "$rd/bulk.md" "bulk/" "aaa-link"
+run_script "$SCRIPT_VERIFY" "$bwt" "$bbase" --report "$rd/bulk.md"
+if [ "$CODE" -eq 0 ] && ! printf '%s\n' "$OUT" | grep -qF "UNCHANGED: aaa-link"; then
+  pass "verify-scope: exact claim found in a diff larger than a pipe buffer"
+else
+  fail "verify-scope: exact claim found in a diff larger than a pipe buffer" "code=$CODE out=[$(printf '%s\n' "$OUT" | head -n 3)]"
+fi
+
 # --- verify-run-scope.sh -----------------------------------------------------
 rwt=$(make_fixture)
 rbase=$(git -C "$rwt" rev-parse HEAD~1)
