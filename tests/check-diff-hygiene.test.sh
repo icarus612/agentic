@@ -376,6 +376,184 @@ printf 'echo a\n# Co-Authored-By: someone <a@b.c>\n' >"$REPO/game/addons/thirdpa
 commit_all vendored-attribution
 SCOPE=all expect_violation "case 16 attribution in vendored code still flagged" "ATTRIBUTION in added code"
 
+GH_BIN="$TMP_ROOT/ghbin"
+export GH_STUB_DIR="$TMP_ROOT/ghstub"
+export GH_STUB_LOG="$TMP_ROOT/gh.log"
+mkdir -p "$GH_BIN" "$GH_STUB_DIR" "$TMP_ROOT/nogit"
+cat >"$GH_BIN/gh" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$*" >>"$GH_STUB_LOG"
+[ "${GH_STUB_FAIL:-0}" = 1 ] && exit 1
+[ "${1:-}" = pr ] || exit 1
+sub="${2:-}"
+shift 2
+sel=""
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -R|--repo|--json|-q|--jq|--color) shift 2 ;;
+    -*) shift ;;
+    *) [ -z "$sel" ] && sel="$1"; shift ;;
+  esac
+done
+key="${sel##*/}"
+[ -n "$key" ] || key=current
+case "$sub" in
+  view) f="$GH_STUB_DIR/view-$key.json" ;;
+  diff) f="$GH_STUB_DIR/diff-$key.patch" ;;
+  *) exit 1 ;;
+esac
+[ -f "$f" ] || exit 1
+cat "$f"
+EOF
+chmod +x "$GH_BIN/gh"
+export PATH="$GH_BIN:$PATH"
+
+NOTICE="check-diff-hygiene: remote mode - attribution only (comment checks need a local checkout)"
+CS_LINE="Claude-Session: https://claude.ai/code/session_x"
+CO_LINE="Co-Authored-By: Someone <s@example.com>"
+SCAN_CWD="$TMP_ROOT/nogit"
+STUB_FAIL=0
+
+reset_gh() {
+  rm -f "$GH_STUB_DIR"/*
+  : >"$GH_STUB_LOG"
+  STUB_FAIL=0
+}
+
+put_view() {
+  python3 - "$GH_STUB_DIR/view-$1.json" "${2:-Clean body}" "${3:-}" <<'PY'
+import json, sys
+dest, body, cbody = sys.argv[1:4]
+doc = {
+    "number": 4,
+    "title": "Clean title",
+    "body": body,
+    "commits": [{"oid": "abc123", "messageHeadline": "change", "messageBody": cbody}],
+}
+open(dest, "w").write(json.dumps(doc))
+PY
+}
+
+put_diff() {
+  printf '%b\n' "$2" >"$GH_STUB_DIR/diff-$1.patch"
+}
+
+run_scan() {
+  local out_f err_f
+  out_f=$(mktemp "$TMP_ROOT/out.XXXXXX")
+  err_f=$(mktemp "$TMP_ROOT/err.XXXXXX")
+  (cd "$SCAN_CWD" && GH_STUB_FAIL="$STUB_FAIL" "$SCRIPT" "$@") >"$out_f" 2>"$err_f"
+  CODE=$?
+  OUT=$(cat "$out_f")
+  ERR=$(cat "$err_f")
+  ALL="$OUT"$'\n'"$ERR"
+}
+
+expect_all() {
+  local label="$1" marker="$2"
+  if printf '%s\n' "$ALL" | grep -qF -- "$marker"; then
+    pass "$label"
+  else
+    fail "$label" "out=[$OUT] err=[$ERR]"
+  fi
+}
+
+expect_not_all() {
+  local label="$1" marker="$2"
+  if printf '%s\n' "$ALL" | grep -qF -- "$marker"; then
+    fail "$label" "out=[$OUT] err=[$ERR]"
+  else
+    pass "$label"
+  fi
+}
+
+expect_code() {
+  local label="$1" want="$2"
+  if [ "$CODE" -eq "$want" ]; then
+    pass "$label -> exit $want"
+  else
+    fail "$label -> exit $want" "code=$CODE out=[$OUT] err=[$ERR]"
+  fi
+}
+
+CLEAN_DIFF='diff --git a/f.ts b/f.ts\n--- a/f.ts\n+++ b/f.ts\n@@ -1 +1,2 @@\n const a = 1;\n+const b = 2;'
+BANNER_DIFF='diff --git a/f.ts b/f.ts\n--- a/f.ts\n+++ b/f.ts\n@@ -1 +1,5 @@\n const a = 1;\n+// one\n+// two\n+// three\n+const b = 2;'
+
+# 17
+new_repo
+echo 'const a = 1;' >"$REPO/f.ts"
+start_feature
+echo 'const b = 2;' >"$REPO/g.ts"
+commit_all change
+reset_gh
+put_view 3 "$CS_LINE"
+SCAN_CWD="$REPO"
+run_scan --base main --repo-dir "$REPO" --pr 3 --gh-repo acme/widgets --scope all
+expect_code "case 17 body trailer with --gh-repo" 1
+expect_all "case 17 output has PR marker" "ATTRIBUTION in PR title/body"
+if grep -E '^pr view' "$GH_STUB_LOG" | grep -qF -- "-R acme/widgets"; then
+  pass "case 17 pr view carries -R acme/widgets"
+else
+  fail "case 17 pr view carries -R acme/widgets" "log=[$(cat "$GH_STUB_LOG")]"
+fi
+
+# 18
+new_repo
+echo 'const a = 1;' >"$REPO/f.ts"
+start_feature
+echo 'const b = 2;' >"$REPO/g.ts"
+commit_all change
+reset_gh
+STUB_FAIL=1
+SCAN_CWD="$REPO"
+run_scan --base main --repo-dir "$REPO" --pr 3 --scope all
+expect_code "case 18 gh failure on local --pr" 2
+
+# 19
+reset_gh
+SCAN_CWD="$TMP_ROOT/nogit"
+put_view 4
+put_diff 4 "$CLEAN_DIFF
++$CO_LINE"
+run_scan --remote --pr 4 --gh-repo acme/widgets
+expect_code "case 19 remote added-line trailer" 1
+expect_all "case 19 output has added-code marker" "ATTRIBUTION in added code"
+expect_all "case 19 output has remote notice" "$NOTICE"
+
+# 20
+reset_gh
+put_view 4 "Clean body" "$CO_LINE"
+put_diff 4 "$CLEAN_DIFF"
+run_scan --remote --pr 4 --gh-repo acme/widgets
+expect_code "case 20 remote commit trailer" 1
+expect_all "case 20 output has commit marker" "ATTRIBUTION in commit message"
+
+# 21
+reset_gh
+put_view 4
+put_diff 4 "$BANNER_DIFF"
+run_scan --remote --pr 4 --gh-repo acme/widgets
+expect_code "case 21 remote banner not checked" 0
+expect_all "case 21 output has remote notice" "$NOTICE"
+expect_not_all "case 21 no banner finding" "COMMENT BANNER"
+
+# 22
+reset_gh
+put_view 4
+put_diff 4 "$CLEAN_DIFF"
+run_scan --remote --gh-repo acme/widgets
+expect_code "case 22 missing --pr" 2
+if printf '%s\n' "$ERR" | grep -qF -- "--pr"; then pass "case 22 missing --pr names --pr"; else fail "case 22 missing --pr names --pr" "err=[$ERR]"; fi
+expect_not_all "case 22 missing --pr is not unknown arg" "unknown arg"
+run_scan --remote --pr 4
+expect_code "case 22 missing --gh-repo" 2
+if printf '%s\n' "$ERR" | grep -qF -- "--gh-repo"; then pass "case 22 missing --gh-repo names --gh-repo"; else fail "case 22 missing --gh-repo names --gh-repo" "err=[$ERR]"; fi
+expect_not_all "case 22 missing --gh-repo is not unknown arg" "unknown arg"
+run_scan --remote --pr 4 --gh-repo acme/widgets --scope comments
+expect_code "case 22 remote with --scope comments" 2
+if printf '%s\n' "$ERR" | grep -qi -- "scope"; then pass "case 22 scope usage names scope"; else fail "case 22 scope usage names scope" "err=[$ERR]"; fi
+expect_not_all "case 22 scope usage is not unknown arg" "unknown arg"
+
 echo
 echo "passed=$TOTAL_PASS failed=$TOTAL_FAIL"
 [ "$TOTAL_FAIL" -eq 0 ]
