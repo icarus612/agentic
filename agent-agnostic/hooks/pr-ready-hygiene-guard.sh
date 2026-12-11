@@ -20,8 +20,10 @@ print((d.get("tool_input") or {}).get("command") or "")
 ' 2>/dev/null || true)
 [ -n "$cmd" ] || exit 0
 
-cmd=${cmd//$'\\\n'/ }
-printf '%s' "$cmd" | grep -qE 'gh\s+pr\s+ready\b' || exit 0
+cmd=${cmd//$'\\\n'/}
+norm=$(printf '%s' "$cmd" | tr -d "\"'\\\\")
+case "$norm" in *ready*) ;; *) exit 0 ;; esac
+case "$norm" in *gh*|*'$'*|*'`'*) ;; *) exit 0 ;; esac
 
 payload_cwd=$(printf '%s' "$payload" | python3 -c '
 import json, sys
@@ -32,225 +34,250 @@ print(d.get("cwd") or "")
 startdir="${payload_cwd:-$PWD}"
 
 SEP=$'\x1f'
+HINT="write the flip plainly, for example: gh pr ready <n> -R <owner>/<repo>"
+ALLOWED="allowed: a plain flip (optionally after cd <dir> &&, with redirects, chained only to gh pr view), or a single echo/printf/grep/rg/git commit/git log/gh pr create/gh pr edit/progress-log.sh command"
 
 # One record per evaluated invocation: kind SEP selector SEP repo SEP dir SEP text.
 records=$(printf '%s' "$cmd" | START="$startdir" python3 -c '
-import os, re, shlex, sys
+import os, sys
 SEP = "\x1f"
-OPS = {"&&", "||", ";", "|", "&", ";;", "|&"}
+SQ = "\x27"
+DQ = "\x22"
+BQ = "\x60"
 start = os.environ["START"]
 cmd = sys.stdin.read()
-cwd = start
 out = []
-ready_re = re.compile(r"\bgh\s+pr\s+ready\b")
-FD = "\x1e"
-redir_re = re.compile(r"[<>&|]+")
-fd_re = re.compile(r"(?<!\S)(\d+)(?=[<>])")
+HELP = ("--help", "-h", "--undo", "--undo=true")
+MENTION_HEADS = ("echo", "printf", "grep", "rg")
 
-def drop_redirects(seg):
-    kept = []
-    i = 0
-    while i < len(seg):
-        tok = seg[i]
-        if tok.endswith(FD):
-            i += 1
-        elif redir_re.fullmatch(tok) and tok not in OPS:
-            i += 2
-        else:
-            kept.append(tok)
-            i += 1
-    return kept
+class Bad(Exception):
+    pass
 
 def emit(kind, sel, repo, d, text):
     clean = lambda s: s.replace(SEP, " ").replace("\n", " ")
     out.append(SEP.join([kind, clean(sel), clean(repo), clean(d), clean(text)]))
 
-def segments(tokens):
-    seg = []
-    for tok in tokens:
-        if tok in OPS:
-            yield seg
-            seg = []
-        else:
-            seg.append(tok)
-    yield seg
+def tokenize(text):
+    if "\n" in text:
+        raise Bad
+    items = []
+    word = []
+    have = quoted = skip = False
+    n = len(text)
+    i = 0
 
-assign_re = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
-WRAPPERS = {"env", "command", "exec", "time", "nohup", "sudo"}
-RUNNERS = {"bash", "sh", "zsh", "dash", "ksh", "fish", "eval", "source", ".", "xargs"}
-LEFTOVER = WRAPPERS | {"timeout", "nice", "ionice", "setsid", "stdbuf", "doas"}
-MAX_DEPTH = 5
-MENTION_CMDS = {"echo", "printf", "grep", "rg"}
+    def flush():
+        nonlocal word, have, quoted, skip
+        if have:
+            if skip:
+                skip = False
+            else:
+                items.append(("w", "".join(word), quoted))
+        word, have, quoted = [], False, False
 
-def has_subst(line):
-    i, n = 0, len(line)
+    def op(token):
+        flush()
+        if skip:
+            raise Bad
+        items.append(("op", token))
+
     while i < n:
-        c = line[i]
-        if c == "\\":
-            i += 2
-            continue
-        if c == "\x27":
-            j = line.find("\x27", i + 1)
-            i = n if j < 0 else j + 1
-            continue
-        if (c == "$" or c in "<>") and line[i + 1:i + 2] == "(":
-            depth, j = 1, i + 2
-            while j < n and depth:
-                if line[j] == "(":
-                    depth += 1
-                elif line[j] == ")":
-                    depth -= 1
-                j += 1
-            if ready_re.search(line[i + 2:j]):
-                return True
-            i += 2
-            continue
-        if c == "`":
-            j = i + 1
-            while j < n and line[j] != "`":
-                j += 2 if line[j] == "\\" else 1
-            if ready_re.search(line[i + 1:j]):
-                return True
+        c = text[i]
+        nxt = text[i + 1] if i + 1 < n else ""
+        if c == SQ:
+            j = text.find(SQ, i + 1)
+            if j < 0:
+                raise Bad
+            word.append(text[i + 1:j])
+            have = quoted = True
             i = j + 1
-            continue
-        i += 1
-    return False
-
-def strip_prefixes(seg):
-    while seg:
-        tok = seg[0]
-        nxt = seg[1] if len(seg) > 1 else ""
-        if assign_re.match(tok):
-            seg = seg[1:]
-        elif tok == "env":
-            if nxt.startswith("-"):
-                break
-            seg = seg[1:]
-            while seg and assign_re.match(seg[0]):
-                seg = seg[1:]
-        elif tok == "sudo":
-            if nxt.startswith("-"):
-                break
-            seg = seg[1:]
-        elif tok in WRAPPERS:
-            seg = seg[1:]
+        elif c == DQ:
+            have = quoted = True
+            i += 1
+            while True:
+                if i >= n:
+                    raise Bad
+                d = text[i]
+                if d == DQ:
+                    i += 1
+                    break
+                if d in ("$", BQ):
+                    raise Bad
+                if d == "\\":
+                    e = text[i + 1:i + 2]
+                    if e in ("$", BQ):
+                        raise Bad
+                    if e in (DQ, "\\"):
+                        word.append(e)
+                        i += 2
+                        continue
+                word.append(d)
+                i += 1
+        elif c in ("\\", "#", "$", BQ, "(", ")", "{", "}"):
+            raise Bad
+        elif c in (" ", "\t"):
+            flush()
+            i += 1
+        elif c in ("<", ">"):
+            if have and not quoted and "".join(word).isdigit():
+                word, have = [], False
+            else:
+                flush()
+            if skip:
+                raise Bad
+            if c == "<":
+                if nxt == "<":
+                    raise Bad
+                i += 1
+            else:
+                i += 2 if nxt == ">" else 1
+                if text[i:i + 1] == "&":
+                    i += 1
+            skip = True
+        elif c == "&":
+            if nxt == "&":
+                op("&&")
+                i += 2
+            elif nxt == ">":
+                flush()
+                if skip:
+                    raise Bad
+                i += 3 if text[i + 2:i + 3] == ">" else 2
+                skip = True
+            else:
+                raise Bad
+        elif c == "|":
+            if nxt != "|":
+                raise Bad
+            op("||")
+            i += 2
+        elif c == ";":
+            op(";")
+            i += 1
         else:
-            break
-    return seg
+            word.append(c)
+            have = True
+            i += 1
+    flush()
+    if skip:
+        raise Bad
+    return items
 
-def whole_mention_ok(seg):
-    hits = [i for i, t in enumerate(seg) if ready_re.search(t)]
-    rest = " ".join(t for i, t in enumerate(seg) if i not in hits)
-    if ready_re.search(rest):
-        return False
-    head = seg[0]
-    if head in MENTION_CMDS:
-        return True
-    if head == "git" and seg[1:2] in (["log"], ["commit"]):
-        if seg[1] == "log":
-            return True
-        return all(
-            (i > 0 and seg[i - 1] in ("-m", "--message", "-F"))
-            or seg[i].startswith(("--message=", "-m"))
-            for i in hits
-        )
-    if head == "gh" and seg[1:2] == ["pr"] and seg[2:3] in (["create"], ["edit"]):
-        return all(
-            (i > 0 and seg[i - 1] in ("--title", "--body"))
-            or seg[i].startswith(("--title=", "--body="))
-            for i in hits
-        )
-    return False
+def to_segments(items):
+    segs = []
+    cur = []
+    for item in items:
+        if item[0] == "op":
+            if not cur:
+                raise Bad
+            segs.append((cur, item[1]))
+            cur = []
+        else:
+            cur.append((item[1], item[2]))
+    if cur:
+        segs.append((cur, None))
+    return segs
 
-def runs_code(seg):
-    seg = strip_prefixes(seg)
-    if not seg:
-        return False
-    return os.path.basename(seg[0]) in RUNNERS or seg[0] in LEFTOVER
+def bare(words, *literals):
+    return len(words) >= len(literals) and all(
+        not q and t == lit for (t, q), lit in zip(words, literals)
+    )
 
-def direct_flip(seg, d):
-    args = seg[3:]
-    if any(ready_re.search(a) for a in args):
-        emit("bad", "", "", d, " ".join(seg))
-        return
-    if any(a in ("--help", "-h", "--undo", "--undo=true") for a in args):
-        return
+def parse_args(args, view):
     sel = repo = ""
-    malformed = False
+    skip = False
     i = 0
     while i < len(args):
-        a = args[i]
+        a = args[i][0]
         if a in ("-R", "--repo"):
-            if i + 1 < len(args):
-                repo = args[i + 1]
-            else:
-                malformed = True
+            if i + 1 >= len(args) or not args[i + 1][0]:
+                return None
+            repo = args[i + 1][0]
             i += 2
             continue
         if a.startswith("--repo="):
             repo = a[len("--repo="):]
-            malformed = malformed or not repo
+            if not repo:
+                return None
         elif a.startswith("-R"):
-            repo = a[2:].lstrip("=") if a[2:3] == "=" else a[2:]
-            malformed = malformed or not repo
-        elif a.startswith("-"):
+            repo = a[2:][1:] if a[2:3] == "=" else a[2:]
+            if not repo:
+                return None
+        elif view and a in ("--json", "--jq", "-q"):
+            if i + 1 >= len(args):
+                return None
+            i += 2
+            continue
+        elif view and a.startswith(("--json=", "--jq=")):
             pass
-        elif not sel:
+        elif not view and a in HELP:
+            skip = True
+        elif a.startswith("-") or sel:
+            return None
+        else:
             sel = a
         i += 1
-    malformed = malformed or (("-R" in args or "--repo" in args) and not repo)
-    text_seg = " ".join(seg)
-    if malformed or re.search(r"[$`]", sel + repo):
-        emit("bad", sel, repo, d, text_seg)
-    else:
-        emit("ok", sel, repo, d, text_seg)
+    return sel, repo, skip
 
-def process(text, depth):
-    global cwd
-    segs = []
-    for line in text.splitlines():
-        if depth > MAX_DEPTH:
-            if ready_re.search(line):
-                emit("bad", "", "", cwd, line.strip())
-            continue
-        if has_subst(line):
-            emit("subst", "", "", cwd, line.strip())
-        try:
-            lex = shlex.shlex(fd_re.sub(lambda m: m.group(1) + FD, line), posix=True, punctuation_chars=True)
-            lex.whitespace_split = True
-            lex.commenters = ""
-            tokens = list(lex)
-        except ValueError:
-            if ready_re.search(line):
-                emit("bad", "", "", cwd, line.strip())
-            continue
-        for seg in segments(tokens):
-            seg = drop_redirects(seg)
-            if seg:
-                segs.append(seg)
-    for idx, raw in enumerate(segs):
-        seg = strip_prefixes(raw)
-        if not seg:
-            continue
-        if not ready_re.search(" ".join(raw)):
-            if seg[0] == "cd" and len(seg) > 1:
-                cwd = os.path.normpath(os.path.join(cwd, os.path.expanduser(seg[1])))
-            continue
-        if seg[:3] == ["gh", "pr", "ready"]:
-            direct_flip(seg, cwd)
-        elif os.path.basename(seg[0]) in ("bash", "sh", "zsh") and seg[1:2] == ["-c"] and len(seg) > 2:
-            if any(ready_re.search(t) for t in seg[3:]):
-                emit("bad", "", "", cwd, " ".join(seg))
-            else:
-                process(seg[2], depth + 1)
-        elif seg[0] == "eval":
-            process(" ".join(seg[1:]), depth + 1)
-        elif whole_mention_ok(seg) and not any(runs_code(later) for later in segs[idx + 1:]):
-            continue
+def shape1(segs):
+    cwd = start
+    flips = []
+    for idx, (words, op) in enumerate(segs):
+        if bare(words, "cd"):
+            if idx != 0 or op != "&&" or len(words) != 2:
+                return None
+            target = words[1][0]
+            if not target or target.startswith("-"):
+                return None
+            cwd = os.path.normpath(os.path.join(cwd, os.path.expanduser(target)))
+        elif bare(words, "gh", "pr", "ready"):
+            parsed = parse_args(words[3:], False)
+            if parsed is None:
+                return None
+            flips.append((parsed[0], parsed[1], cwd, " ".join(t for t, _ in words), parsed[2]))
+        elif bare(words, "gh", "pr", "view"):
+            if parse_args(words[3:], True) is None:
+                return None
         else:
-            emit("bad", "", "", cwd, " ".join(seg))
+            return None
+    return flips or None
 
-process(cmd, 0)
+def is_mention(words):
+    head, quoted = words[0]
+    if quoted:
+        return False
+    if head in MENTION_HEADS or os.path.basename(head) == "progress-log.sh":
+        return True
+    return any(bare(words, *pair) for pair in (
+        ("git", "commit"), ("git", "log"), ("gh", "pr", "create"), ("gh", "pr", "edit")))
+
+def shape2(segs):
+    mentions = 0
+    for words, _ in segs:
+        if bare(words, "gh", "pr", "view"):
+            if parse_args(words[3:], True) is None:
+                return False
+        elif is_mention(words):
+            mentions += 1
+        else:
+            return False
+    return mentions == 1
+
+try:
+    segs = to_segments(tokenize(cmd))
+except Bad:
+    segs = []
+if any(not words for words, _ in segs):
+    segs = []
+
+flips = shape1(segs) if segs else None
+if flips:
+    for sel, repo, d, text, skip in flips:
+        if not skip:
+            emit("ok", sel, repo, d, text)
+elif not (segs and shape2(segs)):
+    emit("bad", "", "", start, cmd)
+
 print("\n".join(out))
 print("done")
 ' 2>/dev/null)
@@ -259,6 +286,8 @@ if [ "$parse_rc" -ne 0 ] || [ "${records##*$'\n'}" != done ]; then
   {
     echo "pr-ready-hygiene-guard: BLOCKED - could not parse this ready invocation."
     echo "- unresolvable invocation (parser failed): $cmd"
+    echo "  $HINT"
+    echo "  $ALLOWED"
   } >&2
   exit 2
 fi
@@ -291,7 +320,6 @@ else:
 hookdir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 SCAN="$hookdir/check-diff-hygiene.sh"
 
-HINT="write the flip plainly, for example: gh pr ready <n> -R <owner>/<repo>"
 blocked=0
 reasons=""
 note() { reasons+="$1"$'\n'; blocked=1; }
@@ -299,12 +327,8 @@ note() { reasons+="$1"$'\n'; blocked=1; }
 while IFS="$SEP" read -r kind sel repoarg dir text; do
   [ -n "$kind" ] || continue
   [ "$kind" != done ] || continue
-  if [ "$kind" = subst ]; then
-    note "- unresolvable invocation: cannot determine the PR targeted inside a command substitution: $text"$'\n'"  $HINT"
-    continue
-  fi
   if [ "$kind" = bad ]; then
-    note "- unresolvable invocation (variable, substitution or unparseable): $text"$'\n'"  $HINT"
+    note "- unresolvable invocation: $text"$'\n'"  $HINT"$'\n'"  $ALLOWED"
     continue
   fi
 

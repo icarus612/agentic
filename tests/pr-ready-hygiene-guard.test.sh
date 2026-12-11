@@ -364,8 +364,10 @@ reset_case
 mkdir -p "$TMP_ROOT/badpy"
 cat >"$TMP_ROOT/badpy/python3" <<EOF2
 #!/usr/bin/env bash
-case "\$*" in *shlex*) exit 1 ;; esac
-exec "$(command -v python3)" "\$@"
+[ -t 0 ] && exec "$(command -v python3)" "\$@"
+in=\$(cat)
+case "\$in" in ''|'{'*) ;; *) exit 1 ;; esac
+printf '%s' "\$in" | exec "$(command -v python3)" "\$@"
 EOF2
 chmod +x "$TMP_ROOT/badpy/python3"
 OLD_PATH="$PATH"
@@ -384,6 +386,19 @@ put_diff 6 "$CO"
 run_guard "gh pr ready 6 -R ghe.example.com/other/thing" "$REPO"
 expect_code "case 13 GHES host dirty" 2
 expect_diff_call "case 13" 6 ghe.example.com/other/thing
+
+deny_case() {
+  local label="$1" cmd="$2"
+  mk_repo
+  reset_case
+  put_view 5 5 "$WIDGETS_URL/5" feat-x "$FAKE_OID" main
+  put_diff 5
+  run_guard "$cmd" "$REPO"
+  expect_code "$label" 2
+  expect_err "$label" "unresolvable invocation"
+  expect_err "$label" "write the flip plainly"
+  expect_log_empty "$label"
+}
 
 # 14
 redir_case() {
@@ -423,7 +438,7 @@ redir_case "case 14 selector 2>/dev/null" "gh pr ready 7 2>/dev/null" 7 "$SEL7" 
 redir_case "case 14 selector 2>&1" "gh pr ready 7 2>&1" 7 "$SEL7" '^pr view 2'
 redir_case "case 14 selector &> file" "gh pr ready 7 &> out.txt" 7 "$SEL7" 'out\.txt'
 redir_case "case 14 redirect before selector" "gh pr ready > out.txt 7" 7 "$SEL7" 'out\.txt'
-redir_case "case 14 redirect then chained" "gh pr ready 7 2>&1 && echo done" 7 "$SEL7" '^pr view 2'
+deny_case "case 14 redirect then chained" "gh pr ready 7 2>&1 && echo done"
 redir_case "case 14 leading redirect" "2>/dev/null gh pr ready 7" 7 "$SEL7" '/dev/null'
 
 resolved_case() {
@@ -465,32 +480,32 @@ passes_case() {
 
 # 15
 TAIL='6 -R other/thing'
-resolved_case "case 15 env assignment" "VAR=1 gh pr ready $TAIL"
-resolved_case "case 15 two assignments" "A=1 B=2 gh pr ready $TAIL"
-resolved_case "case 15 env command" "env X=1 gh pr ready $TAIL"
-resolved_case "case 15 time" "time gh pr ready $TAIL"
-resolved_case "case 15 nohup" "nohup gh pr ready $TAIL"
-resolved_case "case 15 command" "command gh pr ready $TAIL"
-resolved_case "case 15 exec" "exec gh pr ready $TAIL"
-resolved_case "case 15 sudo" "sudo gh pr ready $TAIL"
-resolved_case "case 15 stacked prefixes" "A=1 env X=1 time sudo gh pr ready $TAIL"
-resolved_case "case 15 prefix after separator" "ls && VAR=1 gh pr ready $TAIL"
+deny_case "case 15 env assignment" "VAR=1 gh pr ready $TAIL"
+deny_case "case 15 two assignments" "A=1 B=2 gh pr ready $TAIL"
+deny_case "case 15 env command" "env X=1 gh pr ready $TAIL"
+deny_case "case 15 time" "time gh pr ready $TAIL"
+deny_case "case 15 nohup" "nohup gh pr ready $TAIL"
+deny_case "case 15 command" "command gh pr ready $TAIL"
+deny_case "case 15 exec" "exec gh pr ready $TAIL"
+deny_case "case 15 sudo" "sudo gh pr ready $TAIL"
+deny_case "case 15 stacked prefixes" "A=1 env X=1 time sudo gh pr ready $TAIL"
+deny_case "case 15 prefix after separator" "ls && VAR=1 gh pr ready $TAIL"
 
 # 16
-resolved_case "case 16 bash -c single" "bash -c 'gh pr ready $TAIL'"
-resolved_case "case 16 sh -c double" "sh -c \"gh pr ready $TAIL\""
-resolved_case "case 16 zsh -c" "zsh -c 'gh pr ready $TAIL'"
-resolved_case "case 16 bash -c with chain" "bash -c 'ls && gh pr ready $TAIL'"
-resolved_case "case 16 env bash -c" "VAR=1 bash -c 'gh pr ready $TAIL'"
-resolved_case "case 16 nested bash -c" "bash -c \"sh -c 'gh pr ready $TAIL'\""
-resolved_case "case 16 eval quoted" "eval 'gh pr ready $TAIL'"
-resolved_case "case 16 eval bare" "eval gh pr ready $TAIL"
+deny_case "case 16 bash -c single" "bash -c 'gh pr ready $TAIL'"
+deny_case "case 16 sh -c double" "sh -c \"gh pr ready $TAIL\""
+deny_case "case 16 zsh -c" "zsh -c 'gh pr ready $TAIL'"
+deny_case "case 16 bash -c with chain" "bash -c 'ls && gh pr ready $TAIL'"
+deny_case "case 16 env bash -c" "VAR=1 bash -c 'gh pr ready $TAIL'"
+deny_case "case 16 nested bash -c" "bash -c \"sh -c 'gh pr ready $TAIL'\""
+deny_case "case 16 eval quoted" "eval 'gh pr ready $TAIL'"
+deny_case "case 16 eval bare" "eval gh pr ready $TAIL"
 passes_case "case 16 bash -c without flip" "bash -c 'echo hi'"
-passes_case "case 16 bash -c help" "bash -c 'gh pr ready --help'"
-passes_case "case 16 bash -c quoted mention" "bash -c 'echo \"gh pr ready\"'"
+deny_case "case 16 bash -c help" "bash -c 'gh pr ready --help'"
+deny_case "case 16 bash -c quoted mention" "bash -c 'echo \"gh pr ready\"'"
 
 # 17
-SUBST="cannot determine the PR targeted inside a command substitution"
+SUBST="unresolvable invocation"
 blocked_case "case 17 dollar paren" 'echo $(gh pr ready 6 -R other/thing)' "$SUBST"
 blocked_case "case 17 double-quoted dollar paren" 'echo "$(gh pr ready 6 -R other/thing)"' "$SUBST"
 blocked_case "case 17 backticks" 'echo `gh pr ready 6 -R other/thing`' "$SUBST"
@@ -507,25 +522,12 @@ passes_case "case 18 single-quoted substitution" "echo '\$(gh pr ready 6)'"
 
 # 19
 blocked_case "case 19 xargs" "xargs gh pr ready 6" "unresolvable invocation"
-blocked_case "case 19 unquoted echo" "echo gh pr ready 6" "unresolvable invocation"
+passes_case "case 19 unquoted echo" "echo gh pr ready 6"
 blocked_case "case 19 unknown wrapper" "foo gh pr ready 6 -R other/thing" "unresolvable invocation"
-blocked_case "case 19 quoted plus unquoted" 'echo "gh pr ready" gh pr ready 6' "unresolvable invocation"
+passes_case "case 19 quoted plus unquoted" 'echo "gh pr ready" gh pr ready 6'
 blocked_case "case 19 sudo with option" "sudo -u root gh pr ready 6 -R other/thing" "unresolvable invocation"
 
 # 20
-deny_case() {
-  local label="$1" cmd="$2"
-  mk_repo
-  reset_case
-  put_view 5 5 "$WIDGETS_URL/5" feat-x "$FAKE_OID" main
-  put_diff 5
-  run_guard "$cmd" "$REPO"
-  expect_code "$label" 2
-  expect_err "$label" "unresolvable invocation"
-  expect_err "$label" "write the flip plainly"
-  expect_log_empty "$label"
-}
-
 deny_case "case 20 sudo -u bash -c" 'sudo -u root bash -c "gh pr ready 5"'
 deny_case "case 20 timeout bash -c" 'timeout 5 bash -c "gh pr ready 5"'
 deny_case "case 20 nice sh -c" 'nice -n 5 sh -c "gh pr ready 5"'
@@ -590,7 +592,68 @@ passes_case "case 22 pr edit body" 'gh pr edit 5 --body "gh pr ready guard"'
 passes_case "case 22 pr edit body=" 'gh pr edit 5 --body="gh pr ready guard"'
 passes_case "case 22 ready help" 'gh pr ready --help'
 passes_case "case 22 ready undo" 'gh pr ready 5 --undo'
-passes_case "case 22 echo piped to grep" 'echo "gh pr ready" | grep ready'
+deny_case "case 22 echo piped to grep" 'echo "gh pr ready" | grep ready'
+
+# 23
+deny_case "case 23 here-string double" 'bash <<< "gh pr ready 5"'
+deny_case "case 23 here-string single" "bash <<< 'gh pr ready 5'"
+deny_case "case 23 here-doc" $'cat <<EOF\ngh pr ready 5\nEOF'
+deny_case "case 23 apostrophe then subst" $'echo "it\'s $(gh pr ready 5)"'
+deny_case "case 23 apostrophe arg then subst" $'echo "don\'t" "$(gh pr ready 5)"'
+deny_case "case 23 quoted gh double" '"gh" pr ready 5'
+deny_case "case 23 quoted gh single" "'gh' pr ready 5"
+deny_case "case 23 empty quotes in ready" 'gh pr re""ady 5'
+deny_case "case 23 empty quotes in gh" 'g""h pr ready 5'
+deny_case "case 23 variable command" 'X=gh; $X pr ready 5'
+deny_case "case 23 unset variable command" '$GH pr ready 5'
+for sink in '| (bash)' '| { bash; }' '| $SHELL' '| "$BASH"' \
+  '| if true; then bash; fi' '| while read l; do bash; done' \
+  '| coproc bash' '| busybox sh' '| busybox ash' '| rbash' '| bash-5' \
+  '| !bash' '| ssh localhost'; do
+  deny_case "case 23 mention $sink" "echo \"gh pr ready 5\" $sink"
+done
+deny_case "case 23 mention then subshell" 'echo "gh pr ready 5" && (bash)'
+deny_case "case 23 flip chained to echo" 'gh pr ready 7 && echo done'
+deny_case "case 23 view piped to sh" 'gh pr ready 7 && gh pr view 7 | sh'
+deny_case "case 23 flip backgrounded" 'gh pr ready 7 & gh pr view 7'
+deny_case "case 23 flip then merge" 'gh pr ready 7 && gh pr merge 7'
+
+# 24
+deny_case "case 24 two variables" 'X=gh; Y=pr; $X $Y ready 5'
+deny_case "case 24 variable ready" 'R=ready; gh pr $R 5'
+deny_case "case 24 variable pr" 'P=pr; gh $P ready 5'
+deny_case "case 24 subst gh" '$(echo gh) pr ready 5'
+deny_case "case 24 backtick gh" '`echo gh` pr ready 5'
+deny_case "case 24 subst pr" 'gh $(echo pr) ready 5'
+deny_case "case 24 subst ready" 'gh pr $(echo ready) 5'
+
+# 25
+deny_case "case 25 escaped quote then pipe" $'echo "gh pr ready 5 #" \\\' | bash -s \\\''
+deny_case "case 25 hash quote comments" $'echo "gh pr ready 5" > f #\'\nbash f\n#\''
+deny_case "case 25 unquoted backslash" 'echo gh pr ready 5 \| cat'
+deny_case "case 25 unquoted hash" 'echo gh pr ready 5 # note'
+deny_case "case 25 newline inside quotes" $'echo "gh pr ready\n5"'
+
+# 26
+JQ_VIEW="gh pr view 5 --repo acme/widgets --json isDraft,mergeable,headRefOid,baseRefName --jq '\"draft=\\(.isDraft) mergeable=\\(.mergeable) base=\\(.baseRefName) head=\\(.headRefOid[0:8])\"'"
+joined_case "case 26 flip with repo" "gh pr ready 5 --repo acme/widgets"
+joined_case "case 26 plain flip" "gh pr ready 5"
+joined_case "case 26 flip then view with jq" "gh pr ready 5 --repo acme/widgets && $JQ_VIEW"
+joined_case "case 26 cd then flip" "cd . && gh pr ready 5"
+joined_case "case 26 view then flip" "gh pr view 5 --json isDraft; gh pr ready 5"
+joined_case "case 26 flip or view" "gh pr ready 5 || gh pr view 5 --json state"
+passes_case "case 26 progress-log tilde" '~/.claude/hooks/progress-log.sh --set /tmp/run/.artifacts State "Stage 10: finalize done except draft->ready (gh pr ready blocked; see #46)"'
+passes_case "case 26 progress-log absolute" '/opt/u/.claude/hooks/progress-log.sh --append /tmp/run/.artifacts Gates "FINALIZED: PR #45 flipped via gh pr ready (review-pr ready; plan archived)."'
+passes_case "case 26 progress-log apostrophe" $'progress-log.sh --append /tmp/run/.artifacts Gates "User: \'Un draft it\'. PR #127 marked ready via gh pr ready (base now dev; #126 merged)."'
+
+# 27
+passes_case "case 27 view then note" "gh pr view 5 --repo acme/widgets --json isDraft --jq '\"draft=\\(.isDraft)\"'; ~/.claude/hooks/progress-log.sh --append /tmp/run/.artifacts Gates \"PR #5 marked ready via gh pr ready (base now dev).\""
+passes_case "case 27 mention then view" 'echo "gh pr ready next" && gh pr view 7 --json state'
+passes_case "case 27 view or mention" 'gh pr view 7 --json state || echo "gh pr ready skipped"'
+deny_case "case 27 mention piped to sh" 'gh pr view 7 --json state; echo "gh pr ready" | sh'
+deny_case "case 27 third segment" 'gh pr view 7 --json state && echo "gh pr ready" && ls'
+deny_case "case 27 two mentions" 'echo "gh pr ready" && echo "gh pr ready"'
+deny_case "case 27 view with web" 'gh pr view 7 --web; echo "gh pr ready"'
 
 echo
 echo "passed=$TOTAL_PASS failed=$TOTAL_FAIL"
