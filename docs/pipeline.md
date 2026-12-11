@@ -256,39 +256,38 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   attribution-only scan and requires `--pr` and `--gh-repo`; `--scope comments`
   is rejected with it. With `--pr`, a failed `gh` lookup now exits 2 instead of
   skipping the PR text.
-  Parsing is default-deny. The cheap pre-filter matches the ready-flip phrase
-  anywhere on the line, so a leading redirect no longer skips the guard.
-  Backslash-newline is joined first, then the command is split into segments on
-  `&&`, `||`, `;`, `|` and `&`. Shell redirections and their targets (`2>&1`,
-  `> file`, `2>/dev/null`) are dropped from each segment, so they are never taken
-  as the PR selector. Every plain `cd <dir>` segment is followed in order,
-  including after `&&`, to find the directory a later flip runs in. A
-  `$(...)`, backtick, `<(...)` or `>(...)` that contains the phrase blocks. Each
-  segment that holds the phrase is then judged by exactly one rule:
-  - **Direct flip, scanned.** Leading env assignments (`VAR=1`) and the bare
-    `env`, `command`, `exec`, `time`, `nohup` and `sudo` prefixes (no options)
-    are stripped. A segment that then starts `gh pr ready` is resolved and
-    scanned. A bare `bash`, `sh` or `zsh -c '<payload>'` and `eval <payload>` are
-    parsed recursively up to a depth cap (past it, a line holding the phrase
-    blocks); a flip inside the payload is resolved and scanned.
-  - **Quoted mention, passes.** Only for `echo`, `printf`, `grep`, `rg`,
-    `git commit` (message arguments), `git log` and `gh pr create`/`edit`
-    (`--title`/`--body`). Each occurrence must sit wholly inside one quoted
-    token, and no later segment may run a shell or another executor (`bash`,
-    `sh`, `zsh`, `dash`, `ksh`, `fish`, `eval`, `source`, `.`, `xargs`, plus
-    leftover wrappers such as `timeout`, `nice`, `sudo`), compared by basename.
-  - **Everything else blocks** with "write the flip plainly". That includes
-    wrappers with options (`timeout`, `nice`, `sudo -u`, `env -i`) and shells with
-    any option other than `-c` (`-l`, `--login`, `-x`, `-o`); these are refused,
-    not scanned, and must be rewritten as a plain flip.
+  Parsing is default-deny. **Detection** runs on a quote-stripped copy of the
+  command (backslash-newline joined first, then `"`, `'` and `\` removed): the
+  guard engages only when that copy holds `ready` together with `gh`, `$` or a
+  backtick. A command that triggers is then tokenized and must be exactly one of
+  two shapes:
+  - **Shape 1, scanned.** A plain flip, optionally after a leading
+    `cd <dir> &&`, with redirections (which are dropped, so they are never taken
+    as the PR selector), chained only to read-only `gh pr view` or to further
+    plain flips (joined by `&&`, `||` or `;`). Each flip is resolved and
+    scanned, in the directory the `cd` selected.
+  - **Shape 2, passes.** One mention command from the allowlist (`echo`,
+    `printf`, `grep`, `rg`, `git commit`, `git log`, `gh pr create`/`edit`,
+    `progress-log.sh`), optionally chained to read-only `gh pr view`. The
+    command has no `$`, backtick, unquoted backslash, unquoted `#` or newline,
+    and no structural character outside quotes (an unquoted `|`, single `&`,
+    `(`, `)`, `{`, `}` or here-document).
+  - **Everything else that triggers blocks** with "write the flip plainly".
+    That includes prefixes and wrappers (`env`, `sudo`, `timeout`), shells and
+    `eval`, pipes, substitutions, and any second command beside a mention.
 
-  Accepted limits: the executor check covers the shells above and `eval`,
-  `source`, `.` and `xargs`, so other interpreters that can run a piped mention
-  are not covered (`awk` with `system()`, `python3 -c`, `perl -e`, `node -e`). A
-  mention written to a file in one tool call and executed in a later one
-  (`echo "<flip>" > x.sh`, then `bash x.sh`) is invisible to a per-call guard.
-  An allowlisted mention followed by an unrelated shell segment in the same
-  command is refused. Also not followed: `cd -`, `pushd`, subshells and `git -C`.
+  Accepted limits:
+  - Deliberate run-time assembly of the flip (substitution, brace expansion,
+    ANSI-C quoting, globs, split variables) is not defeated. It is covered by
+    the auto-mode classifier and the no-routing-around-guards rule, not by this
+    guard.
+  - `rg --pre`, and any allowlisted command that runs another program.
+  - A file written in one call and run in a later one is invisible to a per-call
+    guard.
+  - The wider trigger has a cost: `echo "$X is ready"` and
+    `cd ~/github && grep ready notes` are refused, and must be rewritten.
+  - `cd` is followed only as a leading `cd <dir> &&`; `cd -`, `pushd`,
+    subshells and `git -C` are not.
   The installed copies under `~/.claude/hooks/` change only when
   `agent-agnostic/hooks/sync-install.sh` is run after merge.
 - `build-dispatch.md` step 5 runs `git -C <parent> status --porcelain` after each

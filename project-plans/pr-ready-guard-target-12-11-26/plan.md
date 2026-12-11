@@ -36,9 +36,9 @@ Option text it selected: "One more builder round: block any command containing t
   - [x] 4.2: Guard default-deny parsing rule   (after: 4.1)
   - [x] 4.3: Full test suite green, scanner clean on the branch diff   (after: 4.2)
 - [ ] Phase 5: Two-shape rule
-  - [ ] 5.1: Round 4 bypasses must block, 16 historical shapes must pass, observed red   (after: 4.3)
-  - [ ] 5.2: Replace the D4 classifier with D5   (after: 5.1)
-  - [ ] 5.3: Full test suite green, scanner clean on the branch diff   (after: 5.2)
+  - [x] 5.1: Round 4 bypasses must block, 16 historical shapes must pass, observed red   (after: 4.3)
+  - [x] 5.2: Replace the D4 classifier with D5   (after: 5.1)
+  - [x] 5.3: Full test suite green, scanner clean on the branch diff   (after: 5.2)
 
 Serial, one lane. Every subphase touches the same two hooks or their tests, and 2.2 calls the scanner interface that 2.1 defines. Phases 4 and 5 touch only the guard and its test.
 
@@ -406,6 +406,8 @@ The rule this phase implements is fixed by D4. Phase 4 changes only how a comman
 D5 fixes the rule and supersedes D4's parser. Phase 5 changes only how a command is classified. The resolution, the local-or-remote scan and the blocking from 2.2 apply unchanged to every flip that shape 1 admits.
 
 ### 5.1: Round 4 bypasses must block, 16 historical shapes must pass, observed red
+
+> **Shipped differently.** Two case 25 quote-scan forms (`escaped quote then pipe`, `hash quote comments`) were already green on the old guard, so the red-first claim for them was wrong; they stay as controls with unchanged expectations (block, both markers, empty gh log). The tester also deviated in three fixtures: PR 5 on `acme/widgets` instead of PRs 127/121/131, `cd /tmp/x && flip` became `cd . && flip`, and shape 1 cases rely on the PR-body trailer scan rather than a diff-based scan. Source: `reports/l1-exit.md`, Phase 5.
 
 - **File scope:** `tests/pr-ready-hygiene-guard.test.sh`.
   - Append new cases after `# 22`.
