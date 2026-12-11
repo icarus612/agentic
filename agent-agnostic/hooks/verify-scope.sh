@@ -25,7 +25,10 @@
 #   report's "## Files touched" section through claims_from_report(), the
 #   same accepted-format rules (backticked paths, trailing annotations,
 #   trailing commas, `./` prefixes, absolute paths) used by
-#   verify-run-scope.sh. When --report is given, argv/stdin are not also
+#   verify-run-scope.sh. A claim ending in `/` or `/**` is a folder claim
+#   and covers every changed file under that folder; one that would cover
+#   the whole tree or holds any other wildcard is ignored with a NOTE, so it
+#   fails closed. When --report is given, argv/stdin are not also
 #   read. When it is absent, the original argv/stdin behavior is unchanged.
 #
 # EXIT CODES
@@ -139,16 +142,51 @@ fi
 
 changed=$(git -C "$wt" diff --name-only "$parent"...HEAD | sort -u | sed '/^$/d')
 
+exact=""; dirs=""
+while IFS= read -r c; do
+  [ -n "$c" ] || continue
+  case "$c" in
+    */\*\* | */)
+      d="${c%/\*\*}"; d="${d%/}"
+      case "$d" in
+        '' | . | *'*'* | *'?'*) echo "NOTE: ignoring folder claim that is too broad or has a wildcard: $c" >&2 ;;
+        *) dirs="$dirs
+$d" ;;
+      esac
+      ;;
+    *) exact="$exact
+$c" ;;
+  esac
+done <<< "$reported"
+
+covered() {
+  grep -qxF -- "$1" <<< "$exact" && return 0
+  local d
+  while IFS= read -r d; do
+    [ -n "$d" ] && [[ "$1" == "$d"/* ]] && return 0
+  done <<< "$dirs"
+  return 1
+}
+
 fail=0
 while IFS= read -r f; do
   [ -n "$f" ] || continue
-  printf '%s\n' "$reported" | grep -qxF "$f" || { echo "UNREPORTED: $f"; fail=1; }
+  covered "$f" || { echo "UNREPORTED: $f"; fail=1; }
 done <<< "$changed"
 
 while IFS= read -r f; do
   [ -n "$f" ] || continue
-  printf '%s\n' "$changed" | grep -qxF "$f" || echo "UNCHANGED: $f (reported but no diff)"
-done <<< "$reported"
+  grep -qxF -- "$f" <<< "$changed" || echo "UNCHANGED: $f (reported but no diff)"
+done <<< "$exact"
+
+while IFS= read -r d; do
+  [ -n "$d" ] || continue
+  has=0
+  while IFS= read -r f; do
+    [[ "$f" == "$d"/* ]] && { has=1; break; }
+  done <<< "$changed"
+  [ "$has" = 1 ] || echo "UNCHANGED: $d/ (folder claim with no diff under it)"
+done <<< "$dirs"
 
 [ "$fail" = 0 ] && echo "OK: reported files match the lane diff ($(printf '%s\n' "$changed" | sed '/^$/d' | wc -l | tr -d ' ') changed)"
 exit "$fail"
