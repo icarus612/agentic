@@ -1,0 +1,67 @@
+# pr-review
+
+## Round 1 — 12-11-26
+
+```
+verdict: rejected
+next: impl-wrong
+blocking: 1
+non-blocking: 3
+```
+
+Severity profile: none supplied. Checks: verify-run-scope.sh OK (9 files claimed); origin/main is an ancestor of HEAD; both new test files pass (94 and 43 passed, 0 failed); scanner on this branch's own diff is clean.
+
+### Findings
+
+- [blocking] agent-agnostic/hooks/pr-ready-hygiene-guard.sh (embedded python selector loop, the `elif not sel: sel = a` branch). With `punctuation_chars=True`, redirections tokenise into fragments that are taken as the PR selector. Probed with a stub `gh` logging argv: a ready flip with no selector and a trailing stderr redirect makes the guard run `gh pr view 2`; with a stdout redirect to a file it runs `gh pr view >`. The flipped PR (current branch) is therefore never scanned. If PR #2 exists and is clean, the guard exits 0 and the flip passes unscanned; this is the original wrong-target defect in a very common spelling. Evidence: probe script output `cmd=[... 2>&1] ... gh-calls=[pr view 2 ...]`. Fix: drop redirection tokens (and the fd number glued to them) before selector parsing, and add a test case.
+- [non-blocking] docs/pipeline.md and docs/known-issues.md say `cd` is "tracked only as a leading `cd`". The code tracks every `cd` segment in order across the whole command (including after `&&`), so the limit is overstated. Not wrong in a harmful direction; reword to what the code does (plain `cd <dir>` segments only; `cd -`, `pushd`, subshells and `git -C` are not followed).
+- [non-blocking] Same selector loop: other non-flag tokens (for example a `|` pipeline is handled, but `>`/`<` operators are not in OPS) are treated as the selector. The fix to the blocking finding should cover all redirection operators, not only `2>&1`.
+- [non-blocking] Docs claims checked against code and holding: `--gh-repo` / `--remote` requirements and `--scope comments` rejection (check-diff-hygiene.sh), failed `gh` lookup exits 2, `HOST/OWNER/REPO` passthrough, `done` sentinel fail-closed, missing scanner blocks, scanner exit 2 blocks, `--help`/`--undo` pass, pre-filter misses `VAR=1 cmd`, `$(...)`, `bash -c`. Installed copies unchanged until sync-install.sh (D-decision as planned). No action.
+
+### Open questions
+
+- None.
+
+## Round 2 — 12-11-26
+
+```
+verdict: rejected
+next: impl-wrong
+blocking: 1
+non-blocking: 1
+```
+
+Severity profile: none supplied. Checks: origin/main fetched and is an ancestor of HEAD; tests/pr-ready-hygiene-guard.test.sh passes (139 passed, 0 failed); verify-run-scope.sh result recorded below.
+
+### Findings
+
+- [resolved] Round 1 blocking finding (redirection fragments taken as the PR selector). `drop_redirects` in the embedded parser (pr-ready-hygiene-guard.sh) now removes the fd-marked number token, and each redirect operator plus its target, before selector parsing; the pre-filter matches anywhere on the line. Test case 14 (leading redirect) asserts `pr view 7` is called and nothing matching `/dev/null` is. Fixed.
+- [blocking] agent-agnostic/hooks/pr-ready-hygiene-guard.sh (parser `for seg in segments(tokens)` loop, `if seg[:3] != ["gh", "pr", "ready"]: continue`, and the `while read` loop that follows). A flip written as `bash -c '<flip>'`, `$(<flip>)` or `VAR=1 <flip>` now passes the pre-filter but yields NO record: the parser emits only `done`, `records` ends in `done` so the parse-failure block is not taken, the per-record loop does nothing, `blocked` stays 0, and the guard exits 0. The flip is LET THROUGH UNSCANNED (fail-open). The only fail-closed paths are a shlex ValueError (kind `bad`), a `$`/backtick in the selector or repo, a malformed `-R`, a failed `gh pr view`, and scanner errors; none cover "pre-filter matched but no segment was recognised as a flip". The round 1 code-gate fix stated "no record for a pre-filter-matched real flip blocks", but no such check exists in the guard. The new docs (docs/pipeline.md ~L266, docs/known-issues.md ~L125) say these forms are "not seen", which is accurate but describes a bypass, not a block. Evidence is from reading the code; my attempt to run a stub-`gh` probe was denied by the sandbox classifier, so the exit code was not observed. Fix: after parsing, if the pre-filter matched and no record other than `done` was produced, block with an "unresolvable invocation" message (or emit a `bad` record for any segment that contains the flip phrase but does not begin with it, excluding quoted-only text such as `echo "<flip>"` if that must keep passing). Add test cases for `bash -c`, `$(...)` and `VAR=1` forms. Then reword the docs to say these forms are blocked, not unseen.
+- [non-blocking] The two docs wordings for cd tracking (every plain `cd <dir>` segment, in order) and the pre-filter now match the code. The long line at docs/pipeline.md ~L267 wraps awkwardly; cosmetic only.
+
+### Open questions
+
+- If `echo "<flip>"` and other quoted-only mentions must keep passing (plan case 1), should the block key on an unquoted occurrence only? That is a design choice for the fix; either answer closes the finding.
+
+## Round 3 — 12-11-26
+
+```
+verdict: rejected
+next: impl-wrong
+blocking: 2
+non-blocking: 2
+```
+
+Severity profile: none supplied. Checks: origin/main is an ancestor of HEAD; verify-run-scope.sh: "OK: all 10 changed files claimed by 1 exit report(s) or harness-owned". Probes run by script file against the branch guard (`rc=0` means let through), with a cwd that has no PR.
+
+### Findings
+
+- [resolved] Round 2 blocking finding for the direct forms: `bash -c`, `bash -lc`, `sh -c "cd x && ..."`, `--login -c`, `-x -c`, `env FOO=1 bash -c`, `timeout 5 <flip>`, here-doc and here-string payloads, and `x="<flip>"; $x` all block (rc=2).
+- [blocking] agent-agnostic/hooks/pr-ready-hygiene-guard.sh (`strip_prefixes`, `shell_payload`, and the backstop in the `seg[:3] != [...]` branch). A real flip still passes unscanned (rc=0) when a wrapper or shell carries options before `-c`. The backstop skips any segment where a single token (the quoted `-c` payload) contains the phrase, and `shell_payload` only recognises the shell at `seg[0]` with `-c` before any non-dash word. Observed rc=0 for: `sudo -u root bash -c "<flip> 5"`, `timeout 5 bash -c "<flip> 5"`, `nice -n 5 sh -c "<flip> 5"`, `env -i bash -c "<flip> 5"`, `bash -o pipefail -c "<flip> 5"`, `echo 5 | xargs -I{} sh -c "<flip> {}"`, and `find . -exec sh -c "<flip> 5" \;`. These are the same fail-open class as round 2, just with an option-bearing wrapper. Fix: do not skip on "single token contains the phrase" unless seg[0] is a known non-executing word (`echo`, `printf`, `git commit`, etc.), or recurse into any quoted token that contains the phrase when the segment contains a shell name or `-c`; also make `shell_payload` scan all args for a shell followed by `-c` rather than only seg[0], and skip leading option arguments (`-o name`).
+- [blocking] docs/known-issues.md (Status paragraph) and docs/pipeline.md (Parsing bullet): both state that "any other segment still containing the phrase (including wrappers with options, such as `sudo -u`) blocks as unresolvable". The probe above contradicts it: `sudo -u root bash -c "<flip> 5"` returns rc=0. The claim holds only when the phrase is unquoted across separate tokens (`sudo -u root <flip>` blocks). Reword once the code is fixed, or narrow the claim to what the code does.
+- [non-blocking] Pipe-to-shell and process substitution (`echo "<flip> 5" | bash`, `source <(echo "<flip> 5")`) pass (rc=0). These are indirect spellings; either block a segment piped into a shell, or list them under the known limits in docs.
+- [non-blocking] A backslash-newline split (`gh pr \` newline `ready 5`) defeats the pre-filter, so the guard exits 0 before parsing. Normalise `\`+newline to a space before the pre-filter and the tokeniser, or list it as a known limit.
+
+### Open questions
+
+- None. The quoted-mention question from round 2 is answered by the implementation (quoted non-executing mentions pass: `echo "<flip>"` and `git commit -m "<flip>"` return rc=0); keep that behaviour when closing the findings above.
