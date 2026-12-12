@@ -2,7 +2,7 @@
 name: pixel-art
 description: Make pixel art (still or animated) at 16x16, 32x32, or 64x64 with a hard cap on base colors and a role-structured palette (primary, secondary, tertiary, a contrasting accent for each, neutrals, optional aux). Invoke as /pixel-art, or when asked for pixel art, a sprite, a sprite animation, or 16/32/64 px art. Draw a sprite file by hand or pixelate a supplied image. Not part of the dae workflow.
 domain: universal
-rules: [verify-dont-assume, model-policy]
+rules: [verify-dont-assume, model-policy, spec-format]
 model: sonnet
 model-fallback: [gemini-pro]
 ---
@@ -37,11 +37,22 @@ The skill never changes git config. To update, rerun the install line.
 
 Below, `pixelart` means that binary (the resolved path).
 
-## 1. Brief
+## 1. Spec
 
-Fix: subject, size (16, 32, or 64), frame count, any held item. Base-color budget = `size/4 + 4` (16: 8, 32: 12, 64: 20). `max_colors` is optional in the file (allowed 2..size); it defaults from size.
+Every art job writes `spec.md` before any drawing or pixelating (before step 4), always, inside a dae worktree too. Location, first match wins (repo-root = `git rev-parse --show-toplevel`):
 
-## 2. Palette by role
+1. `<repo-root>/.artifacts/pixel-art/<job>/spec.md`, only if `git check-ignore` confirms the path is ignored.
+2. Otherwise: `${XDG_CACHE_HOME:-$HOME/.cache}/dae/pixel-art/<job>/spec.md` (in a repo that does not ignore the path, tell the user why in one line). Never edit `.gitignore`.
+
+`<job>` = sprite name, or a slug for a batch over many sprites.
+
+The file follows the `spec-format` rule (Ask of record, Specs, Rounds).
+
+## 2. Brief
+
+Fix: subject, size (16, 32, or 64), frame count, any held item. Record each as a spec row in `## Specs`, with the color budget. Base-color budget = `size/4 + 4` (16: 8, 32: 12, 64: 20). `max_colors` is optional in the file (allowed 2..size); it defaults from size.
+
+## 3. Palette by role
 
 A palette is 6 mains/accents + neutrals + aux. Each is one **ramp**: a base hex plus up to 5 shades (`darker`, `dark`, `base`, `light`, `lighter`). The base shade is your hex exactly; the others are generated.
 
@@ -61,7 +72,7 @@ A palette is 6 mains/accents + neutrals + aux. Each is one **ramp**: a base hex 
 - **Shades are free:** preview a ramp with `pixelart ramp <#RRGGBB> [--step S] [--hue-shift D]` (unavailable shades print `-`; `step` 0.04-0.20, `hue_shift` 0-20) and use as many of the 5 as reads well. The total rendered color count is reported, not limited.
 - **Fixed mode** (`"mode": "fixed"`) is for exact palettes or presets (`pico8`, `gb4`) only: a flat list of colors, no ramps, count 1..limit. `pixelart palettes` lists presets.
 
-## 3. Make
+## 4. Make
 
 **Draw:** write `./pixel-art/<name>/<name>.sprite.json` in role mode:
 
@@ -101,7 +112,7 @@ pixelart quantize <img>... --size 16|32|64 [--mode roles|fixed] [--colors N] [--
 
 Each image is one frame; all share one palette. `--colors` is the base budget (default size/4+4, at most size; role mode needs 7 or more). `--palette` implies fixed mode; default mode is `roles`. Output is the same sprite file, so touch it up by hand.
 
-## 4. Validate
+## 5. Validate
 
 ```
 pixelart validate <file>
@@ -109,7 +120,7 @@ pixelart validate <file>
 
 Exit 0 valid (warnings plus limit in effect, base count, and total rendered colors on stderr); exit 1 one line per problem; exit 2 usage error. Fix every problem. Never raise `max_colors` or drop a role to get past an error without the user agreeing.
 
-## 5. Render
+## 6. Render
 
 ```
 pixelart render <file> [--out <dir>] [--scale N] [--no-gif] [--no-sheet]
@@ -117,11 +128,13 @@ pixelart render <file> [--out <dir>] [--scale N] [--no-gif] [--no-sheet]
 
 Refuses an invalid sprite; there is no bypass. Default out `./pixel-art/<name>/`. Writes `<name>-f<NN>.png` per frame, `<name>-sheet.png`, `<name>.gif` (2+ frames), and an `@<N>x` upscaled copy of each (default N = 512/size, `--scale` 1..64).
 
-## 6. Look
+## 7. Look
 
-Read the `@<N>x` PNG (and the sheet). Judge silhouette, contrast, shading, and animation. Edit the sprite file and return to 4. Iterate until it reads well.
+After every render, check every spec against every frame, measured from the rendered PNG pixels (the `<name>-f<NN>.png` files), not from intent or the sprite file. Set each Status and add a Rounds row.
 
-## 7. Export
+Read the `@<N>x` PNG (and the sheet). Judge silhouette, contrast, shading, and animation. Edit the sprite file and return to 5. Any change made for one spec: recheck all specs. Iterate until it reads well. Show the user only when every checkable spec is `met`.
+
+## 8. Export
 
 Report the output paths, then:
 

@@ -99,10 +99,10 @@ domain: <universal|svelte|django|…>
 <the rule, in a sentence or two>
 ```
 
-The 13 universal rules: `artifact-locations`, `doc-format`,
+The 14 universal rules: `artifact-locations`, `doc-format`,
 `minimal-code-comments`, `model-policy`, `no-attribution-trailers`,
 `optional-inputs-are-not-dead-code`, `plan-format`, `push-policy`, `respect-versions-and-conventions`,
-`run-artifacts`, `shell-discipline`, `tech-agnostic`, `verify-dont-assume`. Tech-bound rules live with their layer
+`run-artifacts`, `shell-discipline`, `spec-format`, `tech-agnostic`, `verify-dont-assume`. Tech-bound rules live with their layer
 (`use-runes` → svelte, `typescript-strict` → typescript,
 `external-storage-cap` → confluence, …).
 

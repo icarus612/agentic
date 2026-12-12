@@ -64,6 +64,7 @@ a rule.
 | `artifact-locations` | Where docs, plans and their records, worktrees, and the base branch resolve from (config-resolved) — and how the docs target selects the documentation skill. |
 | `doc-format` | How docs are structured and placed. |
 | `plan-format` | How plans are named, phased, kept current, and moved through their lifecycle (proposals → per-plan dir → completed). |
+| `spec-format` | The shared format of a spec of record: the Ask of record block, the Specs table and the Rounds log. |
 | `run-artifacts` | Where run files live: committed plan records inside the plan's own dir; the gitignored run dir `<worktree>/.artifacts/` (progress log, contracts, exit reports), which dies with its worktree. Verdict vocabulary script-enforced. |
 | `shell-discipline` | One command per Bash/run_command call — compounds are all-or-nothing at the permission gate; never chain `cd` with git/gh (cwd persists between calls, or `git -C`); prefer already-allowlisted invocation forms. |
 

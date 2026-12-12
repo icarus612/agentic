@@ -1,0 +1,6 @@
+# Changelog
+
+## 12-12-26
+
+- pixel-art skill: added a Spec step (`## 1. Spec`). A per-job `spec.md` holds the verbatim append-only Ask of record, a Specs table with statuses, and a Rounds log. Brief writes the specs; Look checks every spec on every frame from PNG pixels, rechecks all after any change, and shows the user only when all checkable specs are met. Steps renumbered 0-8. Added `tests/pixel-art-skill.test.sh`.
+- spec-format rule: new universal rule `spec-format` defines the per-job `spec.md` (verbatim append-only Ask of record, Specs table with statuses, Rounds log). `plan-format` now points to it. The pixel-art skill always writes `spec.md`, with no dae exception.

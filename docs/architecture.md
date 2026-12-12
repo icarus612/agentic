@@ -71,7 +71,7 @@ agentic/
 
 `agent-agnostic/skills/pixel-art/` is the one skill outside the dae pipeline: a
 standalone, user-invoked pixel-art skill that is a
-[`SKILL.md`](../agent-agnostic/skills/pixel-art/SKILL.md) only, with no code in this repo.
+[`SKILL.md`](../agent-agnostic/skills/pixel-art/SKILL.md) only, with no code in this repo beyond its contract test (`tests/pixel-art-skill.test.sh`).
 Its `pixelart` tool lives in the private repo `icarus612/pixel-art-builder` and is
 installed from `@main` on first use (stage 0 checks for it and installs it if absent;
 the repo has no version tags). The procedure and install line live in `SKILL.md`; this
