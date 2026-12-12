@@ -70,7 +70,17 @@ git fetch origin "$BASE" && git merge-base --is-ancestor "origin/$BASE" HEAD \
   && [ "$(gh pr view "$PR_NUMBER" --json mergeable -q .mergeable)" != "CONFLICTING" ]
 ```
 
-   On refusal, report that a base sync is needed; the orchestrator runs it as a base-sync builder lane (never a merge by the orchestrator or by this fork), re-runs the integration gates and the PR gate, then re-invokes `finalize`.
+   On refusal, report that a base sync is needed; when a passing PR gate exists, the orchestrator runs `review-race` first (the race path), else the full path, and the sync runs as a base-sync builder lane (never a merge by the orchestrator or by this fork), re-runs the integration gates and the PR gate, then re-invokes `finalize`.
+1c. **Refuse when the base moved past the passing review.** Only when the base moved since the passing round's `base:` anchor, require a clean race round that bridges it:
+
+<!-- review-coverage-check -->
+```sh
+# exit 0     -> the passing review (full or race) covers the current base; finalize may proceed
+# exit non-0 -> refuse: the base moved since the passing PR-gate round and no clean race round bridges it
+base-race-check.sh covers "$WORKTREE" --base "origin/$BASE" --pr-review "$PR_REVIEW" --race-review "$(dirname "$PR_REVIEW")/race-review.md"
+```
+
+   On refusal, report that the base moved since the passing PR-gate round and no clean race round bridges it; the orchestrator runs `review-race`, or the full path, then re-invokes `finalize`.
 1b. **Refuse on a hygiene violation.** After the PR-gate check and before any commit or push, run the single end-of-lifecycle scan over the whole branch diff:
 
 ```sh
@@ -81,7 +91,7 @@ check-diff-hygiene.sh --base "$BASE" --pr "$PR_NUMBER"
 
    A violation is a **refusal**, identical in shape to the PR-gate refusal above: stop cold, commit nothing, push nothing, do not flip draft to ready. Report the scan output verbatim and the fix needed. This is belt-and-braces with `pr-ready-hygiene-guard.sh`, which blocks `gh pr ready` at the harness level — the hook is the real enforcement, and it fires whether or not this step was followed. Do not treat a passing scan here as licence to skip the hook, or a blocked hook as a reason to reach for MCP or `gh api`.
 
-2. **Commit last stragglers.** Commit any remaining authorized record stragglers, the `pr-review.md` round included. Record this commit's SHA — step 5's PR-body link to `pr-review.md` points at it, since step 2b deletes the file from the branch tip.
+2. **Commit last stragglers.** Commit any remaining authorized record stragglers, the `pr-review.md` round and `race-review.md` (when it exists) included. Record this commit's SHA — step 5's PR-body link to `pr-review.md` points at it, since step 2b deletes the file from the branch tip.
 2b. **Archive the plan.** A passing PR gate means the plan shipped, so it closes HERE, inside the PR, and the squash merge lands it with the work — never as a separate commit on the base after the merge. Run `plan-lifecycle.sh check <plans-dir>` first; a `FAIL:` line means the layout is already off — refuse, exactly like a gate refusal. Then archive and commit in ONE chained call, so the tree is never left with a staged plan move between calls (the write-scope hooks read the tree after every Bash call):
 
 <!-- plan-archive -->
@@ -93,7 +103,7 @@ plan-lifecycle.sh archive "$PLAN_DIR" \
    ONLY `plan.md` moves, to `completed/<slug>-MM-DD-YY.md`; the rest of the dir is removed and git history keeps the records. If `archive` refuses because the syllabus still has unchecked subphases, refuse the stage: Record did not finish, and that goes back to the caller — never `--force-incomplete` from here. A run with no `plan.md` (a plan-less run) skips this step. From this commit on the plan is CLOSED: anything the PR needs afterwards is new work — its own run and PR, or a plan-less fix branch cut from this branch carrying only the change and a changelog entry. Nothing reopens an archived plan.
 3. **Push.** `git push origin <branch>`, before any PR-state change. Never `--force`, never main or the base branch. Report which of the three push outcomes occurred — a successful push here is what clears any lane cleanups deferred earlier in the run.
 4. **Retry a missing PR, if needed.** If `open-draft` was declined or impossible and `update` never got the chance to retry either, open the draft PR now (same action as `open-draft` step 3) — this is the last retry point; no stage blocks on it.
-5. **Flip draft to ready.** Refresh the PR title/body with the final work summary and a pointer to `pr-review.md` at the step-2 commit SHA (the file no longer exists at the branch tip), then flip the PR from draft to ready — `gh pr ready`, or the GitHub MCP `update_pull_request` with `draft: false` **only if `gh` is not installed**. A blocked or denied `gh pr ready` is never a reason to switch to MCP, `gh api`, or a GraphQL mutation (see **A denial is not unavailability** below). This is the second outward-facing PR-state change, so hold a conversational confirmation before it ("push and mark the PR ready?") — the push in step 3 already happened by this point, so the confirmation gates only the ready-flip. Unless the caller passes keep-draft, in which case leave the PR as a draft and report why.
+5. **Flip draft to ready.** Refresh the PR title/body with the final work summary and a pointer to `pr-review.md` at the step-2 commit SHA (the file no longer exists at the branch tip), and to `race-review.md` the same way when it exists, then flip the PR from draft to ready — `gh pr ready`, or the GitHub MCP `update_pull_request` with `draft: false` **only if `gh` is not installed**. A blocked or denied `gh pr ready` is never a reason to switch to MCP, `gh api`, or a GraphQL mutation (see **A denial is not unavailability** below). This is the second outward-facing PR-state change, so hold a conversational confirmation before it ("push and mark the PR ready?") — the push in step 3 already happened by this point, so the confirmation gates only the ready-flip. Unless the caller passes keep-draft, in which case leave the PR as a draft and report why.
    - If the confirmation is declined, leave the PR as a draft, record the exact command to flip it later, and report — a declined PR action is a valid outcome, not an error to route around.
    - If the repo has no remote hosting or no PR tooling is available, say so and report the branch as pushed-only.
 

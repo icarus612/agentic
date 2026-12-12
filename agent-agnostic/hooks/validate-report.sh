@@ -4,6 +4,7 @@
 # SYNOPSIS
 #   validate-report.sh <report-file>              # review report (default kind)
 #   validate-report.sh --kind exit <report-file>  # builder exit report
+#   validate-report.sh --kind race <report-file>  # base-race quick-check report
 #
 # DESCRIPTION
 #   The caller-side half of the report contract (report-verdict.sh is the
@@ -20,6 +21,8 @@
 #     4. Header counts match the tagged finding lines in that round
 #        ('- [blocking]' / '- [non-blocking]').
 #     5. next=needs-input -> the round has a non-empty '### Open questions'.
+#     6. If the header carries 'base:' or 'head:', both must be present and
+#        each 40 lowercase hex (anchors written by report-verdict.sh).
 #
 #   Exit reports (--kind exit):
 #     1. Fenced header with status: success|blocked|needs-input|failed.
@@ -34,7 +37,7 @@ set -uo pipefail
 kind="review"
 if [ "${1:-}" = "--kind" ]; then kind="${2:-}"; shift 2; fi
 file="${1:-}"
-[ -n "$file" ] || { echo "usage: validate-report.sh [--kind review|exit] <report-file>" >&2; exit 1; }
+[ -n "$file" ] || { echo "usage: validate-report.sh [--kind review|exit|race] <report-file>" >&2; exit 1; }
 [ -f "$file" ] || { echo "FAIL: report file not found: $file"; exit 1; }
 
 fail=0
@@ -81,7 +84,52 @@ review)
       [ "$q" -ge 1 ] || say_fail "round $last: next 'needs-input' requires a non-empty '### Open questions' section"
     fi
   fi
+  if printf '%s\n' "$hdr" | grep -qE '^(base|head):'; then
+    for key in base head; do
+      val=$(header_val "$hdr" "$key")
+      if ! printf '%s\n' "$hdr" | grep -qE "^$key:"; then
+        say_fail "round $last: '$key:' missing (base and head must both be present)"
+      elif ! printf '%s' "$val" | grep -qE '^[0-9a-f]{40}$'; then
+        say_fail "round $last: invalid '$key: $val' (must be 40 lowercase hex)"
+      fi
+    done
+  fi
   [ "$fail" = 0 ] && echo "OK: review report valid (round $last: verdict $verdict, next $next, $blocking blocking / $nonblocking non-blocking)"
+  ;;
+race)
+  last=$(grep -E '^## Round [0-9]+' "$file" | tail -1 | grep -oE 'Round [0-9]+' | awk '{print $2}')
+  [ -n "$last" ] || { say_fail "no '## Round <n>' section found"; exit 1; }
+
+  round=$(awk -v r="^## Round ${last} " '$0 ~ r {f=1} f' "$file")
+  hdr=$(printf '%s\n' "$round" | awk '/^```/{n++; next} n==1')
+
+  result=$(header_val "$hdr" result)
+  abase=$(header_val "$hdr" anchor-base)
+  ahead=$(header_val "$hdr" anchor-head)
+  ibase=$(header_val "$hdr" incoming-base)
+  overlap=$(header_val "$hdr" changelog-overlap)
+
+  case "$result" in clean|hit|ineligible) : ;;
+    *) say_fail "round $last: invalid or missing 'result: $result' (must be: clean | hit | ineligible)" ;; esac
+  for pair in "anchor-base:$abase" "anchor-head:$ahead"; do
+    key=${pair%%:*}; val=${pair#*:}
+    if [ "$val" = "none" ] && [ "$result" = "ineligible" ]; then continue; fi
+    printf '%s' "$val" | grep -qE '^[0-9a-f]{40}$' \
+      || say_fail "round $last: invalid or missing '$key: $val' (must be 40 lowercase hex; 'none' only when result is ineligible)"
+  done
+  printf '%s' "$ibase" | grep -qE '^[0-9a-f]{40}$' \
+    || say_fail "round $last: invalid or missing 'incoming-base: $ibase' (must be 40 lowercase hex)"
+  [ -n "$overlap" ] || say_fail "round $last: missing or empty 'changelog-overlap'"
+
+  hits=$(printf '%s\n' "$round" | awk '/^### Hit/{f=1;next} /^#/{f=0} f' | grep -cE '^- ' || true)
+  if [ "$result" = "clean" ]; then
+    [ "$hits" -eq 0 ] || say_fail "round $last: result 'clean' requires 0 '### Hit' entries, found $hits"
+  else
+    [ "$hits" -eq 1 ] || say_fail "round $last: result '$result' requires exactly 1 '### Hit' entry, found $hits"
+  fi
+  checked=$(printf '%s\n' "$round" | awk '/^### Checked/{f=1;next} /^#/{f=0} f' | grep -cE '\S' || true)
+  [ "$checked" -ge 1 ] || say_fail "round $last: '### Checked' section missing or empty"
+  [ "$fail" = 0 ] && echo "OK: race report valid (round $last: result $result)"
   ;;
 exit)
   hdr=$(awk '/^```/{n++; next} n==1' "$file")
@@ -95,7 +143,7 @@ exit)
   [ "$fail" = 0 ] && echo "OK: exit report valid (status $status, $files files)"
   ;;
 *)
-  echo "FAIL: unknown kind '$kind' (review | exit)"; fail=1 ;;
+  echo "FAIL: unknown kind '$kind' (review | exit | race)"; fail=1 ;;
 esac
 
 exit "$fail"

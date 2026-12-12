@@ -1051,6 +1051,43 @@ else
     "code=$CODE out=[$OUT] err=[$ERR]"
 fi
 
+# Cases 38-40: race-review.md is an allowed plan-dir record
+race_scratch=$(new_scratch)
+race_plans_dir="$race_scratch/project-plans"
+mkdir -p "$race_plans_dir/proposals" "$race_plans_dir/completed" "$race_plans_dir/race-a-01-01-26"
+cp "$clean_plans_dir/good-plan-01-01-26/plan.md" "$race_plans_dir/race-a-01-01-26/plan.md"
+printf '# race-review\n' >"$race_plans_dir/race-a-01-01-26/race-review.md"
+run_script check --root "$race_scratch" --plans-dir "$race_plans_dir"
+if [ "$CODE" -eq 0 ] && ! printf '%s\n' "$OUT" | grep -q '^FAIL:'; then
+  pass "38: check passes a plan dir containing race-review.md"
+else
+  fail "38: check passes a plan dir containing race-review.md" "code=$CODE out=[$OUT]"
+fi
+
+printf 'x\n' >"$race_plans_dir/race-a-01-01-26/notes.txt"
+run_script check --root "$race_scratch" --plans-dir "$race_plans_dir"
+if [ "$CODE" -ne 0 ] && printf '%s\n' "$OUT" | grep '^FAIL:' | grep -q 'notes.txt'; then
+  pass "39: check still refuses an unrelated unknown file beside race-review.md"
+else
+  fail "39: check still refuses an unrelated unknown file beside race-review.md" "code=$CODE out=[$OUT]"
+fi
+run_script archive "$race_plans_dir/race-a-01-01-26" --root "$race_scratch" --plans-dir "$race_plans_dir"
+if [ "$CODE" -ne 0 ] && [ -d "$race_plans_dir/race-a-01-01-26" ]; then
+  pass "39b: archive still refuses an unrelated unknown file beside race-review.md"
+else
+  fail "39b: archive still refuses an unrelated unknown file beside race-review.md" "code=$CODE out=[$OUT] err=[$ERR]"
+fi
+
+rm -f "$race_plans_dir/race-a-01-01-26/notes.txt"
+run_script archive "$race_plans_dir/race-a-01-01-26" --root "$race_scratch" --plans-dir "$race_plans_dir"
+if [ "$CODE" -eq 0 ] \
+   && [ -f "$race_plans_dir/completed/race-a-01-01-26.md" ] \
+   && [ ! -e "$race_plans_dir/race-a-01-01-26" ]; then
+  pass "40: archive moves plan.md to completed/ and removes race-review.md"
+else
+  fail "40: archive moves plan.md to completed/ and removes race-review.md" "code=$CODE out=[$OUT] err=[$ERR]"
+fi
+
 # ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------

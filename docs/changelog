@@ -2,6 +2,13 @@
 
 ## 12-12-26
 
+- review-race skill: new cold check for the race where the base branch moves after a passing `review-pr` round. It reviews only the incoming base commits; a changelog-only collision with no use by the branch is `clean` and the run finalizes without a new full review, anything else falls back to the full path.
+- `base-race-check.sh`: new hook with `scan`, `record`, `covers` and `lane-merge` subcommands (mechanical rules R1-R3, the race-review round writer, the finalize coverage check, and the race base-sync lane merge check).
+- `report-verdict.sh`: optional `--base-sha`/`--head-sha` anchors add `base:`/`head:` lines to a round header; `review-pr` records them on every round.
+- `validate-report.sh`: new `--kind race` for `race-review.md` rounds.
+- `race-review.md`: new plan-dir record kind, allowed by `plan-lifecycle.sh` and listed in `run-artifacts` and the AGENTS.md indexes.
+- `push-pr --stage finalize`: new step 1c refuses when the base moved past the passing review and no clean race round bridges it; unchanged when the base did not move.
+- dae router and `build-dispatch.md`: race window paragraph in the PR-gate step and a race variant of the base-sync lane.
 - lane-artifact-shell-guard: now denies shell writes (redirects, `tee`, `cp`/`mv` onto, `sed -i`, `perl -i`, `truncate`, `dd of=`) to a run's `.artifacts/progress-log.md` and the chat-run marker, for every caller. The deny message names `progress-log.sh --set|--append`. The `run-artifacts` rule, dae `SKILL.md`, `build-dispatch.md` and `live.md` name `progress-log.sh` as the only mutation path. Interpreter one-liners remain the accepted gap.
 - pixel-art skill: added a Spec step (`## 1. Spec`). A per-job `spec.md` holds the verbatim append-only Ask of record, a Specs table with statuses, and a Rounds log. Brief writes the specs; Look checks every spec on every frame from PNG pixels, rechecks all after any change, and shows the user only when all checkable specs are met. Steps renumbered 0-8. Added `tests/pixel-art-skill.test.sh`.
 - spec-format rule: new universal rule `spec-format` defines the per-job `spec.md` (verbatim append-only Ask of record, Specs table with statuses, Rounds log). `plan-format` now points to it. The pixel-art skill always writes `spec.md`, with no dae exception.

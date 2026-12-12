@@ -2,7 +2,8 @@
 # report-verdict.sh — append a new, enum-enforced verdict round to a review report.
 #
 # SYNOPSIS
-#   report-verdict.sh <report-file> <verdict> <next> <blocking> <non-blocking>
+#   report-verdict.sh <report-file> <verdict> <next> <blocking> <non-blocking> \
+#                     [--base-sha <sha> --head-sha <sha>]
 #
 # DESCRIPTION
 #   Invoked by the review gates (review-plan, review-code, review-pr) to open
@@ -16,6 +17,7 @@
 #   <verdict>  ready | tentative | rejected
 #   <next>     proceed | impl-wrong | plan-wrong | map-wrong | needs-input
 #   <blocking>, <non-blocking>  finding counts (non-negative integers)
+#   --base-sha/--head-sha  40-hex anchors, both or neither; added as header lines
 #
 #   Enforced here:
 #     - ready/tentative  -> next must be 'proceed', blocking must be 0
@@ -29,9 +31,28 @@ set -uo pipefail
 
 err() { echo "report-verdict: $*" >&2; exit 1; }
 
+usage="usage: report-verdict.sh <report-file> <verdict> <next> <blocking> <non-blocking> [--base-sha <sha> --head-sha <sha>]"
 file="${1:-}"; verdict="${2:-}"; next="${3:-}"; blocking="${4:-}"; nonblocking="${5:-}"
 [ -n "$file" ] && [ -n "$verdict" ] && [ -n "$next" ] && [ -n "$blocking" ] && [ -n "$nonblocking" ] \
-  || err "usage: report-verdict.sh <report-file> <verdict> <next> <blocking> <non-blocking>"
+  || err "$usage"
+[ "$#" -gt 5 ] && shift 5 || shift "$#"
+
+base_sha=""; head_sha=""
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --base-sha|--head-sha)
+      [ "$#" -ge 2 ] || err "$1 requires a value"
+      case "$2" in --*) err "$1 requires a value, got '$2'" ;; esac
+      if [ "$1" = "--base-sha" ]; then base_sha="$2"; else head_sha="$2"; fi
+      shift 2 ;;
+    *) err "unknown argument '$1'. $usage" ;;
+  esac
+done
+if [ -n "$base_sha" ] || [ -n "$head_sha" ]; then
+  [ -n "$base_sha" ] && [ -n "$head_sha" ] || err "--base-sha and --head-sha must be given together"
+  printf '%s' "$base_sha" | grep -qE '^[0-9a-f]{40}$' || err "--base-sha must be 40 lowercase hex characters, got '$base_sha'"
+  printf '%s' "$head_sha" | grep -qE '^[0-9a-f]{40}$' || err "--head-sha must be 40 lowercase hex characters, got '$head_sha'"
+fi
 
 case "$verdict" in ready|tentative|rejected) : ;;
   *) err "invalid verdict '$verdict' (must be: ready | tentative | rejected)" ;; esac
@@ -57,8 +78,10 @@ fi
 round=$(( $(grep -cE '^## Round [0-9]+' "$file") + 1 ))
 {
   printf '\n## Round %s — %s\n\n' "$round" "$(date +%m-%d-%y)"
-  printf '```\nverdict: %s\nnext: %s\nblocking: %s\nnon-blocking: %s\n```\n' \
+  printf '```\nverdict: %s\nnext: %s\nblocking: %s\nnon-blocking: %s\n' \
     "$verdict" "$next" "$blocking" "$nonblocking"
-} >> "$file" || err "append failed"
+  [ -z "$base_sha" ] || printf 'base: %s\nhead: %s\n' "$base_sha" "$head_sha"
+  printf '```\n'
+}>> "$file" || err "append failed"
 
 echo "## Round $round — verdict: $verdict, next: $next"

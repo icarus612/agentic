@@ -21,7 +21,8 @@
 #   plan-format.md). Every <slug> in the subcommand table above means a
 #   plan-id. The five known record kinds are exactly: story, plan-review,
 #   code-review, pr-review, sync-report; plan.md is the spec of record and
-#   is never called a "kind".
+#   is never called a "kind". race-review.md is also allowed in a plan dir,
+#   but is post-promotion only (never a proposal sibling): KNOWN_KINDS omits it.
 #
 #   Flags may appear anywhere in the argument list, before or after the
 #   subcommand's own positional args:
@@ -268,7 +269,7 @@ cmd_archive() {
     [ -e "$entry" ] || continue
     name=$(basename -- "$entry")
     case "$name" in
-      plan.md|story.md|plan-review.md|code-review.md|pr-review.md|sync-report.md) : ;;
+      plan.md|story.md|plan-review.md|code-review.md|pr-review.md|sync-report.md|race-review.md) : ;;
       *) err "unexpected entry in $plan_dir, refusing to remove: $name" ;;
     esac
   done
@@ -710,7 +711,7 @@ check_plan_dir_contents() { # <dir>
     [ -e "$e" ] || continue
     n=$(basename -- "$e")
     case "$n" in
-      plan.md|story.md|plan-review.md|code-review.md|pr-review.md|sync-report.md) : ;;
+      plan.md|story.md|plan-review.md|code-review.md|pr-review.md|sync-report.md|race-review.md) : ;;
       *) say_fail "unexpected file in plan dir $dir: $n" ;;
     esac
   done

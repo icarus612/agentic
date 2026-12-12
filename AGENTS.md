@@ -10,7 +10,7 @@ agentic/
 │   ├── rules/                 the always-on set (verify-dont-assume, push-policy, …)
 │   ├── skills/                dae (/dae — router + workflow siblings), orchestrate (/orchestrate),
 │   │                          pixel-art (/pixel-art, user-invoked, not dae; tool: pixel-art-builder),
-│   │                          explore, init-workspace, review-*, document-local, push-pr
+│   │                          explore, init-workspace, review-plan/code/pr/race, document-local, push-pr
 │   ├── agents/                planner.md (+ planner/plan-*.md modules), builder.md,
 │   │                          coder.md, documenter.md, contract-tester.md, committee.md
 │   ├── hooks/                 workflow-setup.sh, workflow-diff-check.sh, resolve-config.sh,

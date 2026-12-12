@@ -52,6 +52,23 @@ dae (/dae) ─resolve type/pipeline─┤
                           push-pr --stage finalize (archive plan on branch, draft → ready)
 ```
 
+**Base race quick check.** When the base moves after a passing `review-pr`
+round (`origin/<base>` no longer an ancestor of the parent branch, or
+`finalize` refused), the router invokes the cold `review-race` skill before
+any base-sync lane. It looks only at the incoming base commits between the
+passing round's `base:` anchor and the current base tip: `base-race-check.sh
+scan` applies the mechanical rules (R1-R3), then a model tier (R4) checks
+whether any incoming symbol or asset is used by the branch's changed code.
+Changelog-only overlap with no use is `clean`: the base-sync lane runs in
+its race variant (file scope narrowed to the changelog paths, verified by
+`base-race-check.sh lane-merge`), the full suite runs in the parent, and the
+run finalizes with no new `review-code` or `review-pr` round. Any hit,
+uncertainty, or `ineligible` result (no passing anchored round, unreadable
+anchor) falls back to the full path. The round is appended to
+`race-review.md` by `base-race-check.sh record`. `push-pr --stage finalize`
+step 1c runs `base-race-check.sh covers` and refuses only when the base
+moved past the passing review's anchor with no clean race round bridging it.
+
 `live` (`pipeline: live`) follows the SAME `ship: publish` branch through
 setup/planner/builder-lanes/ship, but the router never leaves conversation —
 no auto-mode switch, one phase + one lane per user ask, plan grows
@@ -96,7 +113,7 @@ the other mode with `--ship`. `bugfix` vs `diagnose`: known cause
 |---|---|---|
 | Orchestrator | `dae`, `orchestrate` | the conversation; holds every human gate |
 | Workers | `planner` (opus, warm — revisions via SendMessage), `builder` (sonnet, one per lane) + its `coder`/`contract-tester` sub-agents | own contexts |
-| Cold forks | `explore`, `review-plan`, `review-code`, `review-pr`, `init-workspace`, `push-pr`, `comment-pr`, `cleanup-merged` (+ `committee`, wrapping a gate at `rigor: med\|high`) | isolated; envelope return |
+| Cold forks | `explore`, `review-plan`, `review-code`, `review-pr`, `review-race`, `init-workspace`, `push-pr`, `comment-pr`, `cleanup-merged` (+ `committee`, wrapping a gate at `rigor: med\|high`) | isolated; envelope return |
 
 Every worker and fork returns the **shared envelope** — `status`,
 `artifacts[]`, `next`, `blockers[]` (defined once in
@@ -194,7 +211,9 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   mirror links, are harness-owned), `plan-lifecycle.sh` (every plan move:
   `promote | archive | supersede | reopen | locate | check | adopt`; `archive`
   refuses a plan that didn't ship), `report-verdict.sh` (the only writer of a
-  verdict round), `validate-report.sh` (caller-side report schema check),
+  verdict round), `validate-report.sh` (caller-side report schema check; `--kind review|exit|race`),
+  `base-race-check.sh` (`scan | record | covers | lane-merge`: the mechanical
+  half of the race check, below),
   `resolve-scratch.sh` (the `ship: chat` scratch-dir resolver; delegates the
   configured rung to `resolve-config.sh`),
   `sync-install.sh` (this repo → `~/.claude`, deletions included;

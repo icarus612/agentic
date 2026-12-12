@@ -21,7 +21,7 @@ installed to the same `~/.claude/` locations.
 |---|---|---|---|
 | **Main-session orchestrator** | the user | the conversation | `dae`, `orchestrate` |
 | **Worker agent** | its orchestrator (messages) | own, **warm** — survives revision loops | `planner`, `builder` (+ its `coder`/`contract-tester` sub-agents) |
-| **Cold fork / gate** | nobody — returns one envelope | own, isolated, un-anchorable | `explore`, `review-plan`, `review-code`, `review-pr`, `init-workspace`, `push-pr`, `comment-pr`, `cleanup-merged` |
+| **Cold fork / gate** | nobody — returns one envelope | own, isolated, un-anchorable | `explore`, `review-plan`, `review-code`, `review-pr`, `review-race`, `init-workspace`, `push-pr`, `comment-pr`, `cleanup-merged` |
 
 **Principles** (each with its enforcement point):
 
@@ -88,6 +88,7 @@ inline inside the `documenter` agent's own turn (see that agent's row in
 | `review-plan` | Cold gate before any code. `scripts/validate-plan.sh` owns the schema half; the fork verifies claims against reality; verdict round written to the plan dir's `plan-review.md` record, envelope verdict to the caller's human gate. |
 | `review-code` | Cold gate before any docs. Verdict round written to the plan dir's `code-review.md` record; the envelope `next` carries the kickback reason code (`impl-wrong` \| `plan-wrong` \| `map-wrong` \| `needs-input`) the dae router routes on. |
 | `review-pr` | The mandatory PR gate before `finalize` (and standalone on published PRs), run on a PR already open as a draft: the ENTIRE branch-vs-base diff against the plan or Jira ticket; script-enforced `ready \| tentative \| rejected` verdict in the plan dir's `pr-review.md` record. Never posts. |
+| `review-race` | The base-race quick check: after a passing `review-pr` round, when only the base moved, scans the base-side delta against the reviewed diff and records `clean \| hit \| ineligible` in the plan dir's `race-review.md`. Never replaces `review-pr` outside the race window. |
 | `comment-pr` | Post the plan dir's `pr-review.md` verdict to GitHub: `scripts/render-pr-comment.sh` renders the last round, `gh` posts it with confirmation. Never reviews. |
 | `document-local` | The Record stage of EVERY run: write into the docs root, the single source of truth; optional changelog commit (never a push). The docs root is always a local path (`CLAUDE_DOCS_DIR` is `--expect path`-enforced), so there is no other-target branch; publishing beyond the repo is a CI job on merge, never a run stage. |
 | `push-pr` | The staged publisher, called with `--stage open-draft` \| `update` \| `finalize`: `open-draft` opens the draft PR right after plan approval, `update` pushes the branch after every lane merge-back and the record commit, `finalize` pushes final stragglers and flips the PR from draft to ready. Leaves the worktree standing — teardown is `cleanup-merged`'s, post-merge. `open-draft` and `finalize` each hold one conversational confirmation; `update` asks nothing. |

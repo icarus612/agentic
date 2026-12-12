@@ -133,7 +133,7 @@ report shape instead of this envelope is a convention violation.
 Defined by the `run-artifacts` rule. Three homes: **committed plan records**
 inside the plan's own dir (`<plans-dir>/<slug>-MM-DD-YY/` — the spec of record
 `plan.md` plus records named for their kind alone: `story.md`,
-`plan-review.md`, `code-review.md`, `pr-review.md`, `sync-report.md`; there is
+`plan-review.md`, `code-review.md`, `pr-review.md`, `race-review.md`, `sync-report.md`; there is
 no `diagnosis` kind — a diagnose run's ranked report IS its `plan.md`), and
 the **gitignored run dir** `<workflows-dir>/<name>/.artifacts/` — `.artifacts/`
 at the root of the run's parent worktree, ignored via a committed `.artifacts/`
@@ -157,6 +157,12 @@ the only writer of a round header (`verdict: ready | tentative | rejected`;
 `next: proceed | impl-wrong | plan-wrong | map-wrong | needs-input`) and
 `validate-report.sh` is the caller-side check (enums, cross-field rules,
 finding-count consistency). A report that fails validation is not a report.
+`report-verdict.sh` also takes optional `--base-sha <sha> --head-sha <sha>`
+(40-hex, both or neither), which add `base:`/`head:` lines to the round
+header; `review-pr` passes them so a passing round records the merge-base and
+head it actually judged. `validate-report.sh --kind race` checks a
+`race-review.md` round (`result: clean | hit | ineligible`), which is written
+only by `base-race-check.sh record`, never by hand.
 Kickbacks pass the report PATH — the findings file is the hand-off, never a
 paraphrase of it.
 
