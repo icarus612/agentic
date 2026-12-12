@@ -1,43 +1,29 @@
 #!/usr/bin/env bash
-# validate-plan.sh — structural (schema) checks for a plan-format plan file.
+# validate-plan.sh — structural (schema) checks for a plan and its spec sibling.
 #
 # SYNOPSIS
 #   validate-plan.sh <plan-file>
 #
-# DESCRIPTION
-#   Owns the mechanical half of the review-plan gate, so the reviewer fork
-#   spends its whole budget verifying claims against reality. Checks:
-#     1. The FIRST section heading is '## Phase syllabus'.
-#     2. Every syllabus phase bullet has at least one subphase checkbox.
-#     3. Subphase IDs are checkbox <-> detail-block 1:1 (every syllabus ID
-#        has exactly one detail block below, and vice versa). A detail block
-#        opens with its id in either markup the plans in the wild use — a bold
-#        lead-in ('**<id>:') or a markdown heading ('### <id> — Title').
-#        plan-format fixes the ID, not the markup around it, so both count.
-#     4. Every '(after: ...)' reference names a real subphase ID.
-#     5. The (after:) dependency graph is acyclic.
-#     6. The plan carries an Ask of record section: a markdown heading
-#        (level 3 through 6) whose text contains "ask of record"
-#        (case-insensitive), living strictly in the plan's PREAMBLE (before
-#        the first '## ' heading), with at least one non-blank, non-heading
-#        line of content between it and the next heading of the same or
-#        shallower level (or the end of the preamble, whichever comes
-#        first) — a heading with no body beneath it, including a second
-#        "ask of record" heading, is markup, not verbatim ask text, and
-#        does not by itself satisfy non-emptiness. No filesystem resolution
-#        of any kind — a path mentioned inside the section's text is never
-#        opened or stat'd. Schema only — whether the plan is actually
-#        FAITHFUL to that ask is the reviewer's judgement, not this
-#        script's.
-#   Lane file-scope disjointness is NOT machine-checked (scopes are prose in
-#   the detail blocks) — that stays with the reviewer, flagged as INFO.
-#   Ask-vs-plan FAITHFULNESS is likewise NOT machine-checked (only the
-#   declaration's schema is) — that companion judgement also stays with the
-#   reviewer, flagged as INFO.
+# CHECKS
+#   1-5  Plan: syllabus first; phases have subphases; checkbox <-> detail
+#        block 1:1 ('**N.M:' or '### N.M'); (after:) targets real; graph acyclic.
+#   6    Spec sibling exists: proposals/<id>.md -> <id>.spec.md,
+#        <dir>/plan.md -> <dir>/spec.md, other <x>.md -> <x>.spec.md.
+#        Missing => one FAIL, spec-dependent checks skipped.
+#   7    Spec has an Ask of record (heading level 3-6, non-empty body) above
+#        '## Specs'.
+#   8    '## Specs' table (ID | Spec | Status): >=1 row, IDs S<n> unique, status
+#        in open|met|dropped|OPEN, user to pick (one backtick pair allowed);
+#        '## Rounds' header present; each 'dropped' ID named in a Rounds row.
+#   9    The plan carries no Ask of record heading (it lives in spec.md).
+#   10   Every detail block has a 'Specs:' line citing existing IDs.
+#   11   Every spec ID is cited by a block or named on a 'Not planned:' line.
+#   Lane scope disjointness and ask/spec/plan faithfulness are the
+#   reviewer's (INFO lines).
 #
 # EXIT CODES
-#   0 - structurally valid (INFO lines may still print)
-#   1 - violations found (one 'FAIL:' line each), or usage/read error
+#   0 - valid (INFO lines may still print)
+#   1 - violations ('FAIL:' lines), or usage/read error
 set -uo pipefail
 
 plan="${1:-}"
@@ -132,51 +118,138 @@ if [ -n "$edges" ]; then
   fi
 fi
 
-# --- 6. Ask of record section (schema only) ---------------------------------
-# Search region: the plan's PREAMBLE only (everything before the first '## '
-# heading) — same one-liner check 1's syllabus lookup already relies on in
-# spirit. The old '## Goal & scope' search window and all filesystem
-# resolution are retired entirely: the ask lives in the plan now, not at a
-# path, so nothing here ever opens or stats anything.
-preamble=$(awk '/^## /{exit} {print}' "$plan")
-
-# The section opens with a markdown heading, level 3 through 6, whose text
-# contains 'ask of record' case-insensitive. Nothing else opens it (no bold
-# lead-in, no list bullet — those were tolerated for the old one-line
-# declaration; this is a multi-entry section and a heading is the only sane
-# container for that). Line-numbered search (not exit-status-only) so the
-# body can be sliced from the line after it — this repo's grep may be ugrep,
-# so assert on captured content.
-ask_heading_match=$(printf '%s\n' "$preamble" | grep -inE '^#{3,6}[[:space:]]+.*ask of record' | head -1 || true)
-
-if [ -z "$ask_heading_match" ]; then
-  say_fail "no Ask of record section found — a heading (### through ######) containing \"ask of record\" must appear in the plan's preamble, before '## Phase syllabus' (see plan-format)"
+# --- 6. spec sibling --------------------------------------------------------
+plan_dir=$(dirname "$plan")
+plan_base=$(basename "$plan")
+if [ "$plan_base" = "plan.md" ]; then
+  spec="$plan_dir/spec.md"
 else
-  ask_heading_lineno="${ask_heading_match%%:*}"
-  ask_heading_text="${ask_heading_match#*:}"
-  ask_heading_level=$(printf '%s\n' "$ask_heading_text" | grep -oE '^#{3,6}' | awk '{print length}')
+  spec="$plan_dir/${plan_base%.md}.spec.md"
+fi
 
-  # The section's body runs from the line after the heading to the first
-  # following line that is ITSELF a heading of level <= the ask heading's
-  # own level (a sibling or shallower section starting — including a SECOND
-  # "ask of record" heading at the same level) — or to the end of the
-  # preamble, whichever comes first. Within that bounded region, real
-  # content is any line that is neither blank nor itself a heading: a
-  # heading with no body beneath it is markup, not verbatim ask text, and
-  # must not satisfy non-emptiness on its own (this is what makes two
-  # empty "ask of record" headings fail exactly once, not zero times).
-  ask_body=$(printf '%s\n' "$preamble" | awk -v start="$ask_heading_lineno" -v lvl="$ask_heading_level" '
-    NR <= start { next }
-    match($0, /^#+[[:space:]]/) { if ((RLENGTH - 1) <= lvl) exit; next }
-    /^[[:space:]]*$/ { next }
-    { print }
-  ')
-  [ -n "$ask_body" ] \
-    || say_fail "Ask of record section is empty — it must carry the verbatim ask text (see plan-format)"
+# --- 9. no Ask of record in the plan ---------------------------------------
+if grep -iE '^#{1,6}[[:space:]]+.*ask of record' "$plan" >/dev/null; then
+  say_fail "plan contains an Ask of record heading — the ask lives in spec.md ($spec), not the plan"
+fi
+
+if [ ! -f "$spec" ]; then
+  say_fail "spec file not found: expected $spec"
+else
+  spec_text=$(cat "$spec")
+  spec_pre=$(printf '%s\n' "$spec_text" | awk '/^## Specs/{exit} {print}')
+
+  # --- 7. spec Ask of record -----------------------------------------------
+  ask_match=$(printf '%s\n' "$spec_pre" | grep -inE '^#{3,6}[[:space:]]+.*ask of record' | head -1 || true)
+  if [ -z "$ask_match" ]; then
+    say_fail "spec has no Ask of record section — a heading (### through ######) containing \"ask of record\" must appear above '## Specs'"
+  else
+    ask_lineno="${ask_match%%:*}"
+    ask_level=$(printf '%s\n' "${ask_match#*:}" | grep -oE '^#{3,6}' | awk '{print length}')
+    ask_body=$(printf '%s\n' "$spec_pre" | awk -v start="$ask_lineno" -v lvl="$ask_level" '
+      NR <= start { next }
+      match($0, /^#+[ \t]/) { if ((RLENGTH - 1) <= lvl) exit; next }
+      /^[ \t]*$/ { next }
+      { print }
+    ')
+    [ -n "$ask_body" ] || say_fail "spec Ask of record section is empty — it must carry the verbatim ask text"
+  fi
+
+  # --- 8. Specs / Rounds tables --------------------------------------------
+  table_head() { grep -m1 -E '^[[:space:]]*\|' | tr -d ' \t' | tr 'A-Z' 'a-z'; }
+  table_rows() { awk '/^[ \t]*\|/ { if (!h) { h=1; next } if ($0 ~ /^[ \t]*\|[ \t:|-]*$/) next; print }'; }
+  section() { printf '%s\n' "$spec_text" | awk -v want="## $1" '$0 ~ "^" want "([ \t]|$)" {f=1;next} /^## /{if(f)exit} f'; }
+
+  specs_sec=$(section Specs)
+  rounds_sec=$(section Rounds)
+  spec_ids=""
+  spec_ok=0
+  dropped_ids=""
+
+  if [ "$(printf '%s\n' "$specs_sec" | table_head)" != "|id|spec|status|" ]; then
+    say_fail "spec has no '## Specs' table with header '| ID | Spec | Status |'"
+  else
+    rows=$(printf '%s\n' "$specs_sec" | table_rows | awk -F'|' '{
+      id=$2; st=$4
+      gsub(/^[ \t]+|[ \t]+$/, "", id); gsub(/^[ \t]+|[ \t]+$/, "", st)
+      if (length(st) >= 2 && st ~ /^`.*`$/) st = substr(st, 2, length(st) - 2)
+      print id "@@" st
+    }')
+    if [ -z "$rows" ]; then
+      say_fail "spec '## Specs' table has no data rows"
+    else
+      spec_ok=1
+      while IFS= read -r row; do
+        id="${row%%@@*}"; st="${row#*@@}"
+        if ! printf '%s\n' "$id" | grep -qxE 'S[0-9]+'; then
+          say_fail "spec ID '$id' is not of the form S<n>"
+          continue
+        fi
+        if printf '%s\n' "$spec_ids" | grep -qxF "$id"; then
+          say_fail "spec ID $id appears more than once"
+          continue
+        fi
+        spec_ids="$spec_ids$id"$'\n'
+        case "$st" in
+          open|met|"OPEN, user to pick") : ;;
+          dropped) dropped_ids="$dropped_ids$id"$'\n' ;;
+          *) say_fail "spec $id has invalid status '$st' (open | met | dropped | OPEN, user to pick)" ;;
+        esac
+      done <<< "$rows"
+    fi
+  fi
+
+  if [ "$(printf '%s\n' "$rounds_sec" | table_head)" != "|date|change|result|" ]; then
+    say_fail "spec has no '## Rounds' table with header '| Date | Change | Result |'"
+  fi
+  round_changes=$(printf '%s\n' "$rounds_sec" | table_rows | awk -F'|' '{print $3}')
+  for id in $dropped_ids; do
+    printf '%s\n' "$round_changes" | grep -qE "(^|[^0-9A-Za-z])${id}([^0-9]|\$)" \
+      || say_fail "spec $id is dropped but no Rounds row names $id in its Change cell"
+  done
+
+  # --- 10. citations; 11. coverage -----------------------------------------
+  blocks=$(awk '
+    function flush() { if (cur != "") print cur "@@" ids; cur = ""; ids = "" }
+    /^## Phase syllabus/ { flush(); insyl = 1; next }
+    /^## / { flush(); insyl = 0 }
+    insyl { next }
+    /^(\*\*|#+[ \t]+)[0-9]+\.[0-9]+([ \t:]|$)/ {
+      flush(); line = $0; sub(/^(\*\*|#+[ \t]+)/, "", line)
+      match(line, /^[0-9]+\.[0-9]+/); cur = substr(line, 1, RLENGTH); next
+    }
+    cur != "" && match($0, /Specs(\*\*)?:/) {
+      rest = substr($0, RSTART + RLENGTH)
+      while (match(rest, /S[0-9]+/)) { ids = ids " " substr(rest, RSTART, RLENGTH); rest = substr(rest, RSTART + RLENGTH) }
+    }
+    END { flush() }
+  ' "$plan")
+  cited=""
+  while IFS= read -r blk; do
+    [ -n "$blk" ] || continue
+    bid="${blk%%@@*}"; bids="${blk#*@@}"
+    if [ -z "${bids// /}" ]; then
+      say_fail "subphase $bid has no 'Specs:' line citing at least one spec ID"
+      continue
+    fi
+    for c in $bids; do
+      cited="$cited$c"$'\n'
+      if [ "$spec_ok" = 1 ] && ! printf '%s\n' "$spec_ids" | grep -qxF "$c"; then
+        say_fail "subphase $bid cites $c, which is not in the spec table"
+      fi
+    done
+  done <<< "$blocks"
+
+  if [ "$spec_ok" = 1 ]; then
+    not_planned=$(grep -F 'Not planned:' "$plan" | grep -oE 'S[0-9]+' || true)
+    for id in $spec_ids; do
+      printf '%s\n%s\n' "$cited" "$not_planned" | grep -qxF "$id" \
+        || say_fail "spec $id is neither cited by a detail block nor named on a 'Not planned:' line"
+    done
+  fi
 fi
 
 echo "INFO: lane file-scope disjointness is not machine-checked — verify scopes in the detail blocks."
-echo "INFO: ask-vs-plan faithfulness is not machine-checked — only the declaration's schema is; that companion judgement is the reviewer's."
+echo "INFO: ask-vs-spec and spec-vs-plan faithfulness are not machine-checked — only spec.md's schema is; that judgement is the reviewer's."
 if [ "$fail" = 0 ]; then
   echo "OK: plan is structurally valid ($(echo "$syl_ids" | wc -l | tr -d ' ') subphases)"
 fi

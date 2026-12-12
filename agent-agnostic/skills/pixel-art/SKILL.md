@@ -39,14 +39,9 @@ Below, `pixelart` means that binary (the resolved path).
 
 ## 1. Spec
 
-Every art job writes `spec.md` before any drawing or pixelating (before step 4), always, inside a dae worktree too. Location, first match wins (repo-root = `git rev-parse --show-toplevel`):
+Every art job writes `spec.md` before any drawing or pixelating (before step 4), always, at `./pixel-art/<job>/spec.md`, per the `spec-format` rule (location, Ask of record, Specs, Rounds). `<job>` = sprite name, or a slug for a batch over many sprites.
 
-1. `<repo-root>/.artifacts/pixel-art/<job>/spec.md`, only if `git check-ignore` confirms the path is ignored.
-2. Otherwise: `${XDG_CACHE_HOME:-$HOME/.cache}/dae/pixel-art/<job>/spec.md` (in a repo that does not ignore the path, tell the user why in one line). Never edit `.gitignore`.
-
-`<job>` = sprite name, or a slug for a batch over many sprites.
-
-The file follows the `spec-format` rule (Ask of record, Specs, Rounds).
+If `branch-squash-guard` denies the write, stop and tell the user to branch first. Never write the file another way.
 
 ## 2. Brief
 
@@ -130,7 +125,7 @@ Refuses an invalid sprite; there is no bypass. Default out `./pixel-art/<name>/`
 
 ## 7. Look
 
-After every render, check every spec against every frame, measured from the rendered PNG pixels (the `<name>-f<NN>.png` files), not from intent or the sprite file. Set each Status and add a Rounds row.
+After every render, check every spec against every frame, measured from the rendered PNG pixels (the `<name>-f<NN>.png` files), not from intent or the sprite file. Set each Status and add a Rounds row with `mark-spec.sh`. A spec the user withdraws is set `dropped` with `mark-spec.sh status ... dropped <reason>`, which writes the Rounds row giving the reason.
 
 Read the `@<N>x` PNG (and the sheet). Judge silhouette, contrast, shading, and animation. Edit the sprite file and return to 5. Any change made for one spec: recheck all specs. Iterate until it reads well. Show the user only when every checkable spec is `met`.
 

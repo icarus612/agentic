@@ -45,7 +45,8 @@ WANT_FM=$'---\nname: pixel-art\ndescription: Make pixel art (still or animated) 
 
 frontmatter_ok() { [ "$(sed -n 1,8p "$1")" = "$WANT_FM" ]; }
 
-spec_has_check_ignore() { section '## 1. Spec' | grep -qF -- 'git check-ignore'; }
+spec_has_guard() { section '## 1. Spec' | grep -qF -- 'branch-squash-guard'; }
+look_has_mark() { section '## 7. Look' | grep -qF -- 'mark-spec.sh'; }
 
 if [ ! -f "$SKILL" ]; then
   echo "FAIL - SKILL.md not found: $SKILL"
@@ -69,8 +70,16 @@ sed '2d' "$SKILL" > "$mut"
 if frontmatter_ok "$mut"; then bad "PA0 mutation: frontmatter check passed on mutated copy"; else ok "PA0 mutation: frontmatter check fails when a line is removed"; fi
 
 # PA0 mutation control: section token
-sed 's/git check-ignore//g' "$SKILL" > "$mut"
-if (SKILL="$mut"; spec_has_check_ignore); then bad "PA0 mutation: section check passed on mutated copy"; else ok "PA0 mutation: section check fails when token is removed"; fi
+sed 's/branch-squash-guard//g' "$SKILL" > "$mut"
+if (SKILL="$mut"; spec_has_guard); then bad "PA0 mutation: section check passed on mutated copy"; else ok "PA0 mutation: section check fails when token is removed"; fi
+
+# PA0 mutation control: PA3' (branch-first token)
+sed 's/branch first//g' "$SKILL" > "$mut"
+if (SKILL="$mut"; section '## 1. Spec' | grep -qF -- 'branch first'); then bad "PA0 mutation: PA3' check passed on mutated copy"; else ok "PA0 mutation: PA3' check fails when token is removed"; fi
+
+# PA0 mutation control: PA5 (mark-spec.sh)
+sed 's/mark-spec\.sh//g' "$SKILL" > "$mut"
+if (SKILL="$mut"; look_has_mark); then bad "PA0 mutation: PA5 check passed on mutated copy"; else ok "PA0 mutation: PA5 check fails when token is removed"; fi
 
 # PA1 headings
 expected=$'## 0. Install\n## 1. Spec\n## 2. Brief\n## 3. Palette by role\n## 4. Make\n## 5. Validate\n## 6. Render\n## 7. Look\n## 8. Export'
@@ -83,22 +92,15 @@ if frontmatter_ok "$SKILL"; then ok "PA2 frontmatter lines 1-8 match"; else bad 
 # PA3 Spec section
 spec="$(section '## 1. Spec')"
 if [ -z "$spec" ]; then bad "PA3 Spec section found"; else ok "PA3 Spec section found"; fi
-CACHE_PATH='${XDG_CACHE_HOME:-$HOME/.cache}/dae/pixel-art/<job>/spec.md'
-for s in 'spec-format' 'before any drawing' 'git check-ignore' '.artifacts/pixel-art/<job>/spec.md' "$CACHE_PATH" 'tell the user'; do
-  check_sec "PA3 Spec section contains: $s" "$spec" "$s"
+for s in './pixel-art/<job>/spec.md' 'spec-format' 'before any drawing' 'branch-squash-guard' 'branch first'; do
+  check_sec "PA3' Spec section contains: $s" "$spec" "$s"
 done
-ignore_off="$(offset_in "$spec" 'git check-ignore')"
-cache_off="$(offset_in "$spec" "$CACHE_PATH")"
-if [ "$ignore_off" -ge 0 ] && [ "$ignore_off" -lt "$cache_off" ]; then
-  ok "PA3 order: check-ignore before cache path"
-else
-  bad "PA3 order: check-ignore=$ignore_off cache=$cache_off"
-fi
-if has_in "$spec" '| ID | Spec | Status |'; then bad "PA3 Spec section has no status table"; else ok "PA3 Spec section has no status table"; fi
+if has_in "$spec" '| ID | Spec | Status |'; then bad "PA3' Spec section has no status table"; else ok "PA3' Spec section has no status table"; fi
 
-# PA4 file-wide absences
-check_lacks "PA4 file lacks progress-log.md" 'progress-log.md'
-check_lacks "PA4 file lacks spec of record" 'spec of record'
+# PA4' file-wide absences
+for s in '.artifacts/pixel-art' 'XDG_CACHE_HOME' 'git check-ignore' 'progress-log.md' 'spec of record'; do
+  check_lacks "PA4' file lacks $s" "$s"
+done
 
 # PA5 Brief
 brief="$(section '## 2. Brief')"
@@ -106,8 +108,8 @@ check_sec "PA5 Brief contains \`## Specs\`" "$brief" '`## Specs`'
 
 # PA6 Look
 look="$(section '## 7. Look')"
-for s in 'every spec' 'every frame' 'PNG' 'Rounds row' '`met`' 'recheck all specs' 'return to 5'; do
-  check_sec "PA6 Look contains: $s" "$look" "$s"
+for s in 'every spec' 'every frame' 'PNG' 'Rounds row' '`met`' 'recheck all specs' 'return to 5' 'mark-spec.sh' '`dropped`' 'withdraw'; do
+  check_sec "PA5/PA6 Look contains: $s" "$look" "$s"
 done
 check_lacks "PA6 file lacks return to 4" 'return to 4'
 

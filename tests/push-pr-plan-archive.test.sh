@@ -105,5 +105,60 @@ else
     "msg=[$head_msg] files=[$head_files]"
 fi
 
+spec_fixture() {
+  local dir="$SCRATCH/$1" sl="$slug"
+  mkdir -p "$dir/project-plans/proposals" "$dir/project-plans/completed" "$dir/project-plans/$sl"
+  touch "$dir/project-plans/proposals/.gitkeep" "$dir/project-plans/completed/.gitkeep"
+  printf '# Ship It Plan\n\n## Phase syllabus\n- [x] Phase 1: Something\n  - [x] 1.1: First subphase\n\n## Phase 1: Something\nDetail text.\n' >"$dir/project-plans/$sl/plan.md"
+  printf '# Spec: ship\n\n## Specs\n\n| ID | Spec | Status |\n|----|------|--------|\n| S1 | thing works | `met` |\n| S2 | other works | `met` |\n' >"$dir/project-plans/$sl/spec.md"
+  git -C "$dir" init -q -b feature/ship-it
+  git -C "$dir" -c user.name=t -c user.email=t@t add project-plans
+  git -C "$dir" -c user.name=t -c user.email=t@t commit -q -m "plan"
+}
+
+run_spec_block() {
+  local dir="$SCRATCH/$1" block="$2" pp="$SCRATCH/$1/project-plans"
+  SB_OUT=$(cd "$dir" \
+    && PLAN_DIR="$pp/$slug" PLANS_DIR="$pp" PLAN_SLUG="$slug" \
+       GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t \
+       PATH="$HOOKS_DIR:$PATH" bash "$block" 2>&1)
+  SB_RC=$?
+}
+
+spec_ok() {
+  local dir="$SCRATCH/$1" pp=project-plans
+  [ "$SB_RC" -eq 0 ] \
+    && git -C "$dir" cat-file -e "HEAD:$pp/completed/$slug.md" 2>/dev/null \
+    && git -C "$dir" cat-file -e "HEAD:$pp/completed/$slug.spec.md" 2>/dev/null \
+    && ! git -C "$dir" cat-file -e "HEAD:$pp/$slug/plan.md" 2>/dev/null \
+    && ! git -C "$dir" cat-file -e "HEAD:$pp/$slug/spec.md" 2>/dev/null \
+    && [ -z "$(git -C "$dir" status --porcelain -- "$pp")" ]
+}
+
+spec_fixture real
+run_spec_block real "$BLOCK"
+if spec_ok real; then
+  pass "06: archive with all-met spec.md commits completed/<id>.md and completed/<id>.spec.md, tree clean"
+else
+  fail "06: archive with all-met spec.md commits completed/<id>.md and completed/<id>.spec.md, tree clean" \
+    "rc=$SB_RC status=[$(git -C "$SCRATCH/real" status --porcelain)] out=[$SB_OUT]"
+fi
+
+MUTANT=$(mktemp)
+sed 's|completed/\$PLAN_SLUG"\.\*|completed/$PLAN_SLUG.md"|g' "$BLOCK" >"$MUTANT"
+spec_fixture mutant
+run_spec_block mutant "$MUTANT"
+mutant_status=$(git -C "$SCRATCH/mutant" status --porcelain -- project-plans)
+if cmp -s "$BLOCK" "$MUTANT"; then
+  fail "07: mutation control leaves spec.md uncommitted" "mutation did not change the block (glob not found)"
+elif spec_ok mutant; then
+  fail "07: mutation control leaves spec.md uncommitted" "full assertion set still passed on the mutant"
+elif [ -n "$mutant_status" ]; then
+  pass "07: mutation control (spec pathspec removed) leaves completed/<id>.spec.md uncommitted and fails the assertion set"
+else
+  fail "07: mutation control leaves spec.md uncommitted" "mutant failed but porcelain clean rc=$SB_RC out=[$SB_OUT]"
+fi
+rm -f "$MUTANT"
+
 echo "$TOTAL_PASS passed, $TOTAL_FAIL failed"
 [ "$TOTAL_FAIL" -eq 0 ]

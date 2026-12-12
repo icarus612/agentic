@@ -64,7 +64,7 @@ a rule.
 | `artifact-locations` | Where docs, plans and their records, worktrees, and the base branch resolve from (config-resolved) — and how the docs target selects the documentation skill. |
 | `doc-format` | How docs are structured and placed. |
 | `plan-format` | How plans are named, phased, kept current, and moved through their lifecycle (proposals → per-plan dir → completed). |
-| `spec-format` | The shared format of a spec of record: the Ask of record block, the Specs table and the Rounds log. |
+| `spec-format` | The shared format of a spec of record: the Ask of record block, the Specs table and the Rounds log, and where `spec.md` lives. |
 | `run-artifacts` | Where run files live: committed plan records inside the plan's own dir; the gitignored run dir `<worktree>/.artifacts/` (progress log, contracts, exit reports), which dies with its worktree. Verdict vocabulary script-enforced. |
 | `shell-discipline` | One command per Bash/run_command call — compounds are all-or-nothing at the permission gate; never chain `cd` with git/gh (cwd persists between calls, or `git -C`); prefer already-allowlisted invocation forms. |
 
@@ -186,14 +186,14 @@ removal, inert without `CLAUDE_DEV_SERVER_CMD`). Configured by
 resolved axes as `KEY=value`, including `PATIENCE` on runs with a `code` phase;
 a row's `ship` cell is a `|`-separated allowed-value list, first = default),
 `resolve-anchor.sh` (per-item `--against` anchor resolution to typed pointers;
-all-or-nothing), `mark-syllabus.sh` (scripted syllabus ticks), `verify-scope.sh`
+all-or-nothing), `mark-syllabus.sh` (scripted syllabus ticks), `mark-spec.sh` (scripted spec statuses), `verify-scope.sh`
 (reported files vs real lane diff), `verify-run-scope.sh` (whole-run diff vs
 the union of exit reports at the PR gate — unclaimed product changes are
 blocking), `report-verdict.sh` (the ONLY writer of a verdict round — enforces
 `ready|tentative|rejected` + kickback codes at write time), `validate-report.sh`
 (caller-side report schema check, `--kind exit` for builder exit reports),
 `plan-lifecycle.sh` (every plan move: `promote|archive|supersede|reopen|locate|check|adopt`
-— `archive` refuses a plan that didn't ship), `resolve-scratch.sh` (the
+— `archive` carries `spec.md` with the plan and refuses a plan that didn't ship), `resolve-scratch.sh` (the
 `ship: chat` scratch-dir resolver; delegates the configured rung to
 `resolve-config.sh`), and `sync-install.sh` (repo→`~/.claude` install sync,
 deletions included — this repo's `push-main` runs it directly for a full

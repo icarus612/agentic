@@ -1,6 +1,6 @@
 # plan-diagnosis — module for `--type diagnose` (root cause unknown)
 
-Type-specific guidance only; every invariant lives in the planner definition. The deliverable is NOT a phased plan: it is a **ranked candidate-cause report**, written as `proposals/<slug>-MM-DD-YY.md` and becoming the run's `plan.md` on promotion. The report IS the plan; the human gate is picking the cause(s) to fix.
+Type-specific guidance only; every invariant lives in the planner definition. The deliverable is NOT a phased plan: it is a **ranked candidate-cause report**, written as `proposals/<slug>-MM-DD-YY.md` and becoming the run's `plan.md` on promotion. The report IS the plan; the human gate is picking the cause(s) to fix. It has a sibling `spec.md` (`proposals/<slug>-MM-DD-YY.spec.md`): the issue verbatim is its Ask of record, its Specs rows are the observable fixed behaviour, and each candidate cites the spec IDs its fix proves.
 
 ## Investigation discipline
 
@@ -18,4 +18,4 @@ For an ambiguous issue with several plausible suspect areas, spawn **one investi
 Dedupe the surviving hypotheses, then rank on **likelihood × ease** — likelihood first (how strongly the evidence supports this being the ACTUAL cause; an unverified guess is Low however plausible), ease as tie-break (implement AND verify: blast radius, test surface, convention fit). Report sections: Scope & Sources (issue verbatim / plan path / Jira key, base, suspect ref) · Reproduction (or an honest "couldn't") · **Ranked Candidates** (a checkbox list, one `- [ ] C<n>:` entry per candidate, each with likelihood, ease, evidence, proposed fix, files it touches — the files list is the fix lane's file scope, and the entry is its detail block) · Diff Summary · Open Questions / Unverified.
 
 - **Test oracle for fix lanes:** the reproduction — a fix is verified when the repro no longer triggers and the existing suite stays green; candidates whose fix adds behavior declare `new contract tests` for that part.
-- Envelope back: `artifacts[]` = [report path]; body = the top of the ranking and what could not be verified. Present the full ranking; the pick is the human's, not yours.
+- Envelope back: `artifacts[]` = [report path, spec path]; body = the top of the ranking and what could not be verified. Present the full ranking; the pick is the human's, not yours.

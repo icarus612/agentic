@@ -261,5 +261,55 @@ else
     "control=$ctl promote=[$promote_msg] archive=[$archive_msg] out=[$B_OUT]"
 fi
 
+spec_text() {
+  printf '# Spec: ship\n\n## Specs\n\n| ID | Spec | Status |\n|----|------|--------|\n| S1 | thing works | `met` |\n| S2 | other works | `met` |\n'
+}
+
+new_fixture
+mkdir -p "$WT/project-plans/$SLUG"
+plan_text x >"$WT/project-plans/$SLUG/plan.md"
+spec_text >"$WT/project-plans/$SLUG/spec.md"
+git -C "$WT" add project-plans
+git -C "$WT" -c user.name=t -c user.email=t@t commit -q -m "plan"
+run_guard
+set_role orchestrator
+run_block "$ARCHIVE_BLOCK"
+run_guard
+st=$(tree_status)
+if [ ! -s "$ARCHIVE_BLOCK" ]; then
+  fail "08: archive with all-met spec.md commits completed/<slug>.md and .spec.md, removes plan dir" "archive block missing"
+elif [ "$B_RC" -eq 0 ] && in_head "project-plans/completed/$SLUG.md" && in_head "project-plans/completed/$SLUG.spec.md" \
+     && ! in_head "project-plans/$SLUG/plan.md" && ! in_head "project-plans/$SLUG/spec.md" \
+     && [ -z "$st" ] && [ "$G_RC" -eq 0 ]; then
+  pass "08: archive with all-met spec.md commits completed/<slug>.md and .spec.md, removes plan dir"
+else
+  fail "08: archive with all-met spec.md commits completed/<slug>.md and .spec.md, removes plan dir" \
+    "rc=$B_RC status=[$st] guard=$G_RC/[$G_ERR] out=[$B_OUT]"
+fi
+
+for tracked in no yes; do
+  new_fixture
+  write_proposal x
+  spec_text >"$WT/project-plans/proposals/$SLUG.spec.md"
+  if [ "$tracked" = yes ]; then
+    git -C "$WT" add project-plans
+    git -C "$WT" -c user.name=t -c user.email=t@t commit -q -m "proposal"
+  fi
+  run_guard
+  set_role orchestrator
+  run_block "$PROMOTE_BLOCK"
+  st=$(tree_status)
+  label="09-$tracked: promote of proposal (tracked=$tracked) with spec sibling commits plan.md and spec.md, proposals/ clean"
+  if [ ! -s "$PROMOTE_BLOCK" ]; then
+    fail "$label" "promote block missing"
+  elif [ "$B_RC" -eq 0 ] && in_head "project-plans/$SLUG/plan.md" && in_head "project-plans/$SLUG/spec.md" \
+       && ! in_head "project-plans/proposals/$SLUG.spec.md" && [ ! -e "$WT/project-plans/proposals/$SLUG.spec.md" ] \
+       && [ -z "$st" ]; then
+    pass "$label"
+  else
+    fail "$label" "rc=$B_RC status=[$st] out=[$B_OUT]"
+  fi
+done
+
 echo "$TOTAL_PASS passed, $TOTAL_FAIL failed"
 [ "$TOTAL_FAIL" -eq 0 ]

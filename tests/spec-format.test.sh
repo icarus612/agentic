@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# Contract test for rules/spec-format.md, plan-format.md and AGENTS.md wiring.
+# Contract test for rules/spec-format.md, plan-format.md, run-artifacts.md and AGENTS.md wiring.
 
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SPEC="$REPO_ROOT/agent-agnostic/rules/spec-format.md"
 PLAN="$REPO_ROOT/agent-agnostic/rules/plan-format.md"
+RUNART="$REPO_ROOT/agent-agnostic/rules/run-artifacts.md"
 AGENTS="$REPO_ROOT/agent-agnostic/AGENTS.md"
-LINE_CAP=45
+LINE_CAP=55
 ASK_PLACEHOLDER='<verbatim original ask text, exactly as given>'
 
 PASS=0
@@ -56,6 +57,12 @@ SF2_LITERALS=(
   '| Date | Change | Result |'
   '# Spec: <job>'
   'plan-format'
+  '## Location'
+  'branch-squash-guard'
+  'beside the work'
+  'mark-spec.sh'
+  '`dropped`'
+  'one pair of backticks'
 )
 
 sf2() {
@@ -74,19 +81,41 @@ sf4() {
   [ "$n" -le "$LINE_CAP" ] || { echo "SF4 lines=$n cap=$LINE_CAP"; return 1; }
 }
 
-pf1() {
-  local f="$1" lit rc=0
-  for lit in 'spec-format' 'PREAMBLE' 'before `## Phase syllabus`' 'review-plan'; do
-    has "$f" "$lit" || { echo "PF1 missing: $lit"; rc=1; }
+PF1_LITERALS=(
+  'spec-format'
+  '<slug>-MM-DD-YY.spec.md'
+  'completed/<slug>-MM-DD-YY.spec.md'
+  'Specs:'
+  'Not planned:'
+  'review-plan'
+)
+PF2_FORBIDDEN=('PREAMBLE' 'level 3 through 6' "$ASK_PLACEHOLDER" '**Ask of record**')
+RA1_LITERALS=('spec.md' 'spec-format')
+RA1_FORBIDDEN=("\`plan-format\`'s Ask of record")
+
+all_present() {
+  local tag="$1" f="$2" lit rc=0
+  shift 2
+  for lit in "$@"; do
+    has "$f" "$lit" || { echo "$tag missing: $lit"; rc=1; }
   done
   return $rc
 }
 
-pf2() {
-  local f="$1" rc=0
-  has "$f" "$ASK_PLACEHOLDER" && { echo "PF2 has placeholder"; rc=1; }
-  has "$f" 'level 3 through 6' && { echo "PF2 has level 3 through 6"; rc=1; }
+none_present() {
+  local tag="$1" f="$2" lit rc=0
+  shift 2
+  for lit in "$@"; do
+    has "$f" "$lit" && { echo "$tag has: $lit"; rc=1; }
+  done
   return $rc
+}
+
+pf1() { all_present PF1 "$1" "${PF1_LITERALS[@]}"; }
+pf2() { none_present PF2 "$1" "${PF2_FORBIDDEN[@]}"; }
+ra1() {
+  all_present RA1 "$1" "${RA1_LITERALS[@]}" || return 1
+  none_present RA1 "$1" "${RA1_FORBIDDEN[@]}"
 }
 
 pf3() {
@@ -115,6 +144,7 @@ check "SF3 ask placeholder" sf3 "$SPEC"
 check "SF4 line cap ($LINE_CAP)" sf4 "$SPEC"
 check "PF1 plan-format references" pf1 "$PLAN"
 check "PF2 plan-format drops moved content" pf2 "$PLAN"
+check "RA1 run-artifacts references" ra1 "$RUNART"
 check "PF3 AGENTS row order" pf3 "$AGENTS"
 
 if [ -f "$REPO_ROOT/tests/validate-plan.test.sh" ]; then
@@ -132,17 +162,30 @@ if [ -f "$SPEC" ]; then
   grep -vF -e 'domain: universal' -e '| ID | Spec | Status |' "$SPEC" >"$TMP/spec.md"
   expect_fail "PF5a spec mutation fails SF1" sf1 "$TMP/spec.md"
   expect_fail "PF5a spec mutation fails SF2" sf2 "$TMP/spec.md"
+  grep -vF -e '## Location' -e 'branch-squash-guard' -e 'mark-spec.sh' -e '`dropped`' -e 'one pair of backticks' -e 'beside the work' "$SPEC" >"$TMP/spec2.md"
+  expect_fail "PF5a2 spec mutation fails SF2+" sf2 "$TMP/spec2.md"
 else
   bad "PF5a spec-format.md missing"
 fi
 
 if [ -f "$PLAN" ]; then
-  grep -vF -e 'spec-format' "$PLAN" >"$TMP/plan1.md"
+  grep -vF -e 'spec-format' -e 'Not planned:' -e 'Specs:' "$PLAN" >"$TMP/plan1.md"
   expect_fail "PF5b plan mutation fails PF1" pf1 "$TMP/plan1.md"
-  { cat "$PLAN"; printf '%s\n' "$ASK_PLACEHOLDER"; } >"$TMP/plan2.md"
-  expect_fail "PF5c plan mutation fails PF2" pf2 "$TMP/plan2.md"
+  for lit in "${PF2_FORBIDDEN[@]}"; do
+    { cat "$PLAN"; printf '%s\n' "$lit"; } >"$TMP/plan2.md"
+    expect_fail "PF5c plan mutation fails PF2 ($lit)" pf2 "$TMP/plan2.md"
+  done
 else
   bad "PF5b/c plan-format.md missing"
+fi
+
+if [ -f "$RUNART" ]; then
+  grep -vF -e 'spec-format' "$RUNART" >"$TMP/ra1.md"
+  expect_fail "PF5e run-artifacts mutation fails RA1 (required)" ra1 "$TMP/ra1.md"
+  { cat "$RUNART"; printf '%s\n' "${RA1_FORBIDDEN[0]}"; } >"$TMP/ra2.md"
+  expect_fail "PF5e run-artifacts mutation fails RA1 (forbidden)" ra1 "$TMP/ra2.md"
+else
+  bad "PF5e run-artifacts.md missing"
 fi
 
 if [ -f "$AGENTS" ]; then

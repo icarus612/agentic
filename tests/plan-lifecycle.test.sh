@@ -1051,7 +1051,239 @@ else
     "code=$CODE out=[$OUT] err=[$ERR]"
 fi
 
-# Cases 38-40: race-review.md is an allowed plan-dir record
+# spec.md sibling cases (38-57)
+spec_plan_body() {
+  printf '# Spec Plan\n\n## Phase syllabus\n- [x] Phase 1: Something\n  - [x] 1.1: First subphase\n\n## Phase 1: Something\nDetail text.\n'
+}
+
+spec_table() {
+  local status
+  printf '## Specs\n\n| ID | Spec | Status |\n|----|------|--------|\n'
+  for status in "$@"; do
+    spec_row_n=$((spec_row_n + 1))
+    printf '| S%s | requirement %s | %s |\n' "$spec_row_n" "$spec_row_n" "$status"
+  done
+}
+
+# new_spec_repo <statuses...> -- scratch repo, plan dir sp-01-01-26 holding plan.md and spec.md.
+new_spec_repo() {
+  SPEC_ROOT=$(new_scratch)
+  SPEC_PD="$SPEC_ROOT/project-plans"
+  mkdir -p "$SPEC_PD/proposals" "$SPEC_PD/completed" "$SPEC_PD/sp-01-01-26"
+  spec_plan_body >"$SPEC_PD/sp-01-01-26/plan.md"
+  spec_row_n=0
+  { printf '# Spec: job\n\n'; spec_table "$@"; } >"$SPEC_PD/sp-01-01-26/spec.md"
+  git -C "$SPEC_ROOT" init -q
+  git -C "$SPEC_ROOT" config user.email "plan-lifecycle-test@example.com"
+  git -C "$SPEC_ROOT" config user.name "plan-lifecycle-test"
+  git -C "$SPEC_ROOT" add -A
+  git -C "$SPEC_ROOT" commit -q -m "spec fixture"
+}
+
+# to_proposal_state -- turn the plan dir of the current spec repo into proposals/ siblings.
+to_proposal_state() {
+  mv "$SPEC_PD/sp-01-01-26/plan.md" "$SPEC_PD/proposals/sp-01-01-26.md"
+  mv "$SPEC_PD/sp-01-01-26/spec.md" "$SPEC_PD/proposals/sp-01-01-26.spec.md"
+  rmdir "$SPEC_PD/sp-01-01-26"
+  printf '# Other\n' >"$SPEC_PD/proposals/other-01-01-26.md"
+  printf '# Spec: other\n' >"$SPEC_PD/proposals/other-01-01-26.spec.md"
+  printf '# Succ\n\nSupersedes sp-01-01-26 because reasons.\n' >"$SPEC_PD/proposals/succ-01-01-26.md"
+  git -C "$SPEC_ROOT" add -A
+  git -C "$SPEC_ROOT" commit -q -m "proposals"
+}
+
+spec_archive_case() {
+  local label="$1" want="$2"
+  shift 2
+  new_spec_repo "$@"
+  run_script archive "$SPEC_PD/sp-01-01-26" --root "$SPEC_ROOT" --plans-dir "$SPEC_PD"
+  if [ "$want" = ok ]; then
+    if [ "$CODE" -eq 0 ] && [ -f "$SPEC_PD/completed/sp-01-01-26.md" ] \
+       && [ -f "$SPEC_PD/completed/sp-01-01-26.spec.md" ] && [ ! -e "$SPEC_PD/sp-01-01-26" ] \
+       && printf '%s\n' "$OUT" | grep -Fqx "archived: $SPEC_PD/sp-01-01-26/spec.md -> $SPEC_PD/completed/sp-01-01-26.spec.md"; then
+      pass "$label"
+    else
+      fail "$label" "code=$CODE out=[$OUT] err=[$ERR]"
+    fi
+  else
+    if [ "$CODE" -ne 0 ] && [ -f "$SPEC_PD/sp-01-01-26/plan.md" ] && [ -f "$SPEC_PD/sp-01-01-26/spec.md" ] \
+       && [ ! -e "$SPEC_PD/completed/sp-01-01-26.md" ] && [ ! -e "$SPEC_PD/completed/sp-01-01-26.spec.md" ]; then
+      pass "$label"
+    else
+      fail "$label" "code=$CODE out=[$OUT] err=[$ERR]"
+    fi
+  fi
+}
+
+spec_archive_case "38: archive with all spec rows met moves plan and spec, prints the spec archived line" ok '`met`' '`met`'
+spec_archive_case "39: archive with an open spec row refuses and leaves the plan dir in place" refuse '`met`' '`open`'
+spec_archive_case "40: archive with met and dropped rows succeeds" ok '`met`' '`dropped`'
+spec_archive_case "41: archive accepts bare met without backticks" ok 'met' 'dropped'
+spec_archive_case "42: archive accepts surrounding whitespace around a backticked status" ok '  `met`  '
+spec_archive_case "43: archive refuses a leading-only backtick status" refuse '`met'
+spec_archive_case "43b: archive refuses a trailing-only backtick status" refuse 'met`'
+spec_archive_case "43c: archive refuses a status that is neither met nor dropped" refuse '`OPEN, user to pick`'
+
+new_spec_repo '`met`' '`open`'
+before_fp=$(tree_fingerprint "$SPEC_PD")
+run_script archive "$SPEC_PD/sp-01-01-26" --root "$SPEC_ROOT" --plans-dir "$SPEC_PD"
+after_fp=$(tree_fingerprint "$SPEC_PD")
+if [ "$CODE" -ne 0 ] && printf '%s' "$ERR" | grep -q 'S2' && ! printf '%s' "$ERR" | grep -q 'S1' && [ "$before_fp" = "$after_fp" ]; then
+  pass "44: open-row refusal names the offending row S2 on stderr and leaves the tree byte-unchanged"
+else
+  fail "44: open-row refusal names the offending row S2 on stderr and leaves the tree byte-unchanged" "code=$CODE err=[$ERR]"
+fi
+
+new_spec_repo '`open`'
+run_script archive "$SPEC_PD/sp-01-01-26" --force-incomplete "shipping with an open row" --root "$SPEC_ROOT" --plans-dir "$SPEC_PD"
+if [ "$CODE" -eq 0 ] && [ -f "$SPEC_PD/completed/sp-01-01-26.spec.md" ] && [ ! -e "$SPEC_PD/sp-01-01-26" ]; then
+  pass "45: --force-incomplete archives despite an open spec row"
+else
+  fail "45: --force-incomplete archives despite an open spec row" "code=$CODE out=[$OUT] err=[$ERR]"
+fi
+
+new_spec_repo '`met`'
+rm "$SPEC_PD/sp-01-01-26/spec.md"
+git -C "$SPEC_ROOT" add -A
+git -C "$SPEC_ROOT" commit -q -m "drop spec"
+run_script archive "$SPEC_PD/sp-01-01-26" --root "$SPEC_ROOT" --plans-dir "$SPEC_PD"
+if [ "$CODE" -eq 0 ] && [ -f "$SPEC_PD/completed/sp-01-01-26.md" ] && [ ! -e "$SPEC_PD/completed/sp-01-01-26.spec.md" ] \
+   && ! printf '%s' "$OUT" | grep -q 'spec.md'; then
+  pass "46: archive without a spec.md behaves as before and creates no spec"
+else
+  fail "46: archive without a spec.md behaves as before and creates no spec" "code=$CODE out=[$OUT] err=[$ERR]"
+fi
+
+new_spec_repo '`met`'
+printf 'pre-existing\n' >"$SPEC_PD/completed/sp-01-01-26.spec.md"
+before_fp=$(tree_fingerprint "$SPEC_PD")
+run_script archive "$SPEC_PD/sp-01-01-26" --root "$SPEC_ROOT" --plans-dir "$SPEC_PD"
+after_fp=$(tree_fingerprint "$SPEC_PD")
+if [ "$CODE" -ne 0 ] && [ "$before_fp" = "$after_fp" ] && [ -f "$SPEC_PD/sp-01-01-26/spec.md" ]; then
+  pass "47: archive refuses when completed/<id>.spec.md already exists, tree unchanged"
+else
+  fail "47: archive refuses when completed/<id>.spec.md already exists, tree unchanged" "code=$CODE err=[$ERR]"
+fi
+
+new_spec_repo '`met`'
+run_script archive "$SPEC_PD/sp-01-01-26" --root "$SPEC_ROOT" --plans-dir "$SPEC_PD"
+run_script reopen "$SPEC_PD/completed/sp-01-01-26.md" --root "$SPEC_ROOT" --plans-dir "$SPEC_PD"
+if [ "$CODE" -eq 0 ] && [ -f "$SPEC_PD/sp-01-01-26/plan.md" ] && [ -f "$SPEC_PD/sp-01-01-26/spec.md" ] \
+   && [ ! -e "$SPEC_PD/completed/sp-01-01-26.md" ] && [ ! -e "$SPEC_PD/completed/sp-01-01-26.spec.md" ]; then
+  pass "48: reopen restores both plan.md and spec.md and clears completed/"
+else
+  fail "48: reopen restores both plan.md and spec.md and clears completed/" "code=$CODE out=[$OUT] err=[$ERR]"
+fi
+
+new_spec_repo '`met`'
+to_proposal_state
+run_script promote "$SPEC_PD/proposals/sp-01-01-26.md" --root "$SPEC_ROOT" --plans-dir "$SPEC_PD"
+if [ "$CODE" -eq 0 ] && [ -z "$ERR" ] && [ -f "$SPEC_PD/sp-01-01-26/spec.md" ] && [ -f "$SPEC_PD/sp-01-01-26/plan.md" ] \
+   && [ ! -e "$SPEC_PD/proposals/sp-01-01-26.spec.md" ] && [ -f "$SPEC_PD/proposals/other-01-01-26.spec.md" ]; then
+  pass "49: promote moves proposals/<id>.spec.md to <id>/spec.md with empty stderr, other specs untouched"
+else
+  fail "49: promote moves proposals/<id>.spec.md to <id>/spec.md with empty stderr, other specs untouched" "code=$CODE out=[$OUT] err=[$ERR]"
+fi
+
+new_spec_repo '`met`'
+to_proposal_state
+rm "$SPEC_PD/proposals/sp-01-01-26.spec.md"
+git -C "$SPEC_ROOT" add -A
+git -C "$SPEC_ROOT" commit -q -m "no spec"
+run_script promote "$SPEC_PD/proposals/sp-01-01-26.md" --root "$SPEC_ROOT" --plans-dir "$SPEC_PD"
+if [ "$CODE" -eq 0 ] && [ -f "$SPEC_PD/sp-01-01-26/plan.md" ] && [ ! -e "$SPEC_PD/sp-01-01-26/spec.md" ]; then
+  pass "50: promote without a spec creates no spec.md"
+else
+  fail "50: promote without a spec creates no spec.md" "code=$CODE out=[$OUT] err=[$ERR]"
+fi
+
+new_spec_repo '`met`'
+to_proposal_state
+run_script supersede "$SPEC_PD/proposals/sp-01-01-26.md" --by "$SPEC_PD/proposals/succ-01-01-26.md" --root "$SPEC_ROOT" --plans-dir "$SPEC_PD"
+if [ "$CODE" -eq 0 ] && [ ! -e "$SPEC_PD/proposals/sp-01-01-26.md" ] && [ ! -e "$SPEC_PD/proposals/sp-01-01-26.spec.md" ] \
+   && [ -f "$SPEC_PD/proposals/other-01-01-26.spec.md" ] && [ -f "$SPEC_PD/proposals/succ-01-01-26.md" ]; then
+  pass "51: supersede of a proposal removes its spec sibling and leaves another id's spec untouched"
+else
+  fail "51: supersede of a proposal removes its spec sibling and leaves another id's spec untouched" "code=$CODE out=[$OUT] err=[$ERR]"
+fi
+
+new_spec_repo '`met`'
+run_script check --root "$SPEC_ROOT" --plans-dir "$SPEC_PD"
+check_dir_code=$CODE; check_dir_out="$OUT$ERR"
+mv "$SPEC_PD/sp-01-01-26/plan.md" "$SPEC_PD/proposals/sp-01-01-26.md"
+mv "$SPEC_PD/sp-01-01-26/spec.md" "$SPEC_PD/proposals/sp-01-01-26.spec.md"
+rmdir "$SPEC_PD/sp-01-01-26"
+run_script check --root "$SPEC_ROOT" --plans-dir "$SPEC_PD"
+check_prop_code=$CODE; check_prop_out="$OUT$ERR"
+mv "$SPEC_PD/proposals/sp-01-01-26.md" "$SPEC_PD/completed/sp-01-01-26.md"
+mv "$SPEC_PD/proposals/sp-01-01-26.spec.md" "$SPEC_PD/completed/sp-01-01-26.spec.md"
+run_script check --root "$SPEC_ROOT" --plans-dir "$SPEC_PD"
+check_comp_code=$CODE; check_comp_out="$OUT$ERR"
+if [ "$check_dir_code" -eq 0 ] && [ "$check_prop_code" -eq 0 ] && [ "$check_comp_code" -eq 0 ] \
+   && ! printf '%s' "$check_dir_out$check_prop_out$check_comp_out" | grep -qiE 'multi|FAIL'; then
+  pass "52: check is OK with a spec beside its plan in plan dir, proposals/ and completed/, no multi-state report"
+else
+  fail "52: check is OK with a spec beside its plan in plan dir, proposals/ and completed/, no multi-state report" \
+    "dir=$check_dir_code prop=$check_prop_code comp=$check_comp_code out=[$check_dir_out|$check_prop_out|$check_comp_out]"
+fi
+
+new_spec_repo '`met`'
+printf '# Spec: orphan\n' >"$SPEC_PD/proposals/orphan-01-01-26.spec.md"
+run_script check --root "$SPEC_ROOT" --plans-dir "$SPEC_PD"
+if [ "$CODE" -ne 0 ]; then
+  pass "53: check fails on an orphan <id>.spec.md in proposals/"
+else
+  fail "53: check fails on an orphan <id>.spec.md in proposals/" "code=$CODE out=[$OUT] err=[$ERR]"
+fi
+
+new_spec_repo '`met`'
+printf '# Spec: orphan\n' >"$SPEC_PD/completed/orphan-01-01-26.spec.md"
+run_script check --root "$SPEC_ROOT" --plans-dir "$SPEC_PD"
+if [ "$CODE" -ne 0 ]; then
+  pass "54: check fails on an orphan <id>.spec.md in completed/"
+else
+  fail "54: check fails on an orphan <id>.spec.md in completed/" "code=$CODE out=[$OUT] err=[$ERR]"
+fi
+
+spec_adopt_setup() {
+  new_spec_repo '`met`' '`open`'
+  SPEC_RUN="$SPEC_ROOT/.artifacts"
+  mkdir -p "$SPEC_RUN"
+}
+
+spec_adopt_setup
+run_script adopt "$SPEC_PD/sp-01-01-26/plan.md" --run-dir "$SPEC_RUN" --assume-gated "fixture" --as "adopted-dir-01-01-26" --root "$SPEC_ROOT" --plans-dir "$SPEC_PD"
+if [ "$CODE" -eq 0 ] && [ -f "$SPEC_PD/adopted-dir-01-01-26/spec.md" ] \
+   && cmp -s "$SPEC_PD/sp-01-01-26/spec.md" "$SPEC_PD/adopted-dir-01-01-26/spec.md"; then
+  pass "55: adopt of a plan.md source copies spec.md byte-for-byte to <dest>/spec.md"
+else
+  fail "55: adopt of a plan.md source copies spec.md byte-for-byte to <dest>/spec.md" "code=$CODE out=[$OUT] err=[$ERR]"
+fi
+
+spec_adopt_setup
+mv "$SPEC_PD/sp-01-01-26/plan.md" "$SPEC_PD/proposals/sp-01-01-26.md"
+mv "$SPEC_PD/sp-01-01-26/spec.md" "$SPEC_PD/proposals/sp-01-01-26.spec.md"
+rmdir "$SPEC_PD/sp-01-01-26"
+run_script adopt "$SPEC_PD/proposals/sp-01-01-26.md" --run-dir "$SPEC_RUN" --assume-gated "fixture" --as "adopted-file-01-01-26" --root "$SPEC_ROOT" --plans-dir "$SPEC_PD"
+if [ "$CODE" -eq 0 ] && [ -f "$SPEC_PD/adopted-file-01-01-26/spec.md" ] && [ ! -e "$SPEC_PD/adopted-file-01-01-26/sp-01-01-26.spec.md" ] \
+   && cmp -s "$SPEC_PD/proposals/sp-01-01-26.spec.md" "$SPEC_PD/adopted-file-01-01-26/spec.md"; then
+  pass "56: adopt of a <id>.md source copies <id>.spec.md byte-for-byte into the destination"
+else
+  fail "56: adopt of a <id>.md source copies <id>.spec.md byte-for-byte into the destination" \
+    "code=$CODE out=[$OUT] err=[$ERR] ls=[$(ls "$SPEC_PD"/adopted-file-01-01-26 2>&1)]"
+fi
+
+spec_adopt_setup
+rm "$SPEC_PD/sp-01-01-26/spec.md"
+run_script adopt "$SPEC_PD/sp-01-01-26/plan.md" --run-dir "$SPEC_RUN" --assume-gated "fixture" --as "adopted-none-01-01-26" --root "$SPEC_ROOT" --plans-dir "$SPEC_PD"
+if [ "$CODE" -eq 0 ] && [ -f "$SPEC_PD/adopted-none-01-01-26/plan.md" ] \
+   && [ -z "$(find "$SPEC_PD/adopted-none-01-01-26" -name '*spec.md')" ]; then
+  pass "57: adopt without a source spec creates no spec file"
+else
+  fail "57: adopt without a source spec creates no spec file" "code=$CODE out=[$OUT] err=[$ERR]"
+fi
+
+# Cases 58-60: race-review.md is an allowed plan-dir record
 race_scratch=$(new_scratch)
 race_plans_dir="$race_scratch/project-plans"
 mkdir -p "$race_plans_dir/proposals" "$race_plans_dir/completed" "$race_plans_dir/race-a-01-01-26"
@@ -1059,23 +1291,23 @@ cp "$clean_plans_dir/good-plan-01-01-26/plan.md" "$race_plans_dir/race-a-01-01-2
 printf '# race-review\n' >"$race_plans_dir/race-a-01-01-26/race-review.md"
 run_script check --root "$race_scratch" --plans-dir "$race_plans_dir"
 if [ "$CODE" -eq 0 ] && ! printf '%s\n' "$OUT" | grep -q '^FAIL:'; then
-  pass "38: check passes a plan dir containing race-review.md"
+  pass "58: check passes a plan dir containing race-review.md"
 else
-  fail "38: check passes a plan dir containing race-review.md" "code=$CODE out=[$OUT]"
+  fail "58: check passes a plan dir containing race-review.md" "code=$CODE out=[$OUT]"
 fi
 
 printf 'x\n' >"$race_plans_dir/race-a-01-01-26/notes.txt"
 run_script check --root "$race_scratch" --plans-dir "$race_plans_dir"
 if [ "$CODE" -ne 0 ] && printf '%s\n' "$OUT" | grep '^FAIL:' | grep -q 'notes.txt'; then
-  pass "39: check still refuses an unrelated unknown file beside race-review.md"
+  pass "59: check still refuses an unrelated unknown file beside race-review.md"
 else
-  fail "39: check still refuses an unrelated unknown file beside race-review.md" "code=$CODE out=[$OUT]"
+  fail "59: check still refuses an unrelated unknown file beside race-review.md" "code=$CODE out=[$OUT]"
 fi
 run_script archive "$race_plans_dir/race-a-01-01-26" --root "$race_scratch" --plans-dir "$race_plans_dir"
 if [ "$CODE" -ne 0 ] && [ -d "$race_plans_dir/race-a-01-01-26" ]; then
-  pass "39b: archive still refuses an unrelated unknown file beside race-review.md"
+  pass "59b: archive still refuses an unrelated unknown file beside race-review.md"
 else
-  fail "39b: archive still refuses an unrelated unknown file beside race-review.md" "code=$CODE out=[$OUT] err=[$ERR]"
+  fail "59b: archive still refuses an unrelated unknown file beside race-review.md" "code=$CODE out=[$OUT] err=[$ERR]"
 fi
 
 rm -f "$race_plans_dir/race-a-01-01-26/notes.txt"
@@ -1083,9 +1315,9 @@ run_script archive "$race_plans_dir/race-a-01-01-26" --root "$race_scratch" --pl
 if [ "$CODE" -eq 0 ] \
    && [ -f "$race_plans_dir/completed/race-a-01-01-26.md" ] \
    && [ ! -e "$race_plans_dir/race-a-01-01-26" ]; then
-  pass "40: archive moves plan.md to completed/ and removes race-review.md"
+  pass "60: archive moves plan.md to completed/ and removes race-review.md"
 else
-  fail "40: archive moves plan.md to completed/ and removes race-review.md" "code=$CODE out=[$OUT] err=[$ERR]"
+  fail "60: archive moves plan.md to completed/ and removes race-review.md" "code=$CODE out=[$OUT] err=[$ERR]"
 fi
 
 # ---------------------------------------------------------------------------

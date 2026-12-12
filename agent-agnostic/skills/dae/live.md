@@ -20,10 +20,10 @@ row is fixed to `publish`.
 **2. Capture the ask, then plan.** Every ask is written to a durable file BEFORE the planner is
 messaged: `<run-dir>/asks/<n>.md`, numbered from 1 in arrival order, holding the user's words
 verbatim. This is not bookkeeping — a live plan has no single up-front brief, so each numbered
-file is what the planner opens and copies VERBATIM, dated, into the plan's own **Ask of record**
-section (`plan-format` owns that section's shape — reference it, never restate it), and
-`review-plan`'s ask-vs-plan diff (step 7, "Diff the plan against the ask of record") reads that
-section for the phase under review. An ask reaching the planner only through conversation context
+file is what the planner opens and copies VERBATIM, dated, into `spec.md`'s **Ask of record**
+block (`spec-format` owns its shape — reference it, never restate it), and
+`review-plan`'s ask-vs-spec diff (step 7, "Diff against the spec") reads that
+block for the phase under review. An ask reaching the planner only through conversation context
 is a defect in this loop.
 Then spawn the warm `planner` agent with module `plan-live`, the ask FILE path (never pasted
 content), the parent worktree path, and the resolved axes. Bracket this spawn —

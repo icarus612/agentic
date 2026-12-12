@@ -1948,6 +1948,74 @@ case64() {
 }
 case64
 
+case65() {
+  local label="65: agent_type=documenter, Write to <plans-root>/some-plan-09-02-26/spec.md -> allow"
+  local parent resolved plans_root target payload
+  parent=$(new_marked_worktree)
+  if ! resolved=$(resolve_var CLAUDE_PROJECT_PLANS_DIR /project-plans/ "$parent"); then
+    fail "$label (setup)" "resolve-config.sh CLAUDE_PROJECT_PLANS_DIR failed"
+    return
+  fi
+  plans_root=$(join_under "$parent" "$resolved")
+  target="$plans_root/some-plan-09-02-26/spec.md"
+  payload=$(printf '{"tool_name": "Write", "file_path": "%s", "agent_type": "documenter"}' "$target")
+  run_hook "$payload"
+  if [ "$CODE" -ne 0 ]; then
+    fail "$label" "resolved=[$resolved] target=[$target] code=$CODE out=[$OUT] err=[$ERR]"
+    return
+  fi
+  pass "$label"
+}
+case65
+
+case66() {
+  local label="66: documenter Write to <plans-root>/some-plan-09-02-26/notes.md stays denied beside spec.md allowance"
+  local parent resolved plans_root target payload
+  parent=$(new_marked_worktree)
+  if ! resolved=$(resolve_var CLAUDE_PROJECT_PLANS_DIR /project-plans/ "$parent"); then
+    fail "$label (setup)" "resolve-config.sh CLAUDE_PROJECT_PLANS_DIR failed"
+    return
+  fi
+  plans_root=$(join_under "$parent" "$resolved")
+  target="$plans_root/some-plan-09-02-26/notes.md"
+  payload=$(printf '{"tool_name": "Write", "file_path": "%s", "agent_type": "documenter"}' "$target")
+  run_hook "$payload"
+  if [ "$CODE" -ne 2 ]; then
+    fail "$label -> exit 2" "target=[$target] code=$CODE out=[$OUT] err=[$ERR]"
+    return
+  fi
+  if ! printf '%s\n' "$ERR" | grep -qF -- "$target"; then
+    fail "$label -> stderr names the offending path" "target=[$target] err=[$ERR]"
+    return
+  fi
+  pass "$label -> exit 2, stderr names $target"
+}
+case66
+
+case67() {
+  local label="67: Write to <plans-root>/some-plan-09-02-26/spec.md WITHOUT agent_type (orchestrator) -> deny"
+  local parent resolved plans_root target payload
+  parent=$(new_marked_worktree)
+  if ! resolved=$(resolve_var CLAUDE_PROJECT_PLANS_DIR /project-plans/ "$parent"); then
+    fail "$label (setup)" "resolve-config.sh CLAUDE_PROJECT_PLANS_DIR failed"
+    return
+  fi
+  plans_root=$(join_under "$parent" "$resolved")
+  target="$plans_root/some-plan-09-02-26/spec.md"
+  payload=$(printf '{"tool_name": "Write", "file_path": "%s"}' "$target")
+  run_hook "$payload"
+  if [ "$CODE" -ne 2 ]; then
+    fail "$label -> exit 2" "target=[$target] code=$CODE out=[$OUT] err=[$ERR]"
+    return
+  fi
+  if ! printf '%s\n' "$ERR" | grep -qF -- "$target"; then
+    fail "$label -> stderr names the offending path" "target=[$target] err=[$ERR]"
+    return
+  fi
+  pass "$label -> exit 2, stderr names $target"
+}
+case67
+
 # ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------

@@ -53,7 +53,7 @@
 #       marked root, for instance) is an offender — matching
 #       scope-writes.sh's own scratch allow-list exactly.
 #     - `documenter` (from `agent_type`, never a marker): clean under
-#       docs_root, or exactly `plan.md` under plans_root; else an offender.
+#       docs_root, or exactly `plan.md` or `spec.md` under plans_root; else an offender.
 #
 #   Plans/docs ledger: verdicts stick to (hash, path); planner/documenter `src`
 #   lines are inherited under plans_root; Write-family payloads only credit it.
@@ -273,11 +273,11 @@ role_allows() {
       ;;
     documenter)
       # Clean under docs_root ($abs is already realpath -m'd through any
-      # symlink), or exactly plan.md under plans_root.
+      # symlink), or exactly plan.md or spec.md under plans_root.
       case "$abs" in
         "$docs_root" | "$docs_root"/*) return 0 ;;
       esac
-      if [[ "$abs" == "$plans_root"/* ]] && [ "$(basename -- "$abs")" = "plan.md" ]; then
+      if [[ "$abs" == "$plans_root"/* ]] && { [ "$(basename -- "$abs")" = "plan.md" ] || [ "$(basename -- "$abs")" = "spec.md" ]; }; then
         return 0
       fi
       ;;
@@ -464,7 +464,7 @@ done <<< "$status"
       echo "parent-tree-guard: a scratch run writes only its own .artifacts directory; revert the change(s) above."
       ;;
     documenter)
-      echo "parent-tree-guard: a documenter writes only the docs root, the plan's own plan.md, and symlinks into the docs root; revert the change(s) above."
+      echo "parent-tree-guard: a documenter writes only the docs root, the plan's own plan.md and spec.md, and symlinks into the docs root; revert the change(s) above."
       ;;
     orchestrator|*)
       echo "parent-tree-guard: the orchestrator writes only this run's own gate reports ('*-review.md' or 'sync-report.md' under the plans dir); revert the change(s) above."

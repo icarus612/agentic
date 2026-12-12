@@ -132,7 +132,7 @@ report shape instead of this envelope is a convention violation.
 
 Defined by the `run-artifacts` rule. Three homes: **committed plan records**
 inside the plan's own dir (`<plans-dir>/<slug>-MM-DD-YY/` — the spec of record
-`plan.md` plus records named for their kind alone: `story.md`,
+`plan.md`, its sibling `spec.md` (what is made: Ask of record, Specs, Rounds, per `spec-format`), plus records named for their kind alone: `story.md`,
 `plan-review.md`, `code-review.md`, `pr-review.md`, `race-review.md`, `sync-report.md`; there is
 no `diagnosis` kind — a diagnose run's ranked report IS its `plan.md`), and
 the **gitignored run dir** `<workflows-dir>/<name>/.artifacts/` — `.artifacts/`
@@ -204,10 +204,10 @@ A plan is identified by `<feature-slug>-MM-DD-YY` and moves through a
 lifecycle: an unapproved proposal is `proposals/<slug>-MM-DD-YY.md`, its
 pre-approval records (`<slug>-MM-DD-YY.plan-review.md`, a
 `confluence-mode.md` run's `<slug>-MM-DD-YY.story.md`) sitting beside it as
-dotted siblings; at approval it is promoted to its own dir
+dotted siblings, with its spec as `<slug>-MM-DD-YY.spec.md`; at approval it is promoted to its own dir
 `<slug>-MM-DD-YY/` as **`plan.md`**, the siblings moving in under bare kind
 names; at `push-pr --stage finalize`, on the branch before the PR goes
-ready, ONLY `plan.md` archives to `completed/<slug>-MM-DD-YY.md` — the rest
+ready, ONLY `plan.md` and `spec.md` archive to `completed/<slug>-MM-DD-YY.md` and `completed/<slug>-MM-DD-YY.spec.md` — the rest
 of the dir is removed, git history keeps the records, and the squash merge
 carries the archive, so nothing is committed to the base after a merge. An
 archived plan is closed; follow-ups are a new run, or a plan-less fix branch

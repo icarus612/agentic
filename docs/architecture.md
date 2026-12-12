@@ -53,7 +53,7 @@ agentic/
 │   │                          #   plus workflow-setup.sh, resolve-config.sh, resolve-type.sh,
 │   │                          #   resolve-anchor.sh, sync-install.sh, scope-writes.sh,
 │   │                          #   lane-bind.sh, lane-bind-on-launch.sh, lane-artifact-shell-guard.sh,
-│   │                          #   mark-syllabus.sh, verify-scope.sh, plan-lifecycle.sh, …
+│   │                          #   mark-syllabus.sh, mark-spec.sh, verify-scope.sh, plan-lifecycle.sh, …
 │   ├── agents/                #   planner.md (+ planner/plan-*.md), builder.md, coder.md,
 │   │                          #   contract-tester.md, committee.md
 │   └── settings/              #   settings.json — versioned source of ~/.claude/settings.json
@@ -132,9 +132,9 @@ off to" or "is composed with."
   included — creates the parent worktree via `workflow-setup.sh`. Types
   carrying a `planner:` cell (every `pipeline: build` type, plus
   `diagnose` and `sync`) drive:
-  `planner` (‖ `init-workspace`) → `review-plan` (gate; capped; takes the
-  run's ask of record as an input, an unrecorded divergence routing
-  `plan-wrong`; revisions via SendMessage to the warm planner) → approval →
+  `planner` (‖ `init-workspace`) → `review-plan` (gate; capped; judges the
+  plan against the run's `spec.md` (the ask of record lives there, and an
+  unrecorded divergence routes `plan-wrong`); revisions via SendMessage to the warm planner) → approval →
   `push-pr --stage open-draft` (draft PR opens right after the gate) →
   `builder` lanes (event-driven dispatch; each in its own child worktree,
   running the packet model with `coder`/`contract-tester` sub-agents;

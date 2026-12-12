@@ -6,7 +6,13 @@ domain: universal
 
 # Spec format
 
-A spec of record is made of up to three blocks, defined here once; any file carrying one of these blocks uses this format. Carriers: a plan's Ask of record (placement per `plan-format`), and a standalone `spec.md`, which holds all three blocks in this order, under `# Spec: <job>`.
+A spec of record is one file, `spec.md`, holding up to three blocks in this order under `# Spec: <job>`; defined here once. A dae plan's spec sits beside its `plan.md`, per `plan-format`.
+
+## Location
+
+- `spec.md` lives in its job's own directory, beside the work it specifies. The carrier names that dir: a dae plan's dir per `plan-format`, or a skill's own output dir.
+- It is tracked, never under a gitignored or cache path.
+- It is written on a work branch. On a base-branch checkout `branch-squash-guard` denies the write, as it denies the work itself. Branch first; never route around the guard.
 
 ## Ask of record
 
@@ -30,8 +36,11 @@ A spec of record is made of up to three blocks, defined here once; any file carr
 | S1 | <one testable requirement> | `open` |
 
 - IDs are `S1`, `S2`, ...; one testable requirement per row, worded so a result can pass or fail.
-- Status is exactly one of `open`, `met`, `OPEN, user to pick`.
-- A changed ask edits the row; the old value stays visible in Rounds; a spec is never dropped silently.
+- Status is exactly one of `open`, `met`, `dropped`, `OPEN, user to pick`.
+- The status cell holds the status wrapped in one pair of backticks. Readers trim whitespace, strip one enclosing backtick pair, then compare exactly; writers always write the backticked form. A lone or mismatched backtick is invalid.
+- `dropped` is terminal: the spec was declined, never silently; a Rounds row names the ID and the reason. `met` and `dropped` are the only statuses a finished job may carry.
+- A changed ask edits the row; the old value stays visible in Rounds.
+- Write status changes and Rounds rows with `mark-spec.sh` (`open|met|pick|dropped`; `pick` means `OPEN, user to pick`).
 - If unsure how to read a spec, ask the user; do not guess.
 
 ## Rounds

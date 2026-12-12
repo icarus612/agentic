@@ -14,7 +14,7 @@ agentic/
 │   ├── agents/                planner.md (+ planner/plan-*.md modules), builder.md,
 │   │                          coder.md, documenter.md, contract-tester.md, committee.md
 │   ├── hooks/                 workflow-setup.sh, workflow-diff-check.sh, resolve-config.sh,
-│   │                          sync-install.sh, scope-writes.sh, mark-syllabus.sh, verify-scope.sh,
+│   │                          sync-install.sh, scope-writes.sh, mark-syllabus.sh, mark-spec.sh, verify-scope.sh,
 │   │                          smart-lint.sh, smart-test.sh, … (wired via settings.json)
 ├── agent-specific/            ← bound to ONE agent tool (never installs to ~/.claude as skills/rules)
 │   ├── claude/                settings.json — versioned source of ~/.claude/settings.json (MERGED, not copied)

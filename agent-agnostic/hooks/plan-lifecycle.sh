@@ -20,9 +20,10 @@
 #   A "plan-id" is the full dated identifier <feature-slug>-MM-DD-YY (see
 #   plan-format.md). Every <slug> in the subcommand table above means a
 #   plan-id. The five known record kinds are exactly: story, plan-review,
-#   code-review, pr-review, sync-report; plan.md is the spec of record and
-#   is never called a "kind". race-review.md is also allowed in a plan dir,
-#   but is post-promotion only (never a proposal sibling): KNOWN_KINDS omits it.
+#   code-review, pr-review, sync-report; plan.md is the plan and spec.md the
+#   optional spec (see spec-format.md); neither is called a "kind".
+#   race-review.md is also allowed in a plan dir, but is post-promotion only
+#   (never a proposal sibling): KNOWN_KINDS omits it.
 #
 #   Flags may appear anywhere in the argument list, before or after the
 #   subcommand's own positional args:
@@ -57,6 +58,39 @@ set -uo pipefail
 err() { echo "plan-lifecycle: $*" >&2; exit 1; }
 
 hookdir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+
+spec_row_status() { # <table row> -> prints status cell (one backtick pair stripped), or INVALID
+  local line="$1" cell
+  line="${line%"${line##*[![:space:]]}"}"
+  line="${line%|}"
+  cell="${line##*|}"
+  cell="${cell#"${cell%%[![:space:]]*}"}"
+  cell="${cell%"${cell##*[![:space:]]}"}"
+  case "$cell" in
+    \`*\`) if [ "${#cell}" -ge 2 ]; then cell="${cell#\`}"; cell="${cell%\`}"; fi ;;
+  esac
+  case "$cell" in
+    *\`*) echo INVALID ;;
+    *) printf '%s\n' "$cell" ;;
+  esac
+}
+
+spec_unfinished_rows() { # <spec.md> -> table rows whose status is not met/dropped
+  local row first status in_specs=0
+  while IFS= read -r row; do
+    case "$row" in
+      "## Specs"*) in_specs=1; continue ;;
+      "## "*) in_specs=0; continue ;;
+    esac
+    [ "$in_specs" = 1 ] || continue
+    case "$row" in "|"*) : ;; *) continue ;; esac
+    first="${row#|}"; first="${first%%|*}"
+    first="${first#"${first%%[![:space:]]*}"}"; first="${first%"${first##*[![:space:]]}"}"
+    printf '%s' "$first" | grep -qE '^S[0-9]+$' || continue
+    status=$(spec_row_status "$row")
+    case "$status" in met|dropped) : ;; *) printf '%s\n' "$row" ;; esac
+  done < "$1"
+}
 
 KNOWN_KINDS="story plan-review code-review pr-review sync-report"
 PLAN_ID_RE='^[A-Za-z0-9][A-Za-z0-9-]*-[0-9]{2}-[0-9]{2}-[0-9]{2}$'
@@ -237,6 +271,7 @@ cmd_promote() {
     sib="$proposals_dir/$plan_id.$kind.md"
     [ -f "$sib" ] && git_aware_mv "$sib" "$dest_dir/$kind.md"
   done
+  [ -f "$proposals_dir/$plan_id.spec.md" ] && git_aware_mv "$proposals_dir/$plan_id.spec.md" "$dest_dir/spec.md"
 
   local f fname mid
   for f in "$proposals_dir/$plan_id".*.md; do
@@ -244,6 +279,7 @@ cmd_promote() {
     fname=$(basename -- "$f")
     mid="${fname#"$plan_id".}"
     mid="${mid%.md}"
+    [ "$mid" = "spec" ] && continue
     case " $KNOWN_KINDS " in
       *" $mid "*) : ;;
       *) echo "plan-lifecycle: unrecognized sibling left in place: $f" >&2 ;;
@@ -263,13 +299,17 @@ cmd_archive() {
   plan_id=$(basename -- "$plan_dir")
   dest="$completed_dir/$plan_id.md"
   [ -e "$dest" ] && err "already archived: $dest exists"
+  local spec_dest="$completed_dir/$plan_id.spec.md"
+  if [ -f "$plan_dir/spec.md" ] && [ -e "$spec_dest" ]; then
+    err "already archived: $spec_dest exists"
+  fi
 
   local entry name
   for entry in "$plan_dir"/*; do
     [ -e "$entry" ] || continue
     name=$(basename -- "$entry")
     case "$name" in
-      plan.md|story.md|plan-review.md|code-review.md|pr-review.md|sync-report.md|race-review.md) : ;;
+      plan.md|spec.md|story.md|plan-review.md|code-review.md|pr-review.md|sync-report.md|race-review.md) : ;;
       *) err "unexpected entry in $plan_dir, refusing to remove: $name" ;;
     esac
   done
@@ -299,8 +339,22 @@ cmd_archive() {
     fi
   fi
 
+  if [ "$force_incomplete_set" != 1 ] && [ -f "$plan_dir/spec.md" ]; then
+    local open_rows
+    open_rows=$(spec_unfinished_rows "$plan_dir/spec.md")
+    if [ -n "$open_rows" ]; then
+      printf '%s\n' "$open_rows" >&2
+      err "spec has rows not met/dropped; finish them or use --force-incomplete <reason>"
+    fi
+  fi
+
   ensure_dir "$completed_dir"
   git_aware_mv "$plan_dir/plan.md" "$dest"
+  local spec_archived=0
+  if [ -f "$plan_dir/spec.md" ]; then
+    git_aware_mv "$plan_dir/spec.md" "$spec_dest"
+    spec_archived=1
+  fi
 
   if [ "$force_incomplete_set" = 1 ]; then
     if [ "$dry_run" = 1 ]; then
@@ -315,6 +369,7 @@ cmd_archive() {
     [ -e "$entry" ] || continue
     name=$(basename -- "$entry")
     [ "$name" = "plan.md" ] && continue
+    [ "$name" = "spec.md" ] && continue
     git_aware_rm "$entry"
     removed+=("$plan_dir/$name")
   done
@@ -323,6 +378,7 @@ cmd_archive() {
 
   if [ "$dry_run" != 1 ]; then
     echo "archived: $plan_dir/plan.md -> $dest"
+    [ "$spec_archived" = 1 ] && echo "archived: $plan_dir/spec.md -> $spec_dest"
     if [ ${#removed[@]} -gt 0 ]; then
       local r
       for r in "${removed[@]}"; do echo "removed: $r"; done
@@ -360,6 +416,9 @@ cmd_supersede() {
     git_aware_rm_dir "$target"
   else
     git_aware_rm "$target"
+    local spec_sib
+    spec_sib="$(dirname -- "$target")/$plan_id.spec.md"
+    [ -f "$spec_sib" ] && git_aware_rm "$spec_sib"
   fi
 
   [ "$dry_run" = 1 ] || echo "deleted: $target (superseded by $by)"
@@ -387,6 +446,7 @@ cmd_reopen() {
 
   ensure_dir "$dest_dir"
   git_aware_mv "$src" "$dest_dir/plan.md"
+  [ -f "$completed_dir/$plan_id.spec.md" ] && git_aware_mv "$completed_dir/$plan_id.spec.md" "$dest_dir/spec.md"
 
   [ "$dry_run" = 1 ] || echo "$dest_dir/plan.md"
 }
@@ -612,6 +672,21 @@ cmd_adopt() {
     } > "$dest_dir/plan.md" || err "failed to write $dest_dir/plan.md"
   fi
 
+  # --- step 8a': spec sibling ---
+  local spec_src spec_dest_path="$dest_dir/spec.md"
+  if [ "$src_base" = "plan.md" ]; then
+    spec_src="$src_dirname/spec.md"
+  else
+    spec_src="$src_dirname/${src_base%.md}.spec.md"
+  fi
+  if [ -f "$spec_src" ]; then
+    if [ "$dry_run" = 1 ]; then
+      echo "DRY-RUN: adopt $spec_src -> $spec_dest_path"
+    else
+      cp -- "$spec_src" "$spec_dest_path" || err "failed to write $spec_dest_path"
+    fi
+  fi
+
   # --- step 8b: progress log ---
   local anchors_joined
   if [ ${#anchors[@]} -gt 0 ]; then
@@ -711,7 +786,7 @@ check_plan_dir_contents() { # <dir>
     [ -e "$e" ] || continue
     n=$(basename -- "$e")
     case "$n" in
-      plan.md|story.md|plan-review.md|code-review.md|pr-review.md|sync-report.md|race-review.md) : ;;
+      plan.md|spec.md|story.md|plan-review.md|code-review.md|pr-review.md|sync-report.md|race-review.md) : ;;
       *) say_fail "unexpected file in plan dir $dir: $n" ;;
     esac
   done
@@ -746,6 +821,10 @@ check_proposals_contents() {
     if printf '%s' "$base" | grep -qE "$PLAN_ID_RE"; then
       continue
     fi
+    if [ "$base" != "${base%.spec}" ] && printf '%s' "${base%.spec}" | grep -qE "$PLAN_ID_RE"; then
+      [ -f "$proposals_dir/${base%.spec}.md" ] || say_fail "orphan spec in proposals/: $n has no ${base%.spec}.md"
+      continue
+    fi
     matched=0
     for kind in $KNOWN_KINDS; do
       case "$base" in
@@ -773,7 +852,14 @@ check_completed_contents() {
       *.md) base="${n%.md}" ;;
       *) say_fail "unexpected entry in completed/: $n"; continue ;;
     esac
-    printf '%s' "$base" | grep -qE "$PLAN_ID_RE" || say_fail "unexpected entry in completed/: $n"
+    if printf '%s' "$base" | grep -qE "$PLAN_ID_RE"; then
+      continue
+    fi
+    if [ "$base" != "${base%.spec}" ] && printf '%s' "${base%.spec}" | grep -qE "$PLAN_ID_RE"; then
+      [ -f "$completed_dir/${base%.spec}.md" ] || say_fail "orphan spec in completed/: $n has no ${base%.spec}.md"
+      continue
+    fi
+    say_fail "unexpected entry in completed/: $n"
   done
 }
 
@@ -785,7 +871,7 @@ check_multi_state() {
     for e in "$proposals_dir"/*.md; do
       [ -e "$e" ] || continue
       n=$(basename -- "$e"); base="${n%.md}"
-      pid="$base"
+      pid="${base%.spec}"
       if ! printf '%s' "$base" | grep -qE "$PLAN_ID_RE"; then
         for kind in $KNOWN_KINDS; do
           case "$base" in *".$kind") pid="${base%.$kind}" ;; esac
@@ -809,8 +895,9 @@ $n"
     for e in "$completed_dir"/*.md; do
       [ -e "$e" ] || continue
       n=$(basename -- "$e")
+      n="${n%.md}"
       completed_ids="$completed_ids
-${n%.md}"
+${n%.spec}"
     done
   fi
 

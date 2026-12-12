@@ -1963,6 +1963,78 @@ case58() {
 }
 case58
 
+case59() {
+  local label="59: agent_type=documenter, change to <plan-dir>/spec.md under resolved plans root -> exit 0"
+  local wt plans_dir spec_file stdin_json
+  wt=$(new_parent_worktree)
+  plans_dir=$(resolved_plans_dir "$wt")
+  if [ -z "$plans_dir" ]; then
+    fail "$label (prereq: resolve plans dir)" "resolve-config.sh could not resolve CLAUDE_PROJECT_PLANS_DIR"
+    return
+  fi
+  mkdir -p "$plans_dir/case59-plan-09-02-26"
+  spec_file="$plans_dir/case59-plan-09-02-26/spec.md"
+  printf '# spec\n' >"$spec_file"
+  commit_all "$wt" "add case59 spec.md baseline"
+  printf '# spec v2\n' >"$spec_file"
+  stdin_json=$(printf '{"cwd": "%s", "tool_name": "Bash", "agent_type": "documenter"}' "$wt")
+  run_guard "$wt" "$stdin_json"
+  if [ "$CODE" -ne 0 ]; then
+    fail "$label" "plans_dir=[$plans_dir] code=$CODE out=[$OUT] err=[$ERR]"
+    return
+  fi
+  pass "$label"
+}
+case59
+
+case60() {
+  local label="60: orchestrator-role worktree, change to <plan-dir>/spec.md under plans root -> exit 2"
+  local wt plans_dir spec_file stdin_json
+  wt=$(new_parent_worktree_with_role "orchestrator")
+  plans_dir=$(resolved_plans_dir "$wt")
+  if [ -z "$plans_dir" ]; then
+    fail "$label (prereq: resolve plans dir)" "resolve-config.sh could not resolve CLAUDE_PROJECT_PLANS_DIR"
+    return
+  fi
+  mkdir -p "$plans_dir/case60-plan-09-02-26"
+  spec_file="$plans_dir/case60-plan-09-02-26/spec.md"
+  printf '# spec\n' >"$spec_file"
+  commit_all "$wt" "add case60 spec.md baseline"
+  printf '# spec v2\n' >"$spec_file"
+  stdin_json=$(printf '{"cwd": "%s", "tool_name": "Bash"}' "$wt")
+  run_guard "$wt" "$stdin_json"
+  if [ "$CODE" -ne 2 ]; then
+    fail "$label" "plans_dir=[$plans_dir] code=$CODE out=[$OUT] err=[$ERR]"
+    return
+  fi
+  pass "$label"
+}
+case60
+
+case61() {
+  local label="61: agent_type=documenter, change to <plan-dir>/notes.md under plans root stays denied -> exit 2"
+  local wt plans_dir f stdin_json
+  wt=$(new_parent_worktree)
+  plans_dir=$(resolved_plans_dir "$wt")
+  if [ -z "$plans_dir" ]; then
+    fail "$label (prereq: resolve plans dir)" "resolve-config.sh could not resolve CLAUDE_PROJECT_PLANS_DIR"
+    return
+  fi
+  mkdir -p "$plans_dir/case61-plan-09-02-26"
+  f="$plans_dir/case61-plan-09-02-26/notes.md"
+  printf '# n\n' >"$f"
+  commit_all "$wt" "add case61 notes.md baseline"
+  printf '# n v2\n' >"$f"
+  stdin_json=$(printf '{"cwd": "%s", "tool_name": "Bash", "agent_type": "documenter"}' "$wt")
+  run_guard "$wt" "$stdin_json"
+  if [ "$CODE" -ne 2 ]; then
+    fail "$label" "plans_dir=[$plans_dir] code=$CODE out=[$OUT] err=[$ERR]"
+    return
+  fi
+  pass "$label"
+}
+case61
+
 # ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------

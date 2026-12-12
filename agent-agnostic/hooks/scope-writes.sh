@@ -53,7 +53,7 @@
 #       nothing outside it is legitimate for a main-checkout marker with
 #       no recognized role.
 #     - `documenter` (from `agent_type`, never a marker): the docs root
-#       plus `plan.md` under the plans root; nothing else.
+#       plus `plan.md` and `spec.md` under the plans root; nothing else.
 #   A write outside the applicable role's allowed scope is DENIED (exit 2;
 #   stderr fed back to the model, naming the rule, the offending path, and
 #   the specific allowed/denied root(s) for that role).
@@ -360,8 +360,8 @@ case "$role" in
     exit 2
     ;;
   documenter)
-    # Allow-list: the full docs root, plus exactly plan.md under the plans
-    # root (the active plan's own syllabus, ticked/annotated on close-out).
+    # Allow-list: the full docs root, plus exactly plan.md or spec.md under the
+    # plans root (the active plan's syllabus and spec statuses, written on close-out).
     docs_root=$(resolve_root_dir CLAUDE_DOCS_DIR /docs "$marked" --expect path)
     plans_root=$(resolve_root_dir CLAUDE_PROJECT_PLANS_DIR /project-plans/ "$marked")
     docs_root="${docs_root%/}"
@@ -370,10 +370,10 @@ case "$role" in
     if [ "$path" = "$docs_root" ] || [[ "$path" == "$docs_root"/* ]]; then
       exit 0
     fi
-    if { [ "$path" = "$plans_root" ] || [[ "$path" == "$plans_root"/* ]]; } && [ "$base" = "plan.md" ]; then
+    if { [ "$path" = "$plans_root" ] || [[ "$path" == "$plans_root"/* ]]; } && { [ "$base" = "plan.md" ] || [ "$base" = "spec.md" ]; }; then
       exit 0
     fi
-    echo "scope-writes: DENIED — $tool to '$path' is outside the documenter's allowed write scope (this is the documenter write-scope guard). Allowed roots: '$docs_root' (full), and any 'plan.md' under '$plans_root'. A documenter records docs and ticks the plan syllabus, nothing else; report the scope gap instead of working around it." >&2
+    echo "scope-writes: DENIED — $tool to '$path' is outside the documenter's allowed write scope (this is the documenter write-scope guard). Allowed roots: '$docs_root' (full), and any 'plan.md' or 'spec.md' under '$plans_root'. A documenter records docs, ticks the plan syllabus and marks spec statuses, nothing else; report the scope gap instead of working around it." >&2
     exit 2
     ;;
   orchestrator|*)
