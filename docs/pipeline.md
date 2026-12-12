@@ -309,7 +309,11 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   builder's `agent_id` from the dispatch prompt's `lane-id:`/`run-dir:` lines,
   acting only on launches from the main session, i.e. `agent_id` absent; exit
   2 on a bind failure), `lane-artifact-shell-guard.sh` (`PreToolUse` on
-  `Bash`; denies shell writes to lane contracts/exit reports and subagent
+  `Bash`; denies shell writes to lane contracts/exit reports and, for every
+  caller, to a run's `.artifacts/progress-log.md` (and the chat-run marker
+  `<repo>/.artifacts/progress-log.md`) — the deny names `progress-log.sh
+  --set|--append <run-dir> <section> <text>` as the only mutation path, reads
+  and `progress-log.sh` calls stay allowed — and subagent
   `lane-bind.sh` calls, pointing at the Write tool — builders write those
   files with Write/Edit at absolute paths; it also denies destinations built
   from variables or expansions (`$R/...`, `~`, `$(...)`, backticks) whose tail

@@ -53,7 +53,7 @@ parallel, joined before dispatch.
 
 **4. Per-lane merge.** `build-dispatch.md`'s merge-back sequence, by name: `verify-scope.sh`
 against the exit report's file list → merge the child branch into the parent →
-progress-log update (lane event + each subphase's outcome, per `build-dispatch.md`'s note — the
+progress-log update through `progress-log.sh` (lane event + each subphase's outcome, per `build-dispatch.md`'s note — the
 plan file itself is untouched here) → `push-pr --stage update`, no conversational confirmation per
 D1 → lane cleanup branching on the push outcome. One addition beyond `build-dispatch.md`:
 SendMessage the planner to annotate that phase's detail blocks with what actually shipped — a

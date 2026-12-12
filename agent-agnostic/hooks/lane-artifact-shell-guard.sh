@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Denies shell writes to lane artifacts and subagent lane-bind.sh calls, and lane agents (builder/coder/contract-tester) writing into a linked parent worktree outside its .artifacts/; interpreter one-liners are not inspected.
+# Denies shell writes to lane artifacts and to a run's .artifacts/progress-log.md (every caller), and subagent lane-bind.sh calls, and lane agents (builder/coder/contract-tester) writing into a linked parent worktree outside its .artifacts/; interpreter one-liners are not inspected.
 set -uo pipefail
 
 payload=$(cat 2>/dev/null || true)
@@ -49,6 +49,23 @@ def is_target(tok):
     if TARGET.search(tok):
         return True
     return bool(re.search(r"[$~]", tok)) and bool(VAR_TARGET.search(tok))
+
+PLOG = re.compile(r"(^|/)\.artifacts/progress-log\.md$")
+VAR_PLOG = re.compile(r"/progress-log\.md$")
+
+def is_plog(tok):
+    if PLOG.search(tok):
+        return True
+    return bool(re.search(r"[$~]", tok)) and bool(VAR_PLOG.search(tok))
+
+def plog_deny(path, resolved=None):
+    shown = path if resolved is None else path + " (resolves to " + resolved + ")"
+    sys.stderr.write(
+        "lane-artifact-shell-guard: BLOCKED - shell write to the run progress log: " + shown + "\n\n"
+        "The progress log is changed only through progress-log.sh:\n"
+        "  progress-log.sh --set <run-dir> <section> <text>\n"
+        "  progress-log.sh --append <run-dir> <section> <text>\n")
+    sys.exit(2)
 
 def write_deny(path, resolved=None):
     shown = path if resolved is None else path + " (resolves to " + resolved + ")"
@@ -103,10 +120,14 @@ def check_parent_scope(tok):
     parent_write_deny(resolved, cur)
 
 def check(tok, parent_scope=True):
+    if is_plog(tok):
+        plog_deny(tok)
     if is_target(tok):
         write_deny(tok)
     if vcwd is not None and tok and tok[0] not in "/~$":
         joined = posixpath.normpath(vcwd + "/" + tok)
+        if is_plog(joined):
+            plog_deny(tok, joined)
         if is_target(joined):
             write_deny(tok, joined)
     if lane_agent and parent_scope:

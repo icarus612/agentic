@@ -206,7 +206,28 @@ allow "08b scratch report .artifacts/reports/<slug>-<runid>/report.md" "echo hi 
 allow "08c scratch report .artifacts/reports/foo.md" "echo hi > /repo/.artifacts/reports/foo.md"
 allow "08d scratch report via tee" "echo hi | tee /repo/.artifacts/reports/some-slug-abc123/report.md"
 allow "08e scratch report via cp" "cp /tmp/r.md /repo/.artifacts/reports/some-slug-abc123/report.md"
-allow "08f progress-log.md is not T" "echo hi >> /w/run/.artifacts/progress-log.md"
+plog_deny() {
+  local label="$1" cmd="$2" target="$3" cwd="${4:-/tmp}" agent="${5:-}"
+  if [ -n "$agent" ]; then
+    run_hook "$(PAYLOAD_CWD="$cwd" payload "$cmd" "$agent")"
+  else
+    run_hook "$(PAYLOAD_CWD="$cwd" payload "$cmd")"
+  fi
+  if [ "$CODE" -ne 2 ]; then
+    fail "$label -> exit 2" "code=$CODE out=[$OUT] err=[$ERR]"
+    return
+  fi
+  local needle
+  for needle in "$target" "progress-log.sh"; do
+    if ! printf '%s\n' "$ERR" | grep -qF -- "$needle"; then
+      fail "$label -> stderr contains [$needle]" "err=[$ERR]"
+      return
+    fi
+  done
+  pass "$label -> exit 2, stderr names target and progress-log.sh"
+}
+
+plog_deny "08f progress-log.md is denied" "echo hi >> /w/run/.artifacts/progress-log.md" "/w/run/.artifacts/progress-log.md"
 allow "08g lookalike contracts/l1.md.bak" "echo hi > /w/run/.artifacts/contracts/l1.md.bak"
 allow "08h lookalike contracts/lx.md" "echo hi > /w/run/.artifacts/contracts/lx.md"
 
@@ -282,7 +303,7 @@ allow "11k cd contracts && read" "cd $RUN/contracts && cat l8.md"
 allow "11l cd /tmp && lane-shaped basename" 'cd /tmp && echo x > l8.md'
 allow "11m subshell cd does not leak" "(cd $RUN/contracts) ; echo x > l8.md"
 allow "11n cd contracts, absolute /tmp dest" "cd $RUN/contracts && echo x > /tmp/l8.md"
-allow "11o cd .artifacts, progress-log" "cd $RUN && echo x >> progress-log.md"
+plog_deny "11o cd .artifacts, progress-log is denied" "cd $RUN && echo x >> progress-log.md" "progress-log.md"
 allow "11p cd contracts, .bak dest" "cd $RUN/contracts && echo x > l1.md.bak"
 
 # --- lane agents write only inside their own child worktree ---
@@ -374,6 +395,38 @@ lane_deny "14b contract-tester sed -i '/^# --- [0-9]/d' on parent" "sed -i '/^# 
 
 lane_allow "15a fail open: corrupt .git marked root, builder write" "echo x > $CORRUPT/src/y" builder
 lane_allow "15b fail open: corrupt .git marked root, coder tee" "echo x | tee $CORRUPT/src/y" coder
+
+PL='/w/run/.artifacts/progress-log.md'
+NL=$'\n'
+plog_deny "16a heredoc append absolute" "cat >> $PL <<'EOF'${NL}line one${NL}EOF" "$PL"
+plog_deny "16b heredoc overwrite via RUNDIR" 'cat > "$RUNDIR/progress-log.md" <<EOF'"${NL}body${NL}EOF" '$RUNDIR/progress-log.md'
+plog_deny "16c sed -i absolute" "sed -i 's/a/b/' $PL" "$PL"
+plog_deny "16d sed -i.bak -e braced var" 'sed -i.bak -e '"'s/a/b/'"' "${RUNDIR}/progress-log.md"' '${RUNDIR}/progress-log.md'
+plog_deny "16e tee -a RUNDIR" 'echo x | tee -a "$RUNDIR/progress-log.md"' '$RUNDIR/progress-log.md'
+plog_deny "16f relative append, cwd .artifacts" 'printf x >> progress-log.md' 'progress-log.md' /w/run/.artifacts
+plog_deny "16g cd .artifacts && redirect" 'cd /w/run/.artifacts && echo x > progress-log.md' 'progress-log.md'
+plog_deny "16h mv onto log" "mv /tmp/new.md $PL" "$PL"
+plog_deny "16i cp onto log via RUNDIR" 'cp /tmp/new.md $RUNDIR/progress-log.md' '$RUNDIR/progress-log.md'
+plog_deny "16j truncate" "truncate -s 0 $PL" "$PL"
+plog_deny "16k dd of=" 'dd if=/tmp/a of=$RUNDIR/progress-log.md' '$RUNDIR/progress-log.md'
+plog_deny "16l progress-log.sh with redirect to log" 'progress-log.sh --set "$RUNDIR" State x > "$RUNDIR/progress-log.md"' '$RUNDIR/progress-log.md'
+plog_deny "16m builder heredoc append" "cat >> $PL <<'EOF'${NL}line${NL}EOF" "$PL" /tmp builder
+plog_deny "16n chat-run marker" 'echo x > /repo/.artifacts/progress-log.md' '/repo/.artifacts/progress-log.md'
+
+allow "16o progress-log.sh --set" 'progress-log.sh --set "$RUNDIR" State "Build started"'
+allow "16p installed progress-log.sh --append" '~/.claude/hooks/progress-log.sh --append /w/run/.artifacts Gates "plan r1 ready"'
+allow "16q bash progress-log.sh --init" 'bash agent-agnostic/hooks/progress-log.sh --init /w/run/.artifacts n bug/n main'
+allow "16r workflow-setup.sh" 'workflow-setup.sh --name n --base main'
+allow "16s cat log" "cat $PL"
+allow "16t grep log" 'grep -n State "$RUNDIR/progress-log.md"'
+allow "16u sed -n log" 'sed -n 1,20p "$RUNDIR/progress-log.md"'
+allow "16v tail log" "tail -5 $PL"
+allow "16w cp log as source" "cp $PL /tmp/plog-backup.md"
+allow "16x redirect to /tmp/progress-log.md" 'echo x > /tmp/progress-log.md'
+allow "16y redirect to .md.bak" 'echo x > "$RUNDIR/progress-log.md.bak"'
+allow "16z redirect to .md.tmp" "echo x > $PL.tmp"
+allow "16aa git commit message mention" 'git commit -m "mention $RUNDIR/progress-log.md"'
+allow "16ab heredoc to /tmp/notes.txt mentioning log" "cat > /tmp/notes.txt <<'EOF'${NL}>> $PL${NL}EOF"
 
 echo "$TOTAL_PASS passed, $TOTAL_FAIL failed"
 [ "$TOTAL_FAIL" -eq 0 ] || exit 1

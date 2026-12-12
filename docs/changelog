@@ -2,5 +2,6 @@
 
 ## 12-12-26
 
+- lane-artifact-shell-guard: now denies shell writes (redirects, `tee`, `cp`/`mv` onto, `sed -i`, `perl -i`, `truncate`, `dd of=`) to a run's `.artifacts/progress-log.md` and the chat-run marker, for every caller. The deny message names `progress-log.sh --set|--append`. The `run-artifacts` rule, dae `SKILL.md`, `build-dispatch.md` and `live.md` name `progress-log.sh` as the only mutation path. Interpreter one-liners remain the accepted gap.
 - pixel-art skill: added a Spec step (`## 1. Spec`). A per-job `spec.md` holds the verbatim append-only Ask of record, a Specs table with statuses, and a Rounds log. Brief writes the specs; Look checks every spec on every frame from PNG pixels, rechecks all after any change, and shows the user only when all checkable specs are met. Steps renumbered 0-8. Added `tests/pixel-art-skill.test.sh`.
 - spec-format rule: new universal rule `spec-format` defines the per-job `spec.md` (verbatim append-only Ask of record, Specs table with statuses, Rounds log). `plan-format` now points to it. The pixel-art skill always writes `spec.md`, with no dae exception.
