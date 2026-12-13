@@ -225,3 +225,43 @@ builders had to rerun such commands without the redirect.
 **Source.** `agent-agnostic/hooks/lane-artifact-shell-guard.sh`.
 
 **Status.** Open, not fixed in the `pixel-art-skill` run, no plan yet.
+
+## Progress-log guard does not see interpreter one-liners
+
+**Limitation.** `lane-artifact-shell-guard.sh` denies shell writes to a run's
+`.artifacts/progress-log.md` (redirects, `tee`, `cp`/`mv` onto it, `sed -i`, `perl -i`,
+`truncate`, `dd of=`), but a write made from inside an interpreter one-liner, such as
+`python3 -c 'open(".artifacts/progress-log.md","a").write(...)'`, is not parsed and passes.
+`progress-log.sh --set|--append` stays the only sanctioned mutation path.
+
+**Source.** `agent-agnostic/hooks/lane-artifact-shell-guard.sh`; the gap is named in
+`docs/pipeline.md` and in the 12-12-26 changelog entry.
+
+**Status.** Accepted gap, no plan.
+
+## `pr-ready-hygiene-guard.sh` blocks unrelated commands that contain "ready"
+
+**Limitation.** The guard lets a command through early only when its quote-stripped text has no
+`ready` substring, or has none of `gh`, `$` or a backtick. Any other command must parse as a plain
+flip or one of the allowed single-command shapes, or it is denied ("could not parse this ready
+invocation" or "refusing to flip this PR to ready"). So a chained command or heredoc that merely
+says "already", or names a `ready` variable, next to `gh`, a `$` expansion or a backtick is
+blocked even though it flips nothing. Seen repeatedly in daedalus-games runs on 12-12-26 — it even
+blocked the shell write of this entry. Workaround: split the command, reword it, or write files
+with the Write/Edit tools.
+
+**Source.** `agent-agnostic/hooks/pr-ready-hygiene-guard.sh` (the `*ready*` prefilter and the
+parse-or-deny step after it).
+
+**Status.** Open, no plan.
+
+## `shellcheck` is not installed on the dev machine
+
+**Limitation.** Hook scripts carry `# shellcheck disable=...` directives
+(`branch-squash-guard.sh`, `smart-lint.sh`), but `shellcheck` is not on the PATH of the machine
+the hooks are developed on, so no hook change in this repo is linted by it.
+
+**Source.** `agent-agnostic/hooks/branch-squash-guard.sh`, `agent-agnostic/hooks/smart-lint.sh`.
+
+**Status.** No plan. Installing it, and deciding whether smart-lint should run it on `*.sh`, is
+the follow-up.

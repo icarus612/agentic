@@ -2,6 +2,7 @@
 
 ## 12-12-26
 
+- `docs/known-issues.md`: recorded three open gaps — interpreter one-liners bypass the progress-log shell guard, `pr-ready-hygiene-guard.sh` blocks unrelated commands that contain "ready" (such as "already"), and `shellcheck` is not installed.
 - `base-race-check.sh`: `scan` now fails closed (`ineligible`) when an incoming path name contains a newline, and passes every path to git as a literal pathspec so glob characters in file names cannot match other files.
 - `smart-test.sh`: the Go probe now captures `go test` output to a file, the way tests actually run. This fixes silent `go test` failures when `go` is the snap wrapper, which breaks with file stdout.
 - dae writes `spec.md` in the shared `spec-format`: every plan gets a sibling `spec.md` (verbatim append-only Ask of record, Specs `S1..`, Rounds), and `plan.md` no longer carries an Ask of record; plan detail blocks cite the spec IDs they prove. `plan-lifecycle.sh` promotes, checks and archives `spec.md` alongside the plan (`completed/<id>.spec.md`), and the push-pr and push-main archive commits carry it. `validate-plan.sh` checks spec schema and plan-to-spec traceability; review-plan, review-code and review-pr judge against `spec.md`. New `mark-spec.sh` sets spec statuses at Record, and the documenter's write scope covers `spec.md`. New terminal spec status `dropped` (requires a Rounds row with the reason). `spec.md` lives next to the work for both dae (the plan's dir) and pixel-art (`./pixel-art/<job>/spec.md`, tracked), replacing the pixel-art `.artifacts` location.
