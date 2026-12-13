@@ -152,6 +152,18 @@ every time, mechanically"* → hook.
    }
    ```
 
+### Caveman voice and CLI
+
+Run `agent-agnostic/hooks/sync-install.sh` once from the main checkout. That one run installs the vendored `caveman`, `ultracave` and `megacave` skills and the `caveman-activate` rule, then installs the `caveman` CLI with pnpm: telemetry off, cloud routing skipped, no agent wired.
+
+- **Requirements:** Node 22.13+, and pnpm with `pnpm setup` done. Without them the step is skipped and the sync still succeeds.
+- **First run needs network access.** Caveman setup downloads 7 helper binaries, about 215 MB, into `~/.caveman/bin`.
+- **`--no-caveman`** skips the whole step.
+- **Upgrade by hand:** `pnpm add -g @caveman-ai/cli@latest`.
+- **Nothing is wired:** no proxy, and Remote Control is unaffected. The voice is always on through the `caveman-activate` rule; `/caveman off` turns it off for that session.
+- **Opt-in proxy session:** `caveman claude`.
+- **Re-pin the skills:** refetch them at a new upstream tag and regenerate each `UPSTREAM` file.
+
 Distribution is deliberately copy-paste, not symlinks or a setup script, so it
 behaves identically across platforms with zero tooling.
 `agent-agnostic/hooks/sync-install.sh` automates the universal-domain copy for

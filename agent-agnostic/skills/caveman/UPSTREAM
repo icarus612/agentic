@@ -1,0 +1,11 @@
+repo: https://github.com/JuliusBrussee/caveman
+tag: v5.1.0
+commit: 35c0b3066f039a5e49f07faec2585270da15e37f
+note: 10715b5f423f79393c5a4b34730d6ba4b34003e8 is the annotated tag object, not the commit; the bytes are the same at either ref
+license: Apache-2.0
+sha256  cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30  LICENSE
+sha256  14a6f7ba4406a876c904dd2a167cd4f05d348cb3e53af2a3c5164b724ba7c129  NOTICE
+sha256  e8b22f37ccb204bd00cdf98c723c0df37aeda1f5863e9ad1d634f5c839d99e5d  README.md
+sha256  415d43518f2b1a9498c15a445d4657117b129ee5e81b19454ce348439cc6672b  SKILL.md
+rule: src/rules/caveman-activate.md -> agent-agnostic/rules/caveman-activate.md (body verbatim after added frontmatter)
+sha256  ef99681346ed2ff1932e1264fb5cdf1b5bb8ba54d62f7f205eebbd9973979802  src/rules/caveman-activate.md

@@ -94,6 +94,29 @@ Wire it via `settings.json` (unlike the other hooks above, this is a `SessionSta
 }
 ```
 
+### `prose-question-guard.sh`
+`Stop` hook that backs the `ask-via-wizard` rule: a question for the user belongs in `AskUserQuestion`, not in prose.
+- Blocks a turn whose final message ends on a prose question to the user, and tells the agent to re-ask it via `AskUserQuestion`.
+- Exempt: questions that appear only inside code or quoted text; rhetorical or structural question marks (headings, tables, URL query strings, questions answered in the same block); and any turn that already called `AskUserQuestion`.
+- One-shot: when `stop_hook_active` is set (the agent is already continuing from this hook's block) it allows the stop, so it never loops.
+- Registered on `Stop` only, not `SubagentStop`.
+- Fails open: unparseable input or a missing transcript allows the stop.
+
+```json
+{
+  "hooks": {
+    "Stop": [
+      {
+        "matcher": "",
+        "hooks": [
+          { "type": "command", "command": "~/.claude/hooks/prose-question-guard.sh", "timeout": 30 }
+        ]
+      }
+    ]
+  }
+}
+```
+
 ### `workflow-dev-server.sh`
 Stack-neutral per-worktree dev server for a build run. It starts the project's own dev server when a build worktree is created, and stops it when the worktree goes away. Wire it on two events, both on `Bash`, unscoped:
 

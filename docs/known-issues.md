@@ -265,3 +265,15 @@ the hooks are developed on, so no hook change in this repo is linted by it.
 
 **Status.** No plan. Installing it, and deciding whether smart-lint should run it on `*.sh`, is
 the follow-up.
+
+## `validate-report.sh --kind exit` rejects a report with no files
+
+**Limitation.** An exit report that lists no files under "Files touched" fails validation, so a verification-only lane that changes nothing cannot return a valid report as is. Workaround: list a placeholder bullet such as `- (none: verification only)`.
+
+**Status.** No plan.
+
+## Shell-guard false positives in parent worktrees
+
+**Limitation.** `lane-artifact-shell-guard.sh` can deny a command that merely contains `2>&1` when it runs from a parent worktree. `pr-ready-hygiene-guard.sh` can deny commands that contain the words "ready" or "already", and commands with heredocs. Rephrase the command or split it into separate calls; the guards are not to be bypassed.
+
+**Status.** No plan. The "already"/"ready" case is also noted in the 12-12-26 changelog entry.

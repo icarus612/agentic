@@ -1,5 +1,13 @@
 # Changelog
 
+## 12-13-26
+
+- New universal rule `ask-via-wizard` and Stop hook `prose-question-guard.sh`: a turn that ends on a prose question to the user is blocked once and re-asked through the AskUserQuestion wizard. Registered under `Stop` only; covered by `tests/prose-question-guard.test.sh`, `tests/ask-via-wizard-rule.test.sh` and `tests/hook-registrations.test.sh`.
+- New helper `install-caveman.sh`, called from `sync-install.sh`: installs the `caveman` CLI with pnpm when missing and sets it up with every agent unwired (nothing in `~/.claude/settings.json`, so Remote Control is unaffected), telemetry off (verified from the config file) and cloud routing off. Skip with `--no-caveman`; never runs under `--check` or `--home`. The first run needs network and downloads about 215 MB.
+- New vendored skills `caveman`, `ultracave` and `megacave` from Caveman v5.1.0, commit `35c0b3066f039a5e49f07faec2585270da15e37f`, marked `linguist-vendored` in `.gitattributes`.
+- New always-on rule `caveman-activate` (terse replies in every session; `/caveman off` per session).
+- Docs: the universal rule count is now 16 in `docs/conventions.md` and `docs/architecture.md`; `docs/known-issues.md` records two tooling gaps found in this run.
+
 ## 12-12-26
 
 - `docs/known-issues.md`: recorded three open gaps — interpreter one-liners bypass the progress-log shell guard, `pr-ready-hygiene-guard.sh` blocks unrelated commands that contain "ready" (such as "already"), and `shellcheck` is not installed.

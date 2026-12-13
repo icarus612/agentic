@@ -41,7 +41,8 @@ ${POST_BASH}${T}${H}/workflow-dev-server.sh${T}90
 ${POST_AGENT}${T}${H}/lane-bind-on-launch.sh${T}30
 ${STOP}${T}${H}/ntfy-notifier.sh notification${T}30
 ${STOP}${T}${H}/parent-tree-guard.sh${T}60
-${STOP}${T}${H}/workflow-diff-check.sh${T}600"
+${STOP}${T}${H}/workflow-diff-check.sh${T}600
+${STOP}${T}${H}/prose-question-guard.sh${T}30"
 
 # group<TAB>expected handler count
 COUNTS="\
@@ -50,7 +51,7 @@ ${PRE_WRITE}${T}2
 ${POST_WRITE}${T}4
 ${POST_BASH}${T}2
 ${POST_AGENT}${T}1
-${STOP}${T}3"
+${STOP}${T}4"
 
 echo "hook registrations contract"
 
@@ -148,6 +149,7 @@ unscoped PostToolUse "Write|Edit|MultiEdit" "$H/claude-install-drift.sh"
 unscoped PostToolUse "Write|Edit|MultiEdit" "$H/parent-tree-guard.sh"
 unscoped PostToolUse Bash "$H/parent-tree-guard.sh"
 unscoped Stop - "$H/parent-tree-guard.sh"
+unscoped Stop - "$H/prose-question-guard.sh"
 unscoped PostToolUse Agent "$H/lane-bind-on-launch.sh"
 
 # --- 6: allow-workflow-cleanup keeps exactly its two if values ---------------

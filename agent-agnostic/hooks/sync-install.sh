@@ -2,7 +2,7 @@
 # sync-install.sh — sync this repo's universal-domain content to the ~/.claude or ~/.gemini/config install.
 #
 # SYNOPSIS
-#   sync-install.sh [<git-range>] [--full] [--check] [--home <dir>] [--agy] [--claude]
+#   sync-install.sh [<git-range>] [--full] [--check] [--home <dir>] [--agy] [--claude] [--no-caveman]
 #
 # DESCRIPTION
 #   Invoked by the push-main skill (step 4) right after a push lands, NOT a hook.
@@ -39,6 +39,7 @@
 #   source leaves the installed value in place rather than removing it; delete
 #   it from the install by hand if that is what you meant.
 #
+#   With the claude target and no --home, it finally runs install-caveman.sh (Caveman CLI, unwired).
 #   Files named AGENTS.md and .gitkeep are repo documentation/scaffolding and
 #   are skipped. Skill and agent directories sync as WHOLE directories (the
 #   install must carry sibling files and scripts/, and must drop files the
@@ -66,6 +67,7 @@
 #                 any drift — this is the post-landing verification (7.3).
 #   --agy         Sync hooks.json, rules, and skills to ~/.gemini/config instead of ~/.claude.
 #   --claude      Sync settings.json, rules, and skills to ~/.claude.
+#   --no-caveman  Skip the final Caveman CLI install step.
 #
 # PRECONDITIONS
 #   Run from the repo root, on main, not inside a linked worktree.
@@ -77,7 +79,7 @@ set -uo pipefail
 
 err() { echo "sync-install: $*" >&2; exit 1; }
 
-range=""; full=0; check=0; custom_home=""; agy=0; claude=0
+range=""; full=0; check=0; custom_home=""; agy=0; claude=0; no_caveman=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --full) full=1; shift ;;
@@ -85,7 +87,8 @@ while [ $# -gt 0 ]; do
     --home) custom_home="${2:-}"; shift 2 ;;
     --agy) agy=1; shift ;;
     --claude) claude=1; shift ;;
-    -*) err "unknown flag: $1 (usage: sync-install.sh [<git-range>] [--full] [--check] [--home <dir>] [--agy] [--claude])" ;;
+    --no-caveman) no_caveman=1; shift ;;
+    -*) err "unknown flag: $1 (usage: sync-install.sh [<git-range>] [--full] [--check] [--home <dir>] [--agy] [--claude] [--no-caveman])" ;;
     *) [ -z "$range" ] || err "unexpected argument: $1"; range="$1"; shift ;;
   esac
 done
@@ -302,6 +305,18 @@ done
 
 if [ "$check" = 1 ]; then
   exit "$global_drift"
+fi
+
+run_caveman=0
+for target in "${targets[@]}"; do
+  [ "$target" = "claude" ] && run_caveman=1
+done
+if [ "$run_caveman" = 1 ] && [ -z "$custom_home" ] && [ "$no_caveman" = 0 ]; then
+  bash "$root/agent-agnostic/hooks/install-caveman.sh"
+  caveman_rc=$?
+  if [ "$caveman_rc" != 0 ] && [ "$caveman_rc" != 3 ]; then
+    echo "sync-install: caveman step failed (exit $caveman_rc)" >&2
+  fi
 fi
 
 [ "$global_fail" = 0 ] || exit 1

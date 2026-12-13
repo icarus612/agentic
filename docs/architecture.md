@@ -44,7 +44,7 @@ agentic/
 ├── AGENTS.md                  # the index (payload)
 ├── agent-agnostic/             # the global layer                (domain: universal)
 │   ├── AGENTS.md
-│   ├── rules/                 #   the always-on set (10)
+│   ├── rules/                 #   the always-on set (16)
 │   ├── skills/                #   the 9 tech-agnostic forks/gates, plus dae (router +
 │   │                          #   workflows.yaml type table + middle files +
 │   │                          #   report-skeleton.md) and orchestrate; plus pixel-art, a
@@ -178,3 +178,10 @@ off to" or "is composed with."
   no build system, license, `CONTRIBUTING.md`, or `CHANGELOG`. `tests/`
   holds 13 contract-test suites for the lifecycle + scope-verification
   scripts — still no test framework or runner beyond that.
+
+## Wizard-only questions and Caveman
+
+- **`ask-via-wizard` + `prose-question-guard.sh`.** The universal rule says questions go through the AskUserQuestion wizard. The `Stop` hook (registered under `Stop` only, not `SubagentStop`) exits 2 once when the turn's final message ends on a prose question, quoting it and telling the agent to re-ask via the wizard. It ignores code spans and fences, quoted text, rhetorical or structural question marks, and turns that called AskUserQuestion. It exits 0 when `stop_hook_active` is true and fails open on any unreadable input.
+- **`install-caveman.sh`.** A helper in `agent-agnostic/hooks/`, called by `sync-install.sh` on the Claude target and never wired. Skip it with `--no-caveman`; it never runs under `--check` or `--home`. It installs the `caveman` CLI with `pnpm add -g @caveman-ai/cli@latest` when missing (needs Node 22.13+ and pnpm with a global bin dir), then runs `caveman setup --yes --skip routing --agents none`. Agents stay **unwired**: nothing lands in `~/.claude/settings.json` (no `ANTHROPIC_BASE_URL`, no caveman hook), so Remote Control keeps working and the proxy runs only when the user starts `caveman claude`. Telemetry is off, verified as `state: off` with `source: config`. Cloud routing is off. The first run needs network and downloads 7 signed binaries, about 215 MB, into `~/.caveman/bin`. Later runs are no-ops. Upgrades are manual.
+- **Vendored voice skills.** `caveman`, `ultracave` and `megacave` under `agent-agnostic/skills/`, from Caveman v5.1.0, commit `35c0b3066f039a5e49f07faec2585270da15e37f` (the tag object is `10715b5f...`). Each dir carries `UPSTREAM` (per-file hashes), `LICENSE` and `NOTICE`. `.gitattributes` marks them `linguist-vendored`. Re-pinning is a new run.
+- **`caveman-activate`.** An always-on rule (`agent-agnostic/rules/`) giving terse replies in every session; `/caveman off` turns it off for one session.

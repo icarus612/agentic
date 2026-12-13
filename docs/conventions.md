@@ -99,10 +99,15 @@ domain: <universal|svelte|django|…>
 <the rule, in a sentence or two>
 ```
 
-The 14 universal rules: `artifact-locations`, `doc-format`,
+The 16 universal rules: `artifact-locations`, `ask-via-wizard`, `caveman-activate`, `doc-format`,
 `minimal-code-comments`, `model-policy`, `no-attribution-trailers`,
 `optional-inputs-are-not-dead-code`, `plan-format`, `push-policy`, `respect-versions-and-conventions`,
-`run-artifacts`, `shell-discipline`, `spec-format`, `tech-agnostic`, `verify-dont-assume`. Tech-bound rules live with their layer
+`run-artifacts`, `shell-discipline`, `spec-format`, `tech-agnostic`, `verify-dont-assume`.
+
+- **`ask-via-wizard`**: a question that needs an answer or a choice goes through the AskUserQuestion wizard (or the harness's structured-question equivalent), never as prose. Terse voice changes the style of prose, not the channel a question takes. The Stop hook `prose-question-guard.sh` enforces it.
+- **`caveman-activate`**: always-on terse replies, vendored from Caveman v5.1.0 (`src/rules/caveman-activate.md`). `/caveman off` turns it off for one session. It writes no hook and no `settings.json` key, and Remote Control is unaffected.
+
+Tech-bound rules live with their layer
 (`use-runes` → svelte, `typescript-strict` → typescript,
 `external-storage-cap` → confluence, …).
 

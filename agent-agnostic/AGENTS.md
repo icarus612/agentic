@@ -67,6 +67,8 @@ a rule.
 | `spec-format` | The shared format of a spec of record: the Ask of record block, the Specs table and the Rounds log, and where `spec.md` lives. |
 | `run-artifacts` | Where run files live: committed plan records inside the plan's own dir; the gitignored run dir `<worktree>/.artifacts/` (progress log, contracts, exit reports), which dies with its worktree. Verdict vocabulary script-enforced. |
 | `shell-discipline` | One command per Bash/run_command call — compounds are all-or-nothing at the permission gate; never chain `cd` with git/gh (cwd persists between calls, or `git -C`); prefer already-allowlisted invocation forms. |
+| `ask-via-wizard` | Every question to the user goes through `AskUserQuestion`; prose questions are blocked at turn end by `prose-question-guard.sh`, with one re-ask allowed. |
+| `caveman-activate` | Vendored upstream Caveman always-on rule: terse replies every session; `/caveman off` ends it for that session. |
 
 ## `skills/` — the tech-agnostic forks and gates
 
@@ -149,7 +151,7 @@ has drifted from this repo's own source), `worktree-reminder.sh` (a
 `SessionStart` hook that reminds ANY session — not just an orchestrator-driven
 one — to isolate file changes in a worktree and route pushes/PR reviews
 through `push-pr`/`review-pr` instead of raw `git`/`gh` commands),
-`workflow-diff-check.sh` (`Stop`, wired globally in `settings.json`;
+`prose-question-guard.sh` (`Stop`, wired globally in `settings.json` beside the other `Stop` hooks; blocks a turn that ends on a prose question instead of `AskUserQuestion`, capped at one re-ask by `stop_hook_active`), `workflow-diff-check.sh` (`Stop`, wired globally in `settings.json`;
 self-scoped to a dae run's own parent worktree via the same `.artifacts/progress-log.md` marker
 walk as its neighbors below — inert everywhere else, including inside a lane child, so builders
 check per lane instead), `scope-writes.sh` (`PreToolUse` on `Write|Edit|MultiEdit|NotebookEdit`;
@@ -195,11 +197,13 @@ blocking), `report-verdict.sh` (the ONLY writer of a verdict round — enforces
 `plan-lifecycle.sh` (every plan move: `promote|archive|supersede|reopen|locate|check|adopt`
 — `archive` carries `spec.md` with the plan and refuses a plan that didn't ship), `resolve-scratch.sh` (the
 `ship: chat` scratch-dir resolver; delegates the configured rung to
-`resolve-config.sh`), and `sync-install.sh` (repo→`~/.claude` install sync,
+`resolve-config.sh`), `install-caveman.sh` (installs the Caveman CLI with pnpm, unwired; run as the last step of `sync-install.sh`, skipped by `--no-caveman`), and `sync-install.sh` (repo→`~/.claude` install sync,
 deletions included — this repo's `push-main` runs it directly for a full
 sync after every landing; it is also wired via a `SessionStart` hook in
 `settings.json`, which runs it in `--check` mode as a passive drift warning
 on every session start).
+
+`caveman`, `ultracave` and `megacave` under `skills/` are vendored upstream skills (JuliusBrussee/caveman), pinned by each `UPSTREAM` file and kept byte-identical; re-pin by refetching at a new tag, never by editing them.
 
 ## The dae pipeline (build type)
 
