@@ -7,6 +7,7 @@
 - New vendored skills `caveman`, `ultracave` and `megacave` from Caveman v5.1.0, commit `35c0b3066f039a5e49f07faec2585270da15e37f`, marked `linguist-vendored` in `.gitattributes`.
 - New always-on rule `caveman-activate` (terse replies in every session; `/caveman off` per session).
 - Docs: the universal rule count is now 16 in `docs/conventions.md` and `docs/architecture.md`; `docs/known-issues.md` records two tooling gaps found in this run.
+- `docs/known-issues.md`: recorded that the `install-caveman.sh` setup re-run probe (`cloud.json` has `modules`) is covered only by stubbed unit tests, with no real second run exercised.
 
 ## 12-12-26
 

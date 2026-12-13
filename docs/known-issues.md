@@ -277,3 +277,11 @@ the follow-up.
 **Limitation.** `lane-artifact-shell-guard.sh` can deny a command that merely contains `2>&1` when it runs from a parent worktree. `pr-ready-hygiene-guard.sh` can deny commands that contain the words "ready" or "already", and commands with heredocs. Rephrase the command or split it into separate calls; the guards are not to be bypassed.
 
 **Status.** No plan. The "already"/"ready" case is also noted in the 12-12-26 changelog entry.
+
+## `install-caveman.sh` setup re-run probe is only unit-tested
+
+**Limitation.** `install-caveman.sh` skips `caveman setup` on later runs when `~/.caveman/cloud.json` parses as JSON and its top-level `modules` key is an object (`setup_ran`, lines 37-47). That re-run path is covered only by stubbed unit tests (`tests/install-caveman.test.sh`). One real sandbox install (subphase 2.1 of wizard-questions-caveman) confirmed that `--agents none` writes `modules`, but no real second run was exercised. If upstream changes the `cloud.json` shape, setup could be skipped wrongly or re-run on every sync.
+
+**Source.** `agent-agnostic/hooks/install-caveman.sh`, `tests/install-caveman.test.sh`.
+
+**Status.** No plan. A real second-run check against the installed CLI is the follow-up.
