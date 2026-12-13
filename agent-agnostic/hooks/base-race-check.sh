@@ -68,7 +68,13 @@ is_changelog() {
 }
 trim() { sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//'; }
 
-paths() { g diff --no-renames --name-only -z "$1" "$2" 2>/dev/null | tr '\0' '\n' | sed '/^$/d' | sort -u; }
+# Fails (prints nothing) when any path name contains a newline; NULs become \001 so the raw stream fits a variable.
+paths() {
+  local raw
+  raw=$(g diff --no-renames --name-only -z "$1" "$2" 2>/dev/null | tr '\0' '\001')
+  [[ "$raw" != *$'\n'* ]] || return 1
+  printf '%s' "$raw" | tr '\001' '\n' | sed '/^$/d' | sort -u
+}
 blob() { g rev-parse --verify -q "$1:$2" 2>/dev/null || echo absent; }
 in_set() { printf '%s\n' "$2" | grep -qFx -e "$1"; }
 
@@ -90,7 +96,7 @@ tree_ok() {
   local H="$1" B0="$2" Bm="$3" p a b mb all
   a=$(paths "$H" HEAD) || return 1
   b=$(paths "$Bm" HEAD) || return 1
-  mb=$(paths "$B0" "$Bm")
+  mb=$(paths "$B0" "$Bm") || return 1
   all=$(printf '%s\n%s\n' "$a" "$b" | sed '/^$/d' | sort -u)
   while IFS= read -r p; do
     [ -n "$p" ] || continue
@@ -117,12 +123,12 @@ scan_run() {
     fi
   fi
 
-  local Bc="" In="" ancestor=0 hvalid=0
+  local Bc="" In="" ancestor=0 hvalid=0 nlfail=0
   if [ "$anchored" = 1 ]; then
     git -C "$wt" merge-base --is-ancestor "$B0" "$Bn" 2>/dev/null && ancestor=1
     g cat-file -e "$H^{commit}" 2>/dev/null && hvalid=1
     if [ "$ancestor" = 1 ] && [ "$hvalid" = 1 ]; then
-      Bc=$(paths "$B0" "$H"); In=$(paths "$B0" "$Bn")
+      Bc=$(paths "$B0" "$H") && In=$(paths "$B0" "$Bn") || nlfail=1
       local ov
       ov=$(comm -12 <(printf '%s\n' "$Bc") <(printf '%s\n' "$In") | while IFS= read -r p; do
         [ -n "$p" ] && is_changelog "$p" && printf '%s\n' "$p"
@@ -132,18 +138,20 @@ scan_run() {
   fi
   printf 'ANCHOR-BASE: %s\nANCHOR-HEAD: %s\nINCOMING-BASE: %s\nCHANGELOG-OVERLAP: %s\n' "$B0" "$H" "$Bn" "$overlap"
 
+  if [ "$nlfail" = 1 ]; then echo "INELIGIBLE: path name contains a newline"; return 3; fi
   if [ "$anchored" = 0 ]; then echo "INELIGIBLE: no anchored passing review round"; return 3; fi
   if [ "$Bn" = "$B0" ]; then echo "INELIGIBLE: incoming base equals anchor base"; return 3; fi
   if [ "$ancestor" = 0 ]; then echo "INELIGIBLE: anchor base is not an ancestor of incoming base"; return 3; fi
 
-  local Bm bridged=0 outside p
+  local Bm bridged=0 outside p hp
   Bm=$(g merge-base HEAD "$Bn" 2>/dev/null || true)
   if [ "$hvalid" = 1 ]; then
+    hp=$(paths "$H" HEAD) || { echo "INELIGIBLE: path name contains a newline"; return 3; }
     outside=0
     while IFS= read -r p; do
       [ -n "$p" ] || continue
       is_plans "$p" || { outside=1; break; }
-    done <<<"$(paths "$H" HEAD)"
+    done <<<"$hp"
     if [ "$outside" = 0 ]; then bridged=1
     elif [ -n "$Bm" ] && [ "$Bm" != "$B0" ] && tree_ok "$H" "$B0" "$Bm"; then bridged=1; fi
   fi
@@ -213,7 +221,7 @@ scan_run() {
     while IFS= read -r line; do
       text=$(printf '%s' "$line" | sed -E 's/^@@[^@]*@@//' | trim)
       echo "SYMBOL-CANDIDATE: $p $text"
-    done < <(g diff -U0 --no-renames "$B0" "$Bn" -- "$p" | grep -e '^@@')
+    done < <(g diff -U0 --no-renames "$B0" "$Bn" -- ":(literal)$p" | grep -e '^@@')
   done <<<"$In"
   return 0
 }
@@ -333,14 +341,17 @@ do_lane_merge() {
 
   local fails=0
   fail() { echo "FAIL: $*"; fails=$((fails + 1)); }
+  nl_fail() { echo "FAIL: path name contains a newline"; exit 1; }
   g merge-base --is-ancestor "$Bm" "$M" 2>/dev/null || fail "base $Bm is not an ancestor of the merge commit"
   g merge-base --is-ancestor "$P" "$M" 2>/dev/null || fail "parent $P is not an ancestor of the merge commit"
   X=$(g merge-base "$P" "$Bm" 2>/dev/null) || err "lane-merge: no merge base between parent and base"
 
   local pm bm_set xb all xp
-  pm=$(paths "$P" "$M"); bm_set=$(paths "$Bm" "$M")
+  pm=$(paths "$P" "$M") || nl_fail
+  bm_set=$(paths "$Bm" "$M") || nl_fail
   all=$(printf '%s\n%s\n' "$pm" "$bm_set" | sed '/^$/d' | sort -u)
-  xb=$(paths "$X" "$Bm")
+  xb=$(paths "$X" "$Bm") || nl_fail
+  xp=$(paths "$X" "$P") || nl_fail
   local C=() cl_claims
   while IFS= read -r p; do
     [ -n "$p" ] || continue
@@ -369,7 +380,7 @@ do_lane_merge() {
   while IFS= read -r p; do
     [ -n "$p" ] || continue
     is_changelog "$p" || continue
-    added=$(g diff --no-renames "$X" "$P" -- "$p" | grep -e '^+' | grep -v -e '^+++' | sed 's/^+//' | grep -v -e '^[[:space:]]*$' | sort | uniq -c)
+    added=$(g diff --no-renames "$X" "$P" -- ":(literal)$p" | grep -e '^+' | grep -v -e '^+++' | sed 's/^+//' | grep -v -e '^[[:space:]]*$' | sort | uniq -c)
     while IFS= read -r line; do
       [ -n "$line" ] || continue
       line="${line#"${line%%[![:space:]]*}"}"
@@ -380,7 +391,7 @@ do_lane_merge() {
       fi
       [ "$have" -ge "$cnt" ] || fail "branch changelog entry dropped $p: $L"
     done <<<"$added"
-  done < <(paths "$X" "$P")
+  done <<<"$xp"
 
   [ "$fails" = 0 ] || exit 1
   echo "OK: race merge verified (${#C[@]} changelog resolutions)"

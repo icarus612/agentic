@@ -272,6 +272,106 @@ else
   fail "lane-merge control: untouched non-ASCII file -> OK" "code=$CODE out=[$OUT]"
 fi
 
+# --- newline and glob path names ---
+NLNAME=$'lib/weird\nname.ts'
+NLINC=$'lib/n\nl.ts'
+NLCOV=$'lib/a\nb.txt'
+NLSRC=$'a\nb.txt'
+GLOBA='lib/x*.ts'
+GLOBB='lib/xa.ts'
+NLMSG="INELIGIBLE: path name contains a newline"
+
+# --- scan tree check: newline in a hand-edited path is INELIGIBLE ---
+tree_fx "$NLNAME"
+run_scan
+expect_scan "scan tree check: newline path name is INELIGIBLE" 3 "$NLMSG"
+
+# --- scan incoming: newline in an incoming path is INELIGIBLE ---
+init_fx
+edit src/a.ts "const a2 = 2;"; cl_append; review_now
+on_main edit "$NLINC"; on_main cl_prepend
+run_scan
+expect_scan "scan incoming: newline path name is INELIGIBLE" 3 "$NLMSG"
+
+# --- covers: newline in the race merge's extra edit is NOT-COVERED ---
+covers_fx "$NLCOV"
+if [ "$RC" -eq 1 ] && printf '%s\n' "$OUT" | head -1 | grep -q '^NOT-COVERED:'; then
+  pass "covers: race merge editing newline path -> NOT-COVERED"
+else
+  fail "covers: race merge editing newline path -> NOT-COVERED" "rc=$RC out=[$OUT]"
+fi
+
+# --- lane-merge: newline path names fail ---
+lm_fx in.txt "$NLSRC"
+printf 'tampered\n' >"$LM_CHILD/src/$NLSRC"
+lm_run
+if [ "$CODE" -eq 1 ] && printf '%s\n' "$OUT" | grep -qxF -e "FAIL: path name contains a newline"; then
+  pass "lane-merge: tampered branch-side newline path -> FAIL"
+else
+  fail "lane-merge: tampered branch-side newline path -> FAIL" "code=$CODE out=[$OUT]"
+fi
+
+lm_fx "$NLSRC" branch.txt
+git -C "$LM_CHILD" rm -q -f "src/$NLSRC"
+lm_run
+if [ "$CODE" -eq 1 ] && printf '%s\n' "$OUT" | grep -qxF -e "FAIL: path name contains a newline"; then
+  pass "lane-merge: reverted incoming newline path -> FAIL"
+else
+  fail "lane-merge: reverted incoming newline path -> FAIL" "code=$CODE out=[$OUT]"
+fi
+
+# --- scan: glob-character incoming names are listed literally, once each ---
+init_fx
+edit src/a.ts "const a2 = 2;"; cl_append; review_now
+on_main edit "$GLOBA"; on_main edit "$GLOBB"; on_main cl_prepend
+run_scan
+n1=$(printf '%s\n' "$OUT" | grep -cF -e "SYMBOL-CANDIDATE: $GLOBA ")
+n2=$(printf '%s\n' "$OUT" | grep -cF -e "SYMBOL-CANDIDATE: $GLOBB ")
+if [ "$RC" -eq 0 ] && [ "$(status_line)" = "CLEAN" ] && [ "$n1" -eq 1 ] && [ "$n2" -eq 1 ]; then
+  pass "scan: glob-character incoming names listed literally"
+else
+  fail "scan: glob-character incoming names listed literally" "rc=$RC status=[$(status_line)] n1=$n1 n2=$n2 out=[$OUT]"
+fi
+
+# --- lane-merge: glob-character changelog path resolved literally ---
+lm_fx_glob() {
+  LM_DIR=$(new_scratch)
+  LM_REPO="$LM_DIR/repo"
+  LM_CHILD="$LM_DIR/child"
+  mkdir -p "$LM_REPO/pkg*" "$LM_REPO/pkgA"
+  git -C "$LM_REPO" init -q -b main
+  printf '# Changelog\n- old entry\n' >"$LM_REPO/pkg*/changelog.md"
+  printf '# Changelog\n- old entry\n' >"$LM_REPO/pkgA/changelog.md"
+  git -C "$LM_REPO" add -A
+  git -C "$LM_REPO" commit -q -m c0
+  git -C "$LM_REPO" checkout -q -b basebr
+  printf '# Changelog\n- old entry\n- incoming entry\n' >"$LM_REPO/pkg*/changelog.md"
+  git -C "$LM_REPO" add -A
+  git -C "$LM_REPO" commit -q -m base-move
+  git -C "$LM_REPO" checkout -q main
+  git -C "$LM_REPO" checkout -q -b parent
+  printf '# Changelog\n- old entry\n- branch entry\n' >"$LM_REPO/pkg*/changelog.md"
+  printf '# Changelog\n- old entry\n- branch entry\n' >"$LM_REPO/pkgA/changelog.md"
+  git -C "$LM_REPO" add -A
+  git -C "$LM_REPO" commit -q -m branch-work
+  git -C "$LM_REPO" checkout -q main
+  git -C "$LM_REPO" worktree add -q -b child "$LM_CHILD" parent
+  git -C "$LM_CHILD" merge --no-edit --no-ff basebr >/dev/null 2>&1 || true
+  printf '# Changelog\n- old entry\n- branch entry\n- incoming entry\n' >"$LM_CHILD/pkg*/changelog.md"
+}
+lm_fx_glob
+rep="$LM_DIR/exit.md"
+printf '# exit\n\n## Files touched\n- `pkg*/changelog.md`\n\n## Evidence\n- done\n' >"$rep"
+git -C "$LM_CHILD" add -A
+git -C "$LM_CHILD" commit -q --no-edit
+OUT=$(bash "$SCRIPT" lane-merge "$LM_CHILD" --parent parent --base basebr --report "$rep" 2>"$LM_DIR/err")
+CODE=$?
+if [ "$CODE" -eq 0 ] && printf '%s\n' "$OUT" | grep -qxF -e "OK: race merge verified (1 changelog resolutions)"; then
+  pass "lane-merge: glob-character changelog path -> OK"
+else
+  fail "lane-merge: glob-character changelog path -> OK" "code=$CODE out=[$OUT]"
+fi
+
 echo
-echo "Total: $TOTAL_PASS passed, $TOTAL_FAIL failed"
+echo "Total:$TOTAL_PASS passed, $TOTAL_FAIL failed"
 [ "$TOTAL_FAIL" -eq 0 ]

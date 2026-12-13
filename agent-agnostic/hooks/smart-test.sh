@@ -36,11 +36,19 @@ source "${SCRIPT_DIR}/common-helpers.sh"
 # instead of running the real toolchain (e.g. a broken snap wrapper). Detect
 # that and, if broken, prepend a working install's bin dir onto PATH so both
 # bare `go` and gotestsum (which execs `go` via PATH internally) pick it up.
+# Probe stdout goes to a file, as run_contained's does: some wrappers go silent on file stdout.
+probe_go_version() {
+    local tmp rc=0 out
+    tmp=$(mktemp) || return 1
+    "$1" version >"$tmp" 2>/dev/null </dev/null || rc=$?
+    out=$(cat "$tmp")
+    rm -f "$tmp"
+    [[ "$rc" -eq 0 ]] && [[ "$out" == go\ version* ]]
+}
+
 ensure_working_go_on_path() {
-    local out
     if command -v go >/dev/null 2>&1; then
-        out=$(go version 2>/dev/null)
-        if [[ $? -eq 0 ]] && [[ "$out" == go\ version* ]]; then
+        if probe_go_version go; then
             return 0
         fi
     fi
@@ -52,8 +60,7 @@ ensure_working_go_on_path() {
     local candidate
     for candidate in /snap/go/current/bin/go /usr/local/go/bin/go /usr/lib/go/bin/go "$HOME/go/bin/go" "$HOME/.local/go/bin/go"; do
         if [[ -x "$candidate" ]]; then
-            out=$("$candidate" version 2>/dev/null)
-            if [[ $? -eq 0 ]] && [[ "$out" == go\ version* ]]; then
+            if probe_go_version "$candidate"; then
                 export PATH="$(dirname "$candidate"):$PATH"
                 if [[ "${CLAUDE_HOOKS_DEBUG:-0}" == "1" ]]; then
                     echo "DEBUG: Using working go binary: $candidate" >&2

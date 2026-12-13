@@ -57,7 +57,8 @@ round (`origin/<base>` no longer an ancestor of the parent branch, or
 `finalize` refused), the router invokes the cold `review-race` skill before
 any base-sync lane. It looks only at the incoming base commits between the
 passing round's `base:` anchor and the current base tip: `base-race-check.sh
-scan` applies the mechanical rules (R1-R3), then a model tier (R4) checks
+scan` applies the mechanical rules (R1-R3; paths go to git as literal
+pathspecs, and a newline in a path name fails closed as `ineligible`), then a model tier (R4) checks
 whether any incoming symbol or asset is used by the branch's changed code.
 Changelog-only overlap with no use is `clean`: the base-sync lane runs in
 its race variant (file scope narrowed to the changelog paths, verified by
@@ -241,7 +242,9 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   changed file, bounded at the repo root, so nested modules (such as
   a module in a subdirectory of a repo with no root `go.mod`) are tested instead of failing with
   "cannot find main module". `workflow-diff-check.sh` resolves its Go test
-  directory the same way.
+  directory the same way. The Go probe captures `go test` output to a file,
+  as real runs do, so a snap `go` wrapper that breaks with file stdout fails
+  loudly instead of silently.
 - Every `PreToolUse`, `PostToolUse` and `Stop` handler in `settings.json`
   carries an explicit `timeout` (seconds): 30 for the quick guards, 60 for
   `parent-tree-guard.sh`, 120 for `pr-ready-hygiene-guard.sh`, 300 for

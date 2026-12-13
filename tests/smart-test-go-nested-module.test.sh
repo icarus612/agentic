@@ -138,5 +138,23 @@ else
   fail "06 go.mod above the repo root is ignored" "calls=[$calls]"
 fi
 
+# 07 a go whose version probe passes on a pipe but goes silent on a file is rejected
+broke=$(mktemp -d); SCRATCH_DIRS+=("$broke")
+mkdir -p "$broke/repo" "$broke/badbin" "$broke/home/go/bin"
+git -C "$broke/repo" init -q
+printf 'package solo\n\nimport "testing"\n\nfunc TestSolo(t *testing.T) {}\n' >"$broke/repo/solo_test.go"
+printf '#!/usr/bin/env bash\nprintf "%%s\\n" "$*" >>"%s/bad.log"\n[ -f /proc/self/fd/1 ] && { [ "$1" = version ] && exit 0; exit 1; }\n[ "$1" = version ] && { echo "go version fake"; exit 0; }\nexit 0\n' "$broke" >"$broke/badbin/go"
+printf '#!/usr/bin/env bash\n[ "$1" = version ] && { echo "go version fake"; exit 0; }\nexit 0\n' >"$broke/home/go/bin/go"
+chmod +x "$broke/badbin/go" "$broke/home/go/bin/go"
+payload "$broke/repo/solo_test.go" "$broke/repo" >"$pl"
+(cd "$broke/repo" && HOME="$broke/home" PATH="$broke/badbin:$PATH" CLAUDE_HOOKS_TEST_MODES=focused,package timeout 120 bash "$SCRIPT" <"$pl" >/dev/null 2>"$errf")
+code7=$?
+badlog=$(cat "$broke/bad.log" 2>/dev/null || true)
+if [ "$code7" = "0" ] && ! printf '%s' "$badlog" | grep -qE '^test( |$)'; then
+  pass "07 go that is silent on file stdout is rejected by the probe"
+else
+  fail "07 go that is silent on file stdout is rejected by the probe" "code=$code7 badlog=[$badlog]"
+fi
+
 echo "passed=$TOTAL_PASS failed=$TOTAL_FAIL"
 [ "$TOTAL_FAIL" = "0" ]
