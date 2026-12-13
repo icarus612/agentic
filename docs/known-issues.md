@@ -413,3 +413,19 @@ either is new work with its own run.
 **Source.** `agent-agnostic/hooks/install-caveman.sh`, `tests/install-caveman.test.sh`.
 
 **Status.** No plan. A real second-run check against the installed CLI is the follow-up.
+
+## The answer recorder's live check has not passed yet
+
+**Limitation.** The AskUserQuestion answer recorder (PostToolUse, landed in 62aca3c) has only been tested against payloads shaped like the session transcript. Subphase 3.4 of `dae-run-gaps-12-12-26`, its live check, wrote no record in the landing session. The likely cause is that hook settings are read at session start, and the hook was wired mid-session. The other possibility is that assumption A1, the shape of `tool_response`, is wrong. Until a fresh session passes the check, specs S1 and S11 stay open in the archived spec. It fails closed: with no record, push-pr refuses open-draft and finalize.
+
+**Source.** `agent-agnostic/hooks/confirm-check.sh` and the recorder beside it; `project-plans/completed/dae-run-gaps-12-12-26.md` subphase 3.4.
+
+**Status.** Logged as an ask (`~/.cache/dae/asks/dae-recorder-probe-and-squash-guard-12-13-26.md`); a new run checks it in a fresh session.
+
+## `branch-squash-guard.sh` denies the squash commit after a `cd` into another repo
+
+**Limitation.** The guard's exception for completing a squash checks for a merge in progress in the payload's cwd, not in the repo a leading `cd` moved into, even though it re-resolves that repo for its other checks. From a session whose cwd is another repo, push-main step 2's `git commit` on agentic `main` is denied although `.git/SQUASH_MSG` exists there. 62aca3c had to be committed by the user by hand. `git -C <dir> commit` may have the same gap.
+
+**Source.** `agent-agnostic/hooks/branch-squash-guard.sh`: the `cd` re-resolution sets `cur_dir`, but the `git commit` branch calls `merge_in_progress "$cwd"`.
+
+**Status.** Logged as an ask (same file as above); a new run fixes it with a regression test.
