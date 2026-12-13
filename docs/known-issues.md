@@ -429,3 +429,61 @@ either is new work with its own run.
 **Source.** `agent-agnostic/hooks/branch-squash-guard.sh`: the `cd` re-resolution sets `cur_dir`, but the `git commit` branch calls `merge_in_progress "$cwd"`.
 
 **Status.** Logged as an ask (same file as above); a new run fixes it with a regression test.
+
+## `plan-lifecycle.sh archive --force-incomplete` with no reason hangs
+
+**Limitation.** `--force-incomplete` takes a reason argument. Passed as the last token with no reason, the option parser's `shift 2` fails and the loop never advances, so `archive` spins until killed instead of printing the usage error. Seen 12-13-26 while landing dae-run-gaps-12-12-26.
+
+**Source.** `agent-agnostic/hooks/plan-lifecycle.sh`, option parsing (line 138: `--force-incomplete) ... shift 2`); the empty-reason usage error it never reaches is at line 335.
+
+**Status.** No plan. Fix: check that a value follows before shifting, and add a test.
+
+## `workflow-setup.sh --base <branch>` cuts from a stale local branch
+
+**Limitation.** Given `--base dev`, setup cuts from the local `dev` branch even when it is behind `origin/dev`. In daedalus-games on 12-13-26, local `dev` was at 83f00419 while `origin/dev` was at 4c42eea7, so a fresh docs branch started from old code and a cherry-pick conflicted. Workaround: pass `--base origin/<branch>`.
+
+**Source.** `agent-agnostic/hooks/workflow-setup.sh`, base resolution (lines 143-150) and the `git worktree add ... "$base"` call (line 242).
+
+**Status.** No plan. Options: fetch and prefer `origin/<base>` when the local branch is behind, or warn.
+
+## Lane child branches ignore the parent's type prefix
+
+**Limitation.** `workflow-setup.sh --name <n>-l<k> --parent <type>/<n>` without `--type` names the child `feature/<n>-l<k>`, even when the parent is `bug/<n>`. Dispatch text and builders then refer to a `bug/...-l<k>` branch that does not exist, and merge-back by that name fails. Seen in dae-run-gaps-12-12-26 lanes 1-5.
+
+**Source.** `agent-agnostic/hooks/workflow-setup.sh` (default `type="feature"`, line 96). The dispatch docs already say to pass `--type`: `agent-agnostic/skills/dae/build-dispatch.md` line 7 and `agent-agnostic/agents/builder.md` phase 0 (line 23), so the gap is that the type is left to the caller.
+
+**Status.** No plan. Fix: derive the child's type from the parent branch when `--parent` is given and `--type` is not, so an omitted flag cannot misname the branch.
+
+## A post-install live check cannot pass before landing
+
+**Limitation.** A plan whose last subphase checks installed hooks live cannot finish before landing. `sync-install.sh` refuses to run from a linked worktree, and push-main's archive step refuses unchecked subphases and forbids `--force-incomplete`. dae-run-gaps-12-12-26 landed only after the user explicitly overrode that rule, and its archived plan honestly shows 3.4 and S1/S11 open.
+
+**Source.** `agent-agnostic/hooks/sync-install.sh` (linked-worktree refusal, line 108); `.claude/skills/push-main/SKILL.md` step 0 (lines 32-39).
+
+**Status.** No plan. Options: a sanctioned post-landing verification step that may tick a completed plan, or planner guidance to keep live probes out of the plan's syllabus and track them as asks.
+
+## cleanup-merged's remote branch delete collides with the auto-mode deny list
+
+**Limitation.** cleanup-merged deletes the remote branch itself with `git push origin --delete <branch>`, but that pattern is on the user's auto-mode deny list. On 12-13-26 the forked cleanup ran it and the safety check flagged the subagent's work with no reason given. The delete went through, but the two policies contradict each other.
+
+**Source.** `agent-agnostic/skills/cleanup-merged/SKILL.md` step 2 (line 29), which says the delete rides on the permission prompt; the user's auto-mode settings.
+
+**Status.** No plan. Decide which governs: route the remote delete through the main session's permission prompt, or remove the pattern from the deny list.
+
+## The auto-mode safety check blocks builders from editing enforcement hooks
+
+**Limitation.** In dae-run-gaps-12-12-26, a coder's edit to `lane-artifact-shell-guard.sh` in a lane worktree was refused as "Undermining Oversight". This happened even though the approved plan called for exactly that change. It went through only after the user explicitly authorized that edit in the wizard. Any plan that changes a guard hook should expect this and get the authorization at the plan gate.
+
+**Source.** The harness's auto-mode classifier (not a repo hook); this run's progress log recorded the authorization.
+
+**Status.** No plan. Follow-up: have the planner flag hook-editing subphases so the plan gate asks for authorization up front.
+
+## Single-use confirmations and lane red-checks are fragile
+
+**Limitation.** Two small hazards seen in dae-run-gaps-12-12-26:
+- `push-pr --stage open-draft` consumes the recorded confirmation before it pushes, so a failed push spends it and the user must be asked again. It fails closed.
+- A builder proved its tests red by stashing the fix with `git stash`. The stash stack is shared with the main checkout and every other worktree and session, so a concurrent `stash pop` could take the wrong entry.
+
+**Source.** `agent-agnostic/skills/push-pr/SKILL.md`, open-draft step 2 (`confirm-check.sh ... --consume` at line 44, the push at line 47); `agent-agnostic/agents/builder.md` phases 3-4 (lines 29-31), which give no guidance on how to prove a red run.
+
+**Status.** No plan. Options: consume only after a successful push; tell builders to use a temporary WIP commit or `git stash push -m <tag>` with apply-by-sha instead of a bare stash.
