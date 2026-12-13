@@ -935,6 +935,49 @@ case18() {
 }
 case18
 
+# Case 19: --base origin/main creates a branch with no upstream
+case19() {
+  local label="19: --base origin/main creates a branch with no upstream (positive control: --track sets one)"
+  local repo home origin path probe_up up_err
+  repo=$(new_scratch)
+  home=$(new_scratch)
+  origin=$(new_scratch)
+  step "git init --bare origin" git init -q --bare -b main "$origin" || { fail "$label" "$CURRENT_SETUP_ERR"; return; }
+  init_repo "$repo" || { fail "$label" "$CURRENT_SETUP_ERR"; return; }
+  step "git remote add origin" git -C "$repo" remote add origin "$origin" || { fail "$label" "$CURRENT_SETUP_ERR"; return; }
+  step "git push origin main" git -C "$repo" push -q origin main || { fail "$label" "$CURRENT_SETUP_ERR"; return; }
+  step "git fetch origin" git -C "$repo" fetch -q origin || { fail "$label" "$CURRENT_SETUP_ERR"; return; }
+
+  step "git branch --track probe" git -C "$repo" branch --track probe origin/main || { fail "$label" "$CURRENT_SETUP_ERR"; return; }
+  probe_up=$(git -C "$repo" rev-parse --abbrev-ref 'probe@{upstream}' 2>&1)
+  if [ "$probe_up" != "origin/main" ]; then
+    fail "$label -> positive control: probe@{upstream} is origin/main" "got=[$probe_up]"
+    return
+  fi
+
+  run_setup "$repo" "$home" --name case19 --base origin/main
+  if [ "$CODE" -ne 0 ]; then
+    fail "$label -> exit 0" "code=$CODE out=[$OUT] err=[$ERR]"
+    return
+  fi
+  path=$(get_field "$OUT" "WORKTREE: ")
+  if [ -z "$path" ] || [ ! -d "$path" ]; then
+    fail "$label -> WORKTREE reported and exists" "path=[$path] out=[$OUT]"
+    return
+  fi
+
+  if up_err=$(git -C "$path" rev-parse --abbrev-ref '@{upstream}' 2>&1); then
+    fail "$label -> @{upstream} lookup fails" "upstream=[$up_err]"
+    return
+  fi
+  if ! printf '%s' "$up_err" | grep -qi "no upstream"; then
+    fail "$label -> stderr mentions no upstream" "err=[$up_err]"
+    return
+  fi
+  pass "$label -> positive control sets origin/main; new worktree has no upstream"
+}
+case19
+
 # ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------

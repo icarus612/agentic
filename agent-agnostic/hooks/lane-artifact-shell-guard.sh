@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Denies shell writes to lane artifacts and to a run's .artifacts/progress-log.md (every caller), and subagent lane-bind.sh calls, and lane agents (builder/coder/contract-tester) writing into a linked parent worktree outside its .artifacts/; interpreter one-liners are not inspected.
+# Denies non-read-only commands naming the confirmation record, shell writes to lane artifacts and to a run's .artifacts/progress-log.md (every caller), and subagent lane-bind.sh calls, and lane agents (builder/coder/contract-tester) writing into a linked parent worktree outside its .artifacts/; interpreter one-liners are not inspected.
 set -uo pipefail
 
 payload=$(cat 2>/dev/null || true)
@@ -24,6 +24,58 @@ lane_agent = agent_type in ("builder", "coder", "contract-tester")
 payload_cwd = d.get("cwd")
 vcwd = payload_cwd if isinstance(payload_cwd, str) and payload_cwd else None
 
+RO_WORDS = {"cat", "head", "tail", "less", "wc", "ls", "stat", "file", "grep", "egrep", "fgrep",
+            "rg", "ugrep", "diff", "cmp", "sha256sum"}
+RO_GIT = {"add", "commit", "diff", "log", "show", "status", "blame", "grep", "ls-files", "rev-parse"}
+RO_REDIRECTS = {">", ">>", ">|", "&>", "&>>", ">&"}
+RO_SEPARATORS = {"&&", "||", ";", "|", "&", "(", ")", ";;", "|&"}
+
+def read_only(text):
+    if re.search(r"\$\(|`|\beval\b", text):
+        return False
+    try:
+        lx = shlex.shlex(text.replace("\n", " ; "), posix=True, punctuation_chars=True)
+        lx.whitespace_split = True
+        lx.commenters = ""
+        toks = list(lx)
+    except Exception:
+        return False
+    if any(t in RO_REDIRECTS or t == "-c" for t in toks):
+        return False
+    seg = []
+    for t in toks + [";"]:
+        if t not in RO_SEPARATORS:
+            seg.append(t)
+            continue
+        words = list(seg)
+        seg = []
+        while words and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]):
+            words.pop(0)
+        if not words:
+            continue
+        name = os.path.basename(words[0])
+        if name in RO_WORDS:
+            continue
+        if name != "git":
+            return False
+        rest, i = words[1:], 0
+        while i < len(rest) and rest[i].startswith("-"):
+            i += 2 if rest[i] == "-C" else 1
+        if i >= len(rest) or rest[i] not in RO_GIT:
+            return False
+    return True
+
+if re.search(r"\bconfirmations\b|confirm-record", cmd) and not read_only(cmd):
+    sys.stderr.write(
+        "lane-artifact-shell-guard: BLOCKED - the command names the confirmation record "
+        "(confirmations / confirm-record).\n\n"
+        "A confirmation record is created only by AskUserQuestion, through the PostToolUse recorder; "
+        "no agent writes or runs it from the shell.\n"
+        "Only read-only commands may mention it: cat head tail less wc ls stat file grep egrep fgrep rg "
+        "ugrep diff cmp sha256sum, and git add/commit/diff/log/show/status/blame/grep/ls-files/rev-parse "
+        "(no redirects, no $(...), backticks, eval or -c).\n")
+    sys.exit(2)
+
 cmd = re.sub(r"(<<-?\s*[\x27\"]?(\w+)[\x27\"]?[^\n]*\n).*?^\s*\2\s*$", r"\1", cmd,
              flags=re.S | re.M)
 cmd = cmd.replace("\n", " ; ")
@@ -37,13 +89,13 @@ try:
 except Exception:
     tokens = cmd.split()
 
-TARGET = re.compile(r"(^|/)\.artifacts/(contracts/l\d+\.md|reports/l\d+-exit\.md|lanes/.+)$")
+TARGET = re.compile(r"(^|/)\.artifacts/(contracts/l\d+\.md|reports/l\d+-exit\.md|lanes/.+|(.*/)?confirmations/.+)$")
 SEPARATORS = {"&&", "||", ";", "|", "&", "(", ")", ";;", "|&"}
 REDIRECTS = {">", ">>", ">|", "&>", "&>>", ">&"}
 WRAPPERS = {"sudo", "command", "env", "nohup", "exec", "time"}
 COPIERS = {"cp", "mv", "install", "ln", "rsync"}
 
-VAR_TARGET = re.compile(r"/(contracts/l\d+\.md|reports/l\d+-exit\.md|lanes/.+)$")
+VAR_TARGET = re.compile(r"/(contracts/l\d+\.md|reports/l\d+-exit\.md|lanes/.+|confirmations/.+)$")
 
 def is_target(tok):
     if TARGET.search(tok):

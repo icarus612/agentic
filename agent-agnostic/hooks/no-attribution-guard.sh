@@ -9,7 +9,7 @@ payload=$(cat 2>/dev/null || true)
 [ -n "$payload" ] || exit 0
 
 printf '%s' "$payload" | python3 -c '
-import json, re, sys
+import json, re, shlex, sys
 
 try:
     d = json.load(sys.stdin)
@@ -26,19 +26,74 @@ cmd = re.sub(r"<<-?\s*[\x27\"]?(\w+)[\x27\"]?.*?^\s*\1\s*$", " ", cmd,
              flags=re.S | re.M)
 
 # Only police real git/gh invocations, in command position.
-# The subcommand must be ADJACENT to git/gh. Matching the bare word anywhere
-# blocks read-only verification (a grep FOR these markers is not publishing
-# them) and any command whose prose happens to contain "commit".
-publishes = re.search(
+# The subcommand must be ADJACENT to git/gh and end at a word boundary, so
+# `git merge-base` and `git commit-graph` are not publishers.
+publisher = re.compile(
     r"(^|[;&|]|\n)\s*(sudo\s+)?("
     r"git\s+(commit|tag|notes|merge|revert|cherry-pick)"
     r"|gh\s+(pr|issue|release)\s+(create|edit|comment|review|ready|close|reopen)"
-    r")\b", cmd)
-if not publishes:
-    sys.exit(0)
-
+    r")(?=\s|$|[;&|)])")
 markers = re.compile(r"Co-Authored-By|Claude-Session|claude\.ai/code/session", re.I)
-hits = sorted(set(m.group(0) for m in markers.finditer(cmd)))
+searches = {"grep", "egrep", "fgrep", "rg", "ugrep"}
+punct = ";&|()<>\n"
+
+
+def split_elements(text):
+    """Split into list elements: (pipeline segments of tokens, has output redirect)."""
+    lex = shlex.shlex(text, posix=False, punctuation_chars=punct)
+    lex.whitespace_split = True
+    lex.whitespace = " \t\r"
+    lex.commenters = ""
+    elements = []
+    segments = [[]]
+    redirect = False
+    for tok in lex:
+        if set(tok) <= set(punct):
+            if ">" in tok:
+                redirect = True
+                continue
+            if tok in ("|", "|&"):
+                segments.append([])
+                continue
+            if set(tok) & set(";&|\n"):
+                elements.append((segments, redirect))
+                segments, redirect = [[]], False
+                continue
+        segments[-1].append(tok)
+    elements.append((segments, redirect))
+    return elements
+
+
+def is_search(tokens):
+    words = [t for t in tokens if t != "sudo" and not re.match(r"\w+=", t)]
+    if not words:
+        return False
+    if words[0] in searches:
+        return True
+    return words[0] == "git" and len(words) > 1 and words[1] in ("grep", "log")
+
+
+def counted_text(text):
+    try:
+        elements = split_elements(text)
+    except ValueError:
+        return text if publisher.search(text) else ""
+    counted = []
+    any_publisher = False
+    for segments, redirect in elements:
+        joined = [" ".join(seg) for seg in segments]
+        has_publisher = any(publisher.search(j) for j in joined)
+        any_publisher = any_publisher or has_publisher
+        piped_to_tee = any(seg and seg[0] == "tee" for seg in segments)
+        exempt_ok = not (has_publisher or redirect or piped_to_tee)
+        for seg, j in zip(segments, joined):
+            if exempt_ok and is_search(seg):
+                continue
+            counted.append(j)
+    return "\n".join(counted) if any_publisher else ""
+
+
+hits = sorted(set(m.group(0) for m in markers.finditer(counted_text(cmd))))
 if not hits:
     sys.exit(0)
 

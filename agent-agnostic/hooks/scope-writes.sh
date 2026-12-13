@@ -270,6 +270,11 @@ agent_type=$(printf '%s' "$input" | grep -oE '"agent_type"[[:space:]]*:[[:space:
 agent_id=$(printf '%s' "$input" | grep -oE '"agent_id"[[:space:]]*:[[:space:]]*"[^"]*"' \
   | head -1 | sed -E 's/.*:[[:space:]]*"([^"]*)"/\1/')
 
+if [[ "$path" =~ /\.artifacts/(.*/)?confirmations/ ]]; then
+  echo "scope-writes: DENIED — $tool to '$path' targets a confirmation record. Confirmation records are written only by the hook that records an AskUserQuestion answer; no agent or session writes one directly. Ask the user with AskUserQuestion instead." >&2
+  exit 2
+fi
+
 # A builder may write only its own lane's contract/exit report, and only
 # while lanes/l<n>.agent binds that lane to the harness-supplied agent_id.
 lane_note=""

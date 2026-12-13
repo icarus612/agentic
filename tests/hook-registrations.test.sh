@@ -19,6 +19,8 @@ PRE_WRITE="PreToolUse${T}Write|Edit|MultiEdit|NotebookEdit"
 POST_WRITE="PostToolUse${T}Write|Edit|MultiEdit"
 POST_BASH="PostToolUse${T}Bash"
 POST_AGENT="PostToolUse${T}Agent"
+PRE_AGENT="PreToolUse${T}Agent"
+POST_ASK="PostToolUse${T}AskUserQuestion"
 STOP="Stop${T}-"
 H="~/.claude/hooks"
 
@@ -32,6 +34,7 @@ ${PRE_BASH}${T}${H}/lane-artifact-shell-guard.sh${T}30
 ${PRE_BASH}${T}${H}/workflow-dev-server.sh --hook-pre-remove${T}30
 ${PRE_WRITE}${T}${H}/branch-squash-guard.sh${T}30
 ${PRE_WRITE}${T}${H}/scope-writes.sh${T}30
+${PRE_AGENT}${T}${H}/builder-launch-guard.sh${T}30
 ${POST_WRITE}${T}${H}/smart-lint.sh${T}300
 ${POST_WRITE}${T}${H}/smart-test.sh${T}660
 ${POST_WRITE}${T}${H}/claude-install-drift.sh${T}30
@@ -39,6 +42,7 @@ ${POST_WRITE}${T}${H}/parent-tree-guard.sh${T}60
 ${POST_BASH}${T}${H}/parent-tree-guard.sh${T}60
 ${POST_BASH}${T}${H}/workflow-dev-server.sh${T}90
 ${POST_AGENT}${T}${H}/lane-bind-on-launch.sh${T}30
+${POST_ASK}${T}${H}/confirm-record.sh${T}30
 ${STOP}${T}${H}/ntfy-notifier.sh notification${T}30
 ${STOP}${T}${H}/parent-tree-guard.sh${T}60
 ${STOP}${T}${H}/workflow-diff-check.sh${T}600
@@ -48,9 +52,11 @@ ${STOP}${T}${H}/prose-question-guard.sh${T}30"
 COUNTS="\
 ${PRE_BASH}${T}7
 ${PRE_WRITE}${T}2
+${PRE_AGENT}${T}1
 ${POST_WRITE}${T}4
 ${POST_BASH}${T}2
 ${POST_AGENT}${T}1
+${POST_ASK}${T}1
 ${STOP}${T}4"
 
 echo "hook registrations contract"
@@ -151,6 +157,8 @@ unscoped PostToolUse Bash "$H/parent-tree-guard.sh"
 unscoped Stop - "$H/parent-tree-guard.sh"
 unscoped Stop - "$H/prose-question-guard.sh"
 unscoped PostToolUse Agent "$H/lane-bind-on-launch.sh"
+unscoped PreToolUse Agent "$H/builder-launch-guard.sh"
+unscoped PostToolUse AskUserQuestion "$H/confirm-record.sh"
 
 # --- 6: allow-workflow-cleanup keeps exactly its two if values ---------------
 cleanup_rows=$(sel PreToolUse Bash "$H/allow-workflow-cleanup.sh")

@@ -134,6 +134,30 @@ assert_bound() {
   fi
 }
 
+WT_REPO=$(new_scratch)
+WT="$WT_REPO/wt"
+git init -q "$WT_REPO/main"
+git -C "$WT_REPO/main" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+git -C "$WT_REPO/main" worktree add -q "$WT" -b lane 2>/dev/null
+mkdir -p "$WT/.artifacts"
+echo x >"$WT/.artifacts/progress-log.md"
+WT_RUN="$WT/.artifacts"
+
+assert_inrun_deny() {
+  local label="$1" before="$2"
+  local after
+  after=$(dir_listing "$WT_RUN")
+  if [ "$CODE" -ne 2 ]; then
+    fail "$label" "expected exit 2, code=$CODE err=[$ERR]"
+  elif ! printf '%s' "$ERR" | grep -qF -- "builder-launch-guard" || ! printf '%s' "$ERR" | grep -qF -- "lane-bind.sh"; then
+    fail "$label" "stderr must name builder-launch-guard and lane-bind.sh, err=[$ERR]"
+  elif [ "$before" != "$after" ]; then
+    fail "$label" "run dir changed"
+  else
+    pass "$label"
+  fi
+}
+
 if bash -n "$SCRIPT" 2>/dev/null; then
   pass "00: bash -n lane-bind-on-launch.sh"
 else
@@ -188,28 +212,46 @@ case04() {
 case04
 
 case05() {
-  local run payload before
+  local run payload before wtb
   run=$(new_run_dir)
   before=$(dir_listing "$run")
+  wtb=$(dir_listing "$WT_RUN")
+  local wtplan="plan: $WT/project-plans/x/plan.md"
+
   payload=$(build_payload builder $'run-dir: '"$run"$'\n\nno lane line' "$(resp_obj abc123)")
   run_hook "$payload"
-  assert_inert "05a: missing lane-id line is inert" "$run" "$before"
+  assert_inert "05a: outside a run, missing lane-id line is inert" "$run" "$before"
+  payload=$(build_payload builder $'run-dir: '"$WT_RUN"$'\n\nno lane line' "$(resp_obj abc123)")
+  run_hook "$payload"
+  assert_inrun_deny "05a-run: in a run, missing lane-id line exits 2" "$wtb"
 
   payload=$(build_payload builder $'lane-id: l1\n\nno run-dir line' "$(resp_obj abc123)")
   run_hook "$payload"
-  assert_inert "05b: missing run-dir line is inert" "$run" "$before"
+  assert_inert "05b: outside a run, missing run-dir line is inert" "$run" "$before"
+  payload=$(build_payload builder $'lane-id: l1\n\nno run-dir line\n'"$wtplan" "$(resp_obj abc123)")
+  run_hook "$payload"
+  assert_inrun_deny "05b-run: in a run, missing run-dir line exits 2" "$wtb"
 
   payload=$(build_payload builder $'lane-id: l1\nrun-dir: relative/run\n' "$(resp_obj abc123)")
   run_hook "$payload"
-  assert_inert "05c: relative run-dir is inert" "$run" "$before"
+  assert_inert "05c: outside a run, relative run-dir is inert" "$run" "$before"
+  payload=$(build_payload builder $'lane-id: l1\nrun-dir: relative/run\n'"$wtplan" "$(resp_obj abc123)")
+  run_hook "$payload"
+  assert_inrun_deny "05c-run: in a run, relative run-dir exits 2" "$wtb"
 
   payload=$(build_payload builder "$(lane_prompt lane1 "$run")" "$(resp_obj abc123)")
   run_hook "$payload"
-  assert_inert "05d: malformed lane-id (lane1) is inert" "$run" "$before"
+  assert_inert "05d: outside a run, malformed lane-id (lane1) is inert" "$run" "$before"
+  payload=$(build_payload builder "$(lane_prompt lane1 "$WT_RUN")" "$(resp_obj abc123)")
+  run_hook "$payload"
+  assert_inrun_deny "05d-run: in a run, malformed lane-id (lane1) exits 2" "$wtb"
 
   payload=$(build_payload builder "$(lane_prompt L1 "$run")" "$(resp_obj abc123)")
   run_hook "$payload"
-  assert_inert "05e: malformed lane-id (L1) is inert" "$run" "$before"
+  assert_inert "05e: outside a run, malformed lane-id (L1) is inert" "$run" "$before"
+  payload=$(build_payload builder "$(lane_prompt L1 "$WT_RUN")" "$(resp_obj abc123)")
+  run_hook "$payload"
+  assert_inrun_deny "05e-run: in a run, malformed lane-id (L1) exits 2" "$wtb"
 
   payload=$(build_payload builder "$(lane_prompt l1 "$run") trailing" "$(resp_obj abc123)")
   run_hook "$payload"
@@ -269,7 +311,13 @@ case08() {
   before=$(dir_listing "$run")
   payload=$(build_payload builder "$(lane_prompt l1 "$run")" "$(resp_obj abc123)")
   run_hook "$payload"
-  assert_inert "08a: run-dir without progress-log.md is inert" "$run" "$before"
+  assert_inert "08a: outside a run, run-dir without progress-log.md is inert" "$run" "$before"
+
+  local wtb
+  wtb=$(dir_listing "$WT_RUN")
+  payload=$(build_payload builder "$(lane_prompt l1 "$run")" "$(resp_obj abc123)" '{"cwd":"'"$WT"'"}')
+  run_hook "$payload"
+  assert_inrun_deny "08a-run: in a run (by cwd), run-dir without progress-log.md exits 2" "$wtb"
 
   echo "x" >"$run/progress-log.md"
   run_hook "$payload"

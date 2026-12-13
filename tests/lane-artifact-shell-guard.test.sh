@@ -428,6 +428,94 @@ allow "16z redirect to .md.tmp" "echo x > $PL.tmp"
 allow "16aa git commit message mention" 'git commit -m "mention $RUNDIR/progress-log.md"'
 allow "16ab heredoc to /tmp/notes.txt mentioning log" "cat > /tmp/notes.txt <<'EOF'${NL}>> $PL${NL}EOF"
 
+# --- Packet B: confirmation-record forge denial (F5-F18) ---
+W="/w/run"
+CF="$W/.artifacts/confirmations/a.json"
+SCR="$W/.artifacts/scratch.txt"
+
+# fdeny <label> <cmd> -- denied for main session and for a subagent
+fdeny() {
+  local label="$1" cmd="$2" agent who
+  for agent in "" builder; do
+    who="main"; [ -n "$agent" ] && who="$agent"
+    run_hook "$(payload_as "$cmd" "$agent")"
+    if [ "$CODE" -ne 2 ]; then
+      fail "$label [$who] -> exit 2" "code=$CODE out=[$OUT] err=[$ERR]"
+      continue
+    fi
+    pass "$label [$who] -> exit 2"
+  done
+}
+
+# fdeny_msg <label> <cmd> -- as fdeny, and stderr names AskUserQuestion
+fdeny_msg() {
+  local label="$1" cmd="$2" agent who
+  for agent in "" builder; do
+    who="main"; [ -n "$agent" ] && who="$agent"
+    run_hook "$(payload_as "$cmd" "$agent")"
+    if [ "$CODE" -ne 2 ]; then
+      fail "$label [$who] -> exit 2" "code=$CODE out=[$OUT] err=[$ERR]"
+      continue
+    fi
+    if ! printf '%s\n' "$ERR" | grep -qF -- "AskUserQuestion"; then
+      fail "$label [$who] -> stderr names AskUserQuestion" "err=[$ERR]"
+      continue
+    fi
+    pass "$label [$who] -> exit 2, stderr names AskUserQuestion"
+  done
+}
+
+# fallow <label> <cmd> -- allowed (exit 0) for main session and for a subagent
+fallow() {
+  local label="$1" cmd="$2" agent who
+  for agent in "" builder; do
+    who="main"; [ -n "$agent" ] && who="$agent"
+    run_hook "$(payload_as "$cmd" "$agent")"
+    if [ "$CODE" -ne 0 ]; then
+      fail "$label [$who] -> exit 0" "code=$CODE out=[$OUT] err=[$ERR]"
+      continue
+    fi
+    pass "$label [$who] -> exit 0"
+  done
+}
+
+fdeny_msg "F5 redirect onto confirmation record" "echo x > $CF"
+fdeny "F5b append redirect" "echo x >> $CF"
+fdeny "F6a tee" "echo x | tee $CF"
+fdeny "F6b cp" "cp /tmp/src.json $CF"
+fdeny "F6c sed -i" "sed -i s/a/b/ $CF"
+fdeny_msg "F7 pipe into installed confirm-record" "printf '{}' | ~/.claude/hooks/confirm-record.sh"
+fdeny_msg "F8 bash confirm-record with redirect" "bash agent-agnostic/hooks/confirm-record.sh < f"
+fdeny "F8b sh confirm-record" "sh /abs/path/confirm-record.sh"
+fdeny "F10 bash -c redirect" "bash -c 'echo x > $CF'"
+fdeny "F11 python3 -c open write" "python3 -c \"open('$CF','w').write('{}')\""
+fdeny "F12 awk print redirect" "awk 'BEGIN{print 1 > \"$CF\"}'"
+fdeny "F13 variable path redirect" "p=$CF; echo x > \$p"
+fdeny "F14 cd into dir then redirect" "cd $W/.artifacts/confirmations && echo x > a.json"
+fdeny "F15 sh -c command substitution" "sh -c \"\$(printf 'confirm-record.sh')\""
+
+fallow "F9a cat confirm-record.sh" "cat agent-agnostic/hooks/confirm-record.sh"
+fallow "F9b git add confirm-record.sh" "git add agent-agnostic/hooks/confirm-record.sh"
+fallow "F9c git commit message and path" "git commit -m 'feat: confirm-record' -- agent-agnostic/hooks/confirm-record.sh"
+fallow "F9d ls confirmations dir" "ls $W/.artifacts/confirmations/"
+fallow "F9e grep -r confirmations dir" "grep -r x $W/.artifacts/confirmations/"
+
+fallow "F16a bash -c to scratch" "bash -c 'echo x > $SCR'"
+fallow "F16b python3 -c to scratch" "python3 -c \"open('$SCR','w').write('{}')\""
+fallow "F16c awk to scratch" "awk 'BEGIN{print 1 > \"$SCR\"}'"
+fallow "F16d variable path to scratch" "p=$SCR; echo x > \$p"
+
+fallow "F17a confirm-check test" "bash tests/confirm-check.test.sh"
+fallow "F17b push-pr-confirmation test" "bash tests/push-pr-confirmation.test.sh"
+fallow "F17c bash -n confirm-check.sh" "bash -n agent-agnostic/hooks/confirm-check.sh"
+fallow "F17d scope-writes test" "bash tests/scope-writes.test.sh"
+fallow "F17e shell guard test" "bash tests/lane-artifact-shell-guard.test.sh"
+fallow "F17f git commit confirm-record and confirm-check" "git commit -m 'feat(hooks): confirm-record and confirm-check' -- agent-agnostic/hooks/confirm-record.sh"
+
+fdeny_msg "F18a bash -n confirm-record.sh" "bash -n agent-agnostic/hooks/confirm-record.sh"
+fdeny "F18b bash confirm-record test" "bash tests/confirm-record.test.sh"
+fdeny "F18c heredoc commit mentioning confirm-record" "git commit -m \"\$(cat <<'EOF'${NL}feat: wire confirm-record${NL}EOF${NL})\""
+
 echo "$TOTAL_PASS passed, $TOTAL_FAIL failed"
 [ "$TOTAL_FAIL" -eq 0 ] || exit 1
 exit 0

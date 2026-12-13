@@ -181,6 +181,16 @@
             "timeout": 30
           }
         ]
+      },
+      {
+        "matcher": "Agent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/builder-launch-guard.sh",
+            "timeout": 30
+          }
+        ]
       }
     ],
     "PostToolUse": [
@@ -230,6 +240,16 @@
           {
             "type": "command",
             "command": "~/.claude/hooks/lane-bind-on-launch.sh",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/confirm-record.sh",
             "timeout": 30
           }
         ]

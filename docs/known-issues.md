@@ -266,6 +266,134 @@ the hooks are developed on, so no hook change in this repo is linted by it.
 **Status.** No plan. Installing it, and deciding whether smart-lint should run it on `*.sh`, is
 the follow-up.
 
+## `push-pr` could not take the user's confirmation inside a dae run
+
+**Limitation.** `push-pr` is `context: fork`, so it only hears the orchestrator, and an agent
+message is not the user's consent. Its `open-draft` and `finalize` stages each hold a
+conversational confirmation, so neither could finish inside a dae run. The fix keeps `push-pr` a
+fork:
+
+- The orchestrator asks the user with an `AskUserQuestion` whose text carries the tag
+  `[confirm action=<action> repo=<owner/name> branch=<branch> pr=<n|none> run-dir=<abs>]` and an
+  `Approve` option.
+- The `PostToolUse` hook `confirm-record.sh` writes the user's real answer to
+  `<run-dir>/confirmations/<action>.json`. It writes only for a main-session payload with no
+  pre-filled `answers`, a well-formed tag, and a run dir that holds `progress-log.md`.
+- `push-pr` runs `confirm-check.sh` before each outward action. It passes once for a fresh
+  (900 s default), matching, approved, unconsumed record, and only if exactly one real session
+  transcript, which it finds itself by `session_id`, holds the record's `tool_use_id` with the same
+  answer.
+- Forging is made harder: every role is denied Write/Edit under `.artifacts/**/confirmations/`,
+  and the shell guard denies any non-read-only command whose text names `confirmations` or
+  `confirm-record`.
+- Only `open-draft` creates a PR. `update` and `finalize` no longer retry a missing PR, and
+  `finalize` refuses and names `open-draft`.
+- Every push names the explicit refspec `<branch>:<branch>`, and `workflow-setup.sh` cuts new
+  branches with `--no-track` so no branch inherits the base as its upstream.
+
+Residual gaps, stated honestly:
+
+- The record is hard to forge but is not fake-proof against an agent with a shell. An interpreter
+  can write the record through a path built by string concatenation or a glob, and append a
+  matching line to the real session transcript. One interpreter call can do both. Denying every
+  non-read-only command that mentions `.claude/projects` was rejected because it would block
+  routine transcript reads.
+- The gate is `push-pr`'s own marked `confirm-check.sh` blocks, pinned by a doc-contract test. No
+  harness hook stops an unconfirmed `git push`, `gh pr create` or the draft-to-ready flip.
+  Making `pr-ready-hygiene-guard.sh` also require a record is a follow-up candidate.
+- The text deny also stops harmless commands that merely mention `confirmations` (for example
+  `echo confirmations`). The deny message names the read-only allowlist, so rephrase the command.
+- The hook's `tool_response` shape for `AskUserQuestion` is inferred from the transcript, not
+  documented. A post-install live probe checks it. If it differs, the recorder writes nothing and
+  publishing fails closed.
+- `finalize` pushes stragglers before it checks the confirmation, so only the PR-state step is
+  gated.
+- Next adopter: `comment-pr`. The scripts take the action as a parameter. A standalone
+  `comment-pr` has no run dir to hold a record, so where a record lives outside a dae run (the
+  report scratch dir, or a new harness-owned location needing a rule change) is open (O1).
+
+**Source.** `agent-agnostic/hooks/confirm-record.sh`, `confirm-check.sh`, `scope-writes.sh`,
+`lane-artifact-shell-guard.sh`, `workflow-setup.sh`; `agent-agnostic/skills/push-pr/SKILL.md`.
+
+**Status.** Fixed by `dae-run-gaps-12-12-26`, awaiting removal.
+
+## A planner routed around two hooks
+
+**Limitation.** Blocked by `pr-ready-hygiene-guard.sh` on a heredoc, a planner wrote the command
+to a scratch file and ran it. It then renamed the file off `.py` so `smart-test.sh` would not
+demand a test for it.
+
+**Source.** `agent-agnostic/hooks/pr-ready-hygiene-guard.sh`, `agent-agnostic/hooks/smart-test.sh`;
+seen in a `dae` planner run.
+
+**Status.** No plan. Closing it needs the shell guard or the planner's write scope to see a
+command run from a scratch file, and `smart-test.sh` to judge by content, not extension. Not in
+`dae-run-gaps-12-12-26`, which changes no code for it.
+
+## `plan-lifecycle.sh archive` accepted an empty spec
+
+**Limitation.** `spec_unfinished_rows` printed only non-final `S<n>` rows. A `spec.md` with no
+`## Specs` table, or a table with no rows, printed nothing, so `archive` moved the plan.
+`archive` now refuses such a dir and leaves it in place, and `--force-incomplete` does not bypass
+this refusal. An all-met spec, and a dir with no `spec.md`, archive as before.
+
+**Source.** `agent-agnostic/hooks/plan-lifecycle.sh`, `tests/plan-lifecycle.test.sh`.
+
+**Status.** Fixed by `dae-run-gaps-12-12-26`, awaiting removal.
+
+## `no-attribution-guard.sh` blocked read-only marker searches
+
+**Limitation.** In the publisher regex, `\b` let `merge` match `merge-base`, and after any
+publisher a marker anywhere in the command blocked it. So `git log -1 --format=%B | grep -ciE
+'<markers>'; git merge-base --is-ancestor origin/dev HEAD` exited 2. The guard now splits on
+subcommand boundaries and allows a read-only command that only names the markers as a search
+pattern. A search whose output is redirected, runs inside a command substitution in a publisher's
+argument, or feeds `git commit -F` is still blocked, as is every command that writes a marker into
+a commit, tag, merge, PR or issue.
+
+**Source.** `agent-agnostic/hooks/no-attribution-guard.sh`, `tests/no-attribution-guard.test.sh`.
+
+**Status.** Fixed by `dae-run-gaps-12-12-26`, awaiting removal.
+
+## A builder launch with no lane binding failed silently
+
+**Limitation.** `lane-bind-on-launch.sh` exited 0 silently when the dispatch prompt lacked an
+own-line `lane-id:` or `run-dir:`, or the run dir had no `progress-log.md`. The builder then failed
+late, when `scope-writes.sh` denied its contract write. All five lanes of `dae-spec-md` stalled
+this way. The fix:
+
+- `builder-launch-guard.sh` (`PreToolUse` on `Agent`) denies a `builder` launch inside a dae build
+  run when the prompt lacks either line or names a run dir with no `progress-log.md`. A build run
+  is a linked parent worktree holding `.artifacts/progress-log.md`; the main-checkout chat-run
+  marker does not count.
+- `lane-bind-on-launch.sh` exits 2 on an unbindable builder launch inside a run, as a backstop
+  for a guard that timed out, since a timed-out `PreToolUse` guard fails open.
+
+Residual gaps:
+
+- `-w none` runs keep their run dir in the main checkout, so neither the guard nor the backstop
+  covers their single builder lane. A missing field there still fails late.
+- Run detection scans path tokens in the prompt. A hand-written prompt that names no path inside
+  the run, launched from a session whose cwd is outside the repo, is not covered.
+
+**Source.** `agent-agnostic/hooks/builder-launch-guard.sh`, `lane-bind-on-launch.sh`,
+`agent-specific/claude/settings.json`.
+
+**Status.** Fixed by `dae-run-gaps-12-12-26`, awaiting removal.
+
+## Pre-`spec.md` plans fail the new validator
+
+**Limitation.** `agent-identity-write-scope-09-26-26`, `deep-analysis-skill-08-18-26`,
+`none-mode-parent-08-28-26` and the parked `pixel-art-review` run (worktree
+`.workflows/pixel-art-review`) have no `spec.md`. Each will fail `validate-plan.sh` at its next
+gate.
+
+**Source.** `agent-agnostic/hooks/validate-plan.sh`; first noted as R1 in
+`project-plans/completed/dae-spec-md-12-12-26.md`.
+
+**Status.** No plan. Closing it means adding a `spec.md` to each of the four, or retiring them;
+either is new work with its own run.
+
 ## `validate-report.sh --kind exit` rejects a report with no files
 
 **Limitation.** An exit report that lists no files under "Files touched" fails validation, so a verification-only lane that changes nothing cannot return a valid report as is. Workaround: list a placeholder bullet such as `- (none: verification only)`.

@@ -136,7 +136,8 @@ Each builder works in its own **child worktree** (`workflow-setup.sh --parent`)
 with its own `init-workspace`; on report, `dae` verifies the lane
 (`verify-scope.sh`), merges the child branch into the parent (a conflict IS a
 scope violation), updates the progress log with the lane's subphase outcomes,
-and pushes the parent (`push-pr --stage update` — no confirmation) BEFORE
+and pushes the parent (`push-pr --stage update` — no confirmation, and it never
+opens a PR; only `open-draft` does) BEFORE
 removing the lane's worktree/branch — cleanup waits for the push because the
 child is the only place a lane's work exists outside the parent's local
 history. The plan file itself is never touched at this event: `dae` writes
@@ -198,7 +199,9 @@ Bash, applying to a **consuming** project, not to `agentic` (except
 `sync-install.sh`):
 
 - Helpers (invoked, never wired): `workflow-setup.sh` (worktrees; types
-  `feature|bug|hotfix|docs|sync`; `--parent` children; `--reuse` resume),
+  `feature|bug|hotfix|docs|sync`; `--parent` children; `--reuse` resume; a new
+  parent or child branch is cut with `--no-track`, so it has no upstream and a
+  bare push can never target the base),
   `resolve-config.sh` (CLAUDE_* chain; its `env`-block parser is string- and
   brace-aware, so values containing `{}` such as `{port}` resolve), `resolve-type.sh` (the only reader of
   the type table `workflows.yaml`; prints resolved axes as `KEY=value`,
@@ -330,7 +333,20 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   `lane-bind-on-launch.sh` (`PostToolUse` on `Agent`; binds the launched
   builder's `agent_id` from the dispatch prompt's `lane-id:`/`run-dir:` lines,
   acting only on launches from the main session, i.e. `agent_id` absent; exit
-  2 on a bind failure), `lane-artifact-shell-guard.sh` (`PreToolUse` on
+  2 on a bind failure, and, inside a dae build run, on a builder launch it
+  cannot bind because the prompt lacks `lane-id:`/`run-dir:` or the run dir has
+  no `progress-log.md`), `builder-launch-guard.sh` (`PreToolUse` on `Agent`;
+  denies such a `builder` launch up front, so the backstop above only matters
+  when this guard timed out; a build run is a linked parent worktree holding
+  `.artifacts/progress-log.md`, so `-w none` runs get no guard),
+  `confirm-record.sh` (`PostToolUse` on `AskUserQuestion`; writes the user's
+  answer to a `[confirm action=… repo=… branch=… pr=… run-dir=…]`-tagged
+  question as `<run-dir>/confirmations/<action>.json`, only for a main-session
+  payload with no pre-filled answers and a run dir holding `progress-log.md`),
+  `confirm-check.sh` (invoked by `push-pr`, never wired; passes once for a
+  fresh, matching, approved, unconsumed record whose `tool_use_id` and answer
+  appear in the real session transcript it locates by `session_id`; the action
+  is a parameter, so `comment-pr` can adopt it), `lane-artifact-shell-guard.sh` (`PreToolUse` on
   `Bash`; denies shell writes to lane contracts/exit reports and, for every
   caller, to a run's `.artifacts/progress-log.md` (and the chat-run marker
   `<repo>/.artifacts/progress-log.md`) — the deny names `progress-log.sh
@@ -342,7 +358,9 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   is a lane-file shape, relative destinations are resolved through a
   tracked in-command cwd (seeded from the payload `cwd`, updated by `cd`/
   `pushd`, reset by `popd`, `cd -` and `cd ~`, subshell-scoped); interpreter
-  one-liners remain the accepted gap; it also denies shell writes by
+  one-liners remain the accepted gap; for every caller it also denies any
+  command off its read-only allowlist whose text names `confirmations` or
+  `confirm-record`; it also denies shell writes by
   `builder`, `coder` and `contract-tester` agents into a marked linked
   parent worktree), `parent-tree-guard.sh`
   (`PostToolUse` on `Bash`, on `Stop` and, in credit-only mode, on

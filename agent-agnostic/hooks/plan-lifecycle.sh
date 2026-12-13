@@ -92,6 +92,23 @@ spec_unfinished_rows() { # <spec.md> -> table rows whose status is not met/dropp
   done < "$1"
 }
 
+spec_row_count() { # <spec.md> -> number of S<n> rows under ## Specs
+  local row first in_specs=0 count=0
+  while IFS= read -r row; do
+    case "$row" in
+      "## Specs"*) in_specs=1; continue ;;
+      "## "*) in_specs=0; continue ;;
+    esac
+    [ "$in_specs" = 1 ] || continue
+    case "$row" in "|"*) : ;; *) continue ;; esac
+    first="${row#|}"; first="${first%%|*}"
+    first="${first#"${first%%[![:space:]]*}"}"; first="${first%"${first##*[![:space:]]}"}"
+    printf '%s' "$first" | grep -qE '^S[0-9]+$' || continue
+    count=$((count + 1))
+  done < "$1"
+  printf '%s\n' "$count"
+}
+
 KNOWN_KINDS="story plan-review code-review pr-review sync-report"
 PLAN_ID_RE='^[A-Za-z0-9][A-Za-z0-9-]*-[0-9]{2}-[0-9]{2}-[0-9]{2}$'
 
@@ -337,6 +354,10 @@ cmd_archive() {
         err "plan shipped nothing (all subphases dropped); use 'supersede' to remove it"
       fi
     fi
+  fi
+
+  if [ -f "$plan_dir/spec.md" ] && [ "$(spec_row_count "$plan_dir/spec.md")" -eq 0 ]; then
+    err "spec has no Specs rows (S<n>) under '## Specs'; add them to spec.md"
   fi
 
   if [ "$force_incomplete_set" != 1 ] && [ -f "$plan_dir/spec.md" ]; then

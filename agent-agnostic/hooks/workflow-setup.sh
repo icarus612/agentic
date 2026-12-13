@@ -239,7 +239,7 @@ elif git rev-parse --verify -q "$branch" >/dev/null; then
   fi
   reused=yes
 else
-  git worktree add "$path" -b "$branch" "$base" >/dev/null || err "git worktree add failed"
+  git worktree add --no-track "$path" -b "$branch" "$base" >/dev/null || err "git worktree add failed"
 fi
 
 # --- create the run dir (parent worktrees only) ------------------------------

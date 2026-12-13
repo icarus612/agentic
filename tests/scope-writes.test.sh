@@ -2016,6 +2016,59 @@ case67() {
 }
 case67
 
+forge_deny() {
+  local label="$1" tool="$2" agent_type="$3" parent target payload extra=""
+  parent=$(new_marked_worktree)
+  target="$parent/.artifacts/confirmations/push-pr-finalize.json"
+  [ -n "$agent_type" ] && extra=$(printf ',"agent_type":"%s"' "$agent_type")
+  payload=$(printf '{"tool_name": "%s", "file_path": "%s"%s}' "$tool" "$target" "$extra")
+  run_hook "$payload"
+  if [ "$CODE" -ne 2 ]; then
+    fail "$label -> exit 2" "code=$CODE out=[$OUT] err=[$ERR]"
+    return
+  fi
+  if ! printf '%s\n' "$ERR" | grep -qF -- "AskUserQuestion"; then
+    fail "$label -> stderr names AskUserQuestion" "err=[$ERR]"
+    return
+  fi
+  pass "$label -> exit 2, stderr names AskUserQuestion"
+}
+forge_deny "F1 Write, no agent_type, confirmation record" Write ""
+forge_deny "F1b Edit, no agent_type, confirmation record" Edit ""
+forge_deny "F1c NotebookEdit, no agent_type, confirmation record" NotebookEdit ""
+forge_deny "F2 Write, builder, confirmation record" Write builder
+forge_deny "F2b Edit, builder, confirmation record" Edit builder
+forge_deny "F3 Write, documenter, confirmation record" Write documenter
+forge_deny "F3b Edit, documenter, confirmation record" Edit documenter
+
+case_f3c() {
+  local label="F3c planner-role Write, confirmation record -> deny"
+  local parent payload
+  parent=$(new_marked_worktree_with_role "planner")
+  payload=$(printf '{"tool_name": "Write", "file_path": "%s"}' "$parent/.artifacts/confirmations/push-pr-open-draft.json")
+  run_hook "$payload"
+  if [ "$CODE" -ne 2 ]; then
+    fail "$label" "code=$CODE out=[$OUT] err=[$ERR]"
+    return
+  fi
+  pass "$label"
+}
+case_f3c
+
+case_f4() {
+  local label="F4 positive control: planner-role Write to .artifacts/explore-map-x-12-13-26.md -> allow"
+  local parent payload
+  parent=$(new_marked_worktree_with_role "planner")
+  payload=$(printf '{"tool_name": "Write", "file_path": "%s"}' "$parent/.artifacts/explore-map-x-12-13-26.md")
+  run_hook "$payload"
+  if [ "$CODE" -ne 0 ]; then
+    fail "$label" "code=$CODE out=[$OUT] err=[$ERR]"
+    return
+  fi
+  pass "$label"
+}
+case_f4
+
 # ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------

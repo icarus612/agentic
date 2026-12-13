@@ -8,7 +8,7 @@ payload=$(cat 2>/dev/null || true)
 [ -n "$payload" ] || exit 0
 
 fields=$(printf '%s' "$payload" | python3 -c '
-import json, os, re, sys
+import json, os, re, subprocess, sys
 
 try:
     d = json.load(sys.stdin)
@@ -22,10 +22,44 @@ if not isinstance(ti, dict) or ti.get("subagent_type") != "builder":
 prompt = ti.get("prompt")
 if not isinstance(prompt, str):
     sys.exit(0)
+def git_dir(path, flag):
+    try:
+        r = subprocess.run(
+            ["git", "-C", path, "rev-parse", "--path-format=absolute", flag],
+            capture_output=True, text=True, timeout=5)
+    except Exception:
+        return None
+    out = r.stdout.strip()
+    return os.path.realpath(out) if r.returncode == 0 and out else None
+
+def in_build_run(start):
+    cur = os.path.normpath(start)
+    while True:
+        if os.path.isfile(cur + "/.artifacts/progress-log.md"):
+            gd = git_dir(cur, "--git-dir")
+            common = git_dir(cur, "--git-common-dir")
+            return gd is not None and common is not None and gd != common
+        up = os.path.dirname(cur)
+        if up == cur:
+            return False
+        cur = up
+
+cands = []
+cwd = d.get("cwd")
+if isinstance(cwd, str) and cwd.startswith("/"):
+    cands.append(cwd)
+cands += re.findall(r"/[^\s\"\x27`<>|;&()]+", prompt)
+in_run = any(in_build_run(c) for c in cands)
+
+def bail(why):
+    if in_run:
+        print("!" + why)
+    sys.exit(0)
+
 lane = re.search(r"^lane-id:[ \t]*(l[0-9]+)[ \t]*$", prompt, re.M)
 run = re.search(r"^run-dir:[ \t]*(/\S+)[ \t]*$", prompt, re.M)
 if not lane or not run:
-    sys.exit(0)
+    bail("the prompt lacks a valid lane-id / run-dir line")
 
 resp = d.get("tool_response")
 agent = ""
@@ -38,10 +72,16 @@ if not agent:
 if not agent:
     sys.exit(0)
 if not os.path.isfile(os.path.join(run.group(1), "progress-log.md")):
-    sys.exit(0)
+    bail("run-dir " + run.group(1) + " has no progress-log.md")
 print("\t".join([run.group(1), lane.group(1), agent]))
 ' 2>/dev/null) || exit 0
 [ -n "$fields" ] || exit 0
+
+if [ "${fields:0:1}" = "!" ]; then
+  echo "lane-bind-on-launch: a builder launched inside a dae build run was not bound (${fields:1})." >&2
+  echo "The launch slipped past builder-launch-guard. Bind manually: lane-bind.sh <run-dir> <lane-id> <agentId>" >&2
+  exit 2
+fi
 
 IFS=$'\t' read -r rundir lane agent <<< "$fields"
 

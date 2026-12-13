@@ -1320,6 +1320,54 @@ else
   fail "60: archive moves plan.md to completed/ and removes race-review.md" "code=$CODE out=[$OUT] err=[$ERR]"
 fi
 
+# empty_spec_case <label> <spec-body> [extra archive args...] -- refuses, tree unchanged, stderr names missing rows.
+empty_spec_case() {
+  local label="$1" body="$2"
+  shift 2
+  new_spec_repo '`met`'
+  printf '%b' "$body" >"$SPEC_PD/sp-01-01-26/spec.md"
+  git -C "$SPEC_ROOT" add -A
+  git -C "$SPEC_ROOT" commit -q -m "empty spec"
+  local before after
+  before=$(tree_fingerprint "$SPEC_PD")
+  run_script archive "$SPEC_PD/sp-01-01-26" "$@" --root "$SPEC_ROOT" --plans-dir "$SPEC_PD"
+  after=$(tree_fingerprint "$SPEC_PD")
+  if [ "$CODE" -ne 0 ] && [ "$before" = "$after" ] && [ -f "$SPEC_PD/sp-01-01-26/spec.md" ] \
+     && [ ! -e "$SPEC_PD/completed/sp-01-01-26.md" ] && [ ! -e "$SPEC_PD/completed/sp-01-01-26.spec.md" ]; then
+    pass "$label"
+  else
+    fail "$label" "code=$CODE out=[$OUT] err=[$ERR]"
+  fi
+}
+
+empty_spec_case "61: archive refuses a spec.md with no Specs section" '# Spec: job\n'
+empty_spec_case "62: archive refuses a Specs table with header and separator only" '# Spec: job\n\n## Specs\n\n| ID | Spec | Status |\n|----|------|--------|\n'
+empty_spec_case "63: archive refuses a Specs table whose IDs are not S<n>" '# Spec: job\n\n## Specs\n\n| ID | Spec | Status |\n|----|------|--------|\n| X1 | thing | `met` |\n'
+
+empty_spec_case "64: refusal for a spec.md with no Specs rows" '# Spec: job\n'
+if printf '%s' "$ERR" | grep -q 'no Specs rows' && ! printf '%s' "$ERR" | grep -q 'not met/dropped'; then
+  pass "64b: stderr says 'no Specs rows' and not the open-row message"
+else
+  fail "64b: stderr says 'no Specs rows' and not the open-row message" "err=[$ERR]"
+fi
+
+empty_spec_case "65: --force-incomplete does not bypass the no-Specs-rows refusal" '# Spec: job\n' --force-incomplete "reason"
+if printf '%s' "$ERR" | grep -q 'no Specs rows'; then
+  pass "65b: forced refusal still names no Specs rows"
+else
+  fail "65b: forced refusal still names no Specs rows" "err=[$ERR]"
+fi
+
+spec_archive_case "66: positive control, all-met spec archives" ok '`met`' '`met`'
+
+new_spec_repo '`open`'
+run_script archive "$SPEC_PD/sp-01-01-26" --force-incomplete "reason" --root "$SPEC_ROOT" --plans-dir "$SPEC_PD"
+if [ "$CODE" -eq 0 ] && [ -f "$SPEC_PD/completed/sp-01-01-26.spec.md" ] && [ ! -e "$SPEC_PD/sp-01-01-26" ]; then
+  pass "67: positive control, --force-incomplete with an open row archives"
+else
+  fail "67: positive control, --force-incomplete with an open row archives" "code=$CODE out=[$OUT] err=[$ERR]"
+fi
+
 # ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------
