@@ -655,6 +655,46 @@ deny_case "case 27 third segment" 'gh pr view 7 --json state && echo "gh pr read
 deny_case "case 27 two mentions" 'echo "gh pr ready" && echo "gh pr ready"'
 deny_case "case 27 view with web" 'gh pr view 7 --web; echo "gh pr ready"'
 
+# 28
+passes_case "case 28 echo ready word" 'echo already done'
+passes_case "case 28 grep ready" 'grep -n ready file'
+passes_case "case 28 git log grep" 'git log | grep high'
+passes_case "case 28 heredoc commit message" $'git commit -F - <<EOF\nfix: ready for review\nEOF'
+passes_case "case 28 gh pr list" 'gh pr list --state open'
+
+script_case() {
+  local label="$1" body="$2" invoke="$3" want="$4" f
+  f=$(mktemp "$TMP_ROOT/script.XXXXXX.sh")
+  printf '%s\n' "$body" >"$f"
+  mk_repo
+  reset_case
+  run_guard "${invoke//@F@/$f}" "$REPO"
+  expect_code "$label" "$want"
+  [ "$want" -eq 2 ] && expect_err "$label" "write the flip plainly"
+  expect_log_empty "$label"
+}
+
+script_case "case 28 bash script" 'gh pr ready 5' 'bash @F@' 2
+script_case "case 28 sh script" 'gh pr ready 5' 'sh @F@' 2
+script_case "case 28 source script" 'gh pr ready 5' 'source @F@' 2
+script_case "case 28 dot script" 'gh pr ready 5' '. @F@' 2
+script_case "case 28 script with global flag" 'gh -R acme/widgets pr ready 5' 'bash @F@' 2
+script_case "case 28 script variable gh" '$GH pr ready 5' 'bash @F@' 2
+script_case "case 28 script no flip" 'echo hello' 'bash @F@' 0
+script_case "case 28 script mentions only" 'echo already done' 'bash @F@' 0
+
+deny_case "case 28 variable gh" '$GH pr ready 12'
+deny_case "case 28 backtick which gh" '`which gh` pr ready 5'
+
+for flipcmd in 'gh -R other/thing pr ready 6' 'gh --repo other/thing pr ready 6'; do
+  mk_repo
+  reset_case
+  put_view 6 6 "$OTHER_URL" feat-other "$FAKE_OID" main
+  put_diff 6 "$CO"
+  run_guard "$flipcmd" "$REPO"
+  expect_code "case 28 [$flipcmd] dirty" 2
+done
+
 echo
 echo "passed=$TOTAL_PASS failed=$TOTAL_FAIL"
 [ "$TOTAL_FAIL" -eq 0 ]

@@ -668,6 +668,62 @@ else
     "code=$CODE out=[$OUT] err=[$ERR]"
 fi
 
+write_none_report() {
+  cat >"$1" <<'EOF'
+# l1 exit report
+
+## Files touched
+- none
+
+## Evidence
+- nothing to change
+EOF
+}
+
+# --- 10a: empty lane diff passes
+c10a_wt=$(new_git_worktree)
+c10a_base=$(git -C "$c10a_wt" rev-parse HEAD)
+c10a_report=$(new_scratch)/none-exit.md
+write_none_report "$c10a_report"
+
+run_script "$SCRIPT_VERIFY" "$c10a_wt" "$c10a_base" --report "$c10a_report"
+if [ "$CODE" -eq 0 ] && ! printf '%s\n%s\n' "$OUT" "$ERR" | grep -q '^FAIL:'; then
+  pass "27: '- none' report with empty lane diff passes"
+else
+  fail "27: '- none' report with empty lane diff passes" "code=$CODE out=[$OUT] err=[$ERR]"
+fi
+
+# --- 10b: non-empty diff reports the unclaimed file
+c10b_wt=$(new_git_worktree)
+c10b_base=$(git -C "$c10b_wt" rev-parse HEAD)
+mkdir -p "$c10b_wt/a"
+printf 'q\n' >"$c10b_wt/a/stray.sh"
+commit_all "$c10b_wt" "add stray file"
+c10b_report=$(new_scratch)/none-exit.md
+write_none_report "$c10b_report"
+
+run_script "$SCRIPT_VERIFY" "$c10b_wt" "$c10b_base" --report "$c10b_report"
+if [ "$CODE" -ne 0 ] && printf '%s\n%s\n' "$OUT" "$ERR" | grep -qF "a/stray.sh"; then
+  pass "28: '- none' report with non-empty lane diff fails and names the unclaimed file"
+else
+  fail "28: '- none' report with non-empty lane diff fails and names the unclaimed file" "code=$CODE out=[$OUT] err=[$ERR]"
+fi
+
+# --- 10c: a real file literally named "none" is not claimed by "- none"
+c10c_wt=$(new_git_worktree)
+c10c_base=$(git -C "$c10c_wt" rev-parse HEAD)
+printf 'n\n' >"$c10c_wt/none"
+commit_all "$c10c_wt" "add file named none"
+c10c_report=$(new_scratch)/none-exit.md
+write_none_report "$c10c_report"
+
+run_script "$SCRIPT_VERIFY" "$c10c_wt" "$c10c_base" --report "$c10c_report"
+if [ "$CODE" -ne 0 ] && printf '%s\n%s\n' "$OUT" "$ERR" | grep -qE "(^|[^a-z])none"; then
+  pass "29: '- none' claims no path named 'none'; changed file 'none' stays unclaimed"
+else
+  fail "29: '- none' claims no path named 'none'; changed file 'none' stays unclaimed" "code=$CODE out=[$OUT] err=[$ERR]"
+fi
+
 # ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------

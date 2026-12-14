@@ -21,10 +21,6 @@ print((d.get("tool_input") or {}).get("command") or "")
 [ -n "$cmd" ] || exit 0
 
 cmd=${cmd//$'\\\n'/}
-norm=$(printf '%s' "$cmd" | tr -d "\"'\\\\")
-case "$norm" in *ready*) ;; *) exit 0 ;; esac
-case "$norm" in *gh*|*'$'*|*'`'*) ;; *) exit 0 ;; esac
-
 payload_cwd=$(printf '%s' "$payload" | python3 -c '
 import json, sys
 try: d = json.load(sys.stdin)
@@ -35,6 +31,112 @@ startdir="${payload_cwd:-$PWD}"
 
 SEP=$'\x1f'
 HINT="write the flip plainly, for example: gh pr ready <n> -R <owner>/<repo>"
+
+printf '%s' "$cmd" | START="$startdir" python3 -c '
+import os, re, sys
+cmd = sys.stdin.read()
+start = os.environ["START"]
+RUNNERS = ("bash", "sh", "zsh", "dash", "source", ".")
+
+def wild(token):
+    return "$" in token
+
+def collapse(text):
+    out = []
+    inners = []
+    n = len(text)
+    i = 0
+    while i < n:
+        c = text[i]
+        if c == "$" and text[i + 1:i + 2] in ("(", "{"):
+            opener = text[i + 1]
+            closer = ")" if opener == "(" else "}"
+            depth = 1
+            j = i + 2
+            while j < n and depth:
+                if text[j] == opener:
+                    depth += 1
+                elif text[j] == closer:
+                    depth -= 1
+                j += 1
+            inners.append(text[i + 2:j - 1] if depth == 0 else text[i + 2:])
+            out.append("$S")
+            i = j
+        elif c == "\x60":
+            j = text.find("\x60", i + 1)
+            inners.append(text[i + 1:] if j < 0 else text[i + 1:j])
+            out.append("$S")
+            i = n if j < 0 else j + 1
+        else:
+            out.append(c)
+            i += 1
+    return "".join(out), inners
+
+def has_flip(text):
+    text = re.sub(r"[\"\x27\\\\]", "", text)
+    collapsed, inners = collapse(text)
+    toks = [t for t in re.split(r"[\s;&|(){}]+", collapsed) if t]
+    for j, t in enumerate(toks):
+        if not (os.path.basename(t) == "gh" or wild(t)):
+            continue
+        k = j + 1
+        while k < len(toks):
+            a = toks[k]
+            if a in ("-R", "--repo"):
+                k += 2
+            elif a.startswith("--repo=") or (a.startswith("-R") and len(a) > 2):
+                k += 1
+            else:
+                break
+        if k + 1 < len(toks) and (toks[k] == "pr" or wild(toks[k])) and (toks[k + 1] == "ready" or wild(toks[k + 1])):
+            return True
+    return any(has_flip(inner) for inner in inners)
+
+def scripts(text):
+    found = []
+    for seg in re.split(r"[;&|\n()]+", text):
+        words = [w for w in re.sub(r"[\"\x27]", "", seg).split() if w]
+        while words and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]):
+            words.pop(0)
+        if not words:
+            continue
+        head = words[0]
+        if os.path.basename(head) in RUNNERS:
+            rest = [w for w in words[1:] if not w.startswith("-")]
+            if rest:
+                found.append(rest[0])
+        elif "/" in head:
+            found.append(head)
+    return found
+
+if has_flip(cmd):
+    sys.exit(10)
+for path in scripts(cmd):
+    full = os.path.normpath(os.path.join(start, os.path.expanduser(path)))
+    try:
+        if not os.path.isfile(full) or os.path.getsize(full) > 1048576:
+            continue
+        with open(full, errors="replace") as fh:
+            body = fh.read()
+    except OSError:
+        continue
+    if has_flip(body):
+        sys.exit(11)
+sys.exit(20)
+' 2>/dev/null
+gate_rc=$?
+case "$gate_rc" in
+  10) ;;
+  11)
+    {
+      echo "pr-ready-hygiene-guard: BLOCKED - a script run by this command flips a PR to ready."
+      echo "  $HINT"
+    } >&2
+    exit 2
+    ;;
+  20) exit 0 ;;
+  *) ;;
+esac
 ALLOWED="allowed: a plain flip (optionally after cd <dir> &&, with redirects, chained only to gh pr view), or a single echo/printf/grep/rg/git commit/git log/gh pr create/gh pr edit/progress-log.sh command"
 
 # One record per evaluated invocation: kind SEP selector SEP repo SEP dir SEP text.

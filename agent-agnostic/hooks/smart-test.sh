@@ -915,6 +915,19 @@ run_javascript_tests() {
 # MAIN EXECUTION
 # ============================================================================
 
+# Prints python|node for an extensionless file whose shebang names that runtime
+shebang_runtime() {
+    local file="$1"
+    local first_line=""
+    [[ "$(basename "$file")" == *.* ]] && return 0
+    [[ -f "$file" ]] || return 0
+    IFS= read -r first_line < "$file" || true
+    case "$first_line" in
+        "#!"*python*) echo python ;;
+        "#!"*node*) echo node ;;
+    esac
+}
+
 # Determine file type and run appropriate tests
 main() {
     # Print header
@@ -932,6 +945,13 @@ main() {
     elif [[ "$FILE_PATH" =~ \.py$ ]]; then
         run_python_tests "$FILE_PATH" || failed=1
     elif [[ "$FILE_PATH" =~ \.[jt]sx?$ ]]; then
+        run_javascript_tests "$FILE_PATH" || failed=1
+    elif [[ -n "$(shebang_runtime "$FILE_PATH")" ]] && should_skip_test_requirement "$FILE_PATH"; then
+        log_info "Skipping tests for $FILE_PATH (matches skip patterns)"
+        exit 0
+    elif [[ "$(shebang_runtime "$FILE_PATH")" == "python" ]]; then
+        run_python_tests "$FILE_PATH" || failed=1
+    elif [[ "$(shebang_runtime "$FILE_PATH")" == "node" ]]; then
         run_javascript_tests "$FILE_PATH" || failed=1
     else
         # No tests for this file type or not a recognized project
