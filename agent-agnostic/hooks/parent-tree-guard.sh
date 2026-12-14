@@ -17,27 +17,9 @@
 #   ARTIFACT afterwards — the git status of the run's marked PARENT
 #   worktree — and denies if that status shows a product-file change.
 #
-#   Roles come from the harness `agent_type`; run detection and role/root
-#   resolution are shared verbatim with scope-writes.sh (see its header).
-#
-#   Role table (same roles/roots as scope-writes.sh, inverted for a
-#   git-status offender check rather than a single-path allow/deny):
-#     - `orchestrator` (no recognized `agent_type`, linked parent
-#       worktree): clean only if under plans_root AND its basename matches
-#       `*-review.md` or is exactly `sync-report.md`; anything else is an
-#       offender.
-#     - `builder`/`coder`/`contract-tester`: every path is an offender outside
-#       a lane root; at one, only plans_root/docs_root paths are.
-#     - `planner`: clean only if under plans_root; anything else (docs,
-#       product, everything) is an offender.
-#     - `scratch` (anything but a documenter at a main checkout marked
-#       root — a `ship: chat` run's scratch marker): clean only if under
-#       `$marked/.artifacts`; anything else (a product file at the marked
-#       root, for instance) is an offender — matching scope-writes.sh's own
-#       scratch allow-list exactly.
-#     - `documenter`: clean under docs_root, or exactly `plan.md` or
-#       `spec.md` under plans_root; else an offender.
-#
+#   Roles and roots come from scope-writes.sh's shared helpers; each role's
+#   allowed set is the same, applied to every `git status` path as an offender check.
+
 #   Plans/docs ledger: verdicts stick to (hash, path); planner/documenter `src`
 #   lines are inherited under plans_root; Write-family payloads only credit it.
 
@@ -81,9 +63,7 @@ tool_name=$(sfield tool_name)
 source "$hookdir/dae-run-detect.sh"
 
 # find_parent_worktree <start-path>
-# Prints the nearest enclosing dae run parent worktree (or a main-checkout
-# marked root) and returns 0, or returns 1 with nothing printed. Pure string
-# ascent, so a not-yet-existing <start-path> is fine.
+# Prints the nearest enclosing run parent worktree or marked root, else returns 1.
 find_parent_worktree() {
   local dir
   dir=$(realpath -m -- "$1" 2>/dev/null) || dir="$1"
@@ -99,11 +79,7 @@ find_parent_worktree() {
 }
 
 # find_lane_root <start-path>
-# A lane's child worktree is named "<parent-name>-l<n>" and is a SIBLING of
-# its parent, so find_parent_worktree's ascent cannot reach the parent from
-# inside it. Walks ancestors, matches the lane-suffix shape, and confirms the
-# sibling is a dae run parent. Prints the CHILD's own directory (its local
-# plans/docs paths are the ones that collide on merge-back).
+# A lane child "<parent-name>-l<n>" is a SIBLING of its parent; prints the child's own dir.
 find_lane_root() {
   local dir base sib
   dir=$(realpath -m -- "$1" 2>/dev/null) || dir="$1"
@@ -122,13 +98,8 @@ find_lane_root() {
 }
 
 # resolve_role <marked-root> <is-lane: 0|1> [agent_type]
-# The role comes only from the harness-supplied agent_type (stdin, not
-# forgeable from inside the tree) and the root's topology; no file is read.
-#   main checkout marked root: scratch (documenter excepted)
-#   documenter|planner|committee: that role
-#   builder|coder|contract-tester: builder
-#   anything else: builder at a lane root, orchestrator at a linked parent
-# A lane root with a more restrictive agent_type keeps that role.
+# Role from the harness agent_type and root topology only; main checkout is scratch.
+# Unrecognized agent: builder at a lane root, orchestrator at a linked parent.
 resolve_role() {
   local marked="$1" is_lane="$2" agent_type="${3:-}" gd gcd main_checkout=0
   gd=$(git -C "$marked" rev-parse --path-format=absolute --git-dir 2>/dev/null) || gd=""
@@ -152,10 +123,7 @@ resolve_role() {
 }
 
 # resolve_root_dir <VAR> <default> <marked-worktree> [--expect path]
-# Prints an absolute, realpath -m'd path. Never fails the caller: on any
-# resolve-config.sh error (rejected value, missing script, anything) it
-# falls back to <default> joined the same way — fail OPEN, never deny
-# because config resolution had a problem.
+# Prints an absolute path; on any resolve-config.sh error falls back to <default> (fail OPEN).
 resolve_root_dir() {
   local var="$1" default="$2" root="$3"; shift 3
   local raw
