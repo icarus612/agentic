@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# PreToolUse on AskUserQuestion: for a [plan-gate plan=<abs path>]-tagged question whose plan has a pre-syllabus
-# `> [!WARNING]` block, prints a systemMessage banner naming the listed subphases. Never blocks, exit 0 always.
+# PreToolUse on AskUserQuestion: banner for a [plan-gate plan=<path>] question whose plan has a WARNING block.
+# Never blocks; always exit 0.
 set -uo pipefail
 
 payload=$(cat 2>/dev/null || true)
