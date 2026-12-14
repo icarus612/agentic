@@ -978,6 +978,300 @@ case19() {
 }
 case19
 
+run_setup_timeout() {
+  local repo="$1" home="$2"
+  shift 2
+  local out_f err_f
+  out_f=$(mktemp)
+  err_f=$(mktemp)
+  ( cd "$repo" && HOME="$home" timeout 5 "$SCRIPT" "$@" ) </dev/null >"$out_f" 2>"$err_f"
+  CODE=$?
+  OUT=$(cat "$out_f")
+  ERR=$(cat "$err_f")
+  rm -f "$out_f" "$err_f"
+}
+
+# make_origin_repo <repo> <origin> -- fixture repo with a bare origin holding main
+make_origin_repo() {
+  local repo="$1" origin="$2"
+  step "git init --bare origin" git init -q --bare -b main "$origin" || return 1
+  init_repo "$repo" || return 1
+  step "git remote add origin" git -C "$repo" remote add origin "$origin" || return 1
+  step "git push origin main" git -C "$repo" push -q origin main || return 1
+  return 0
+}
+
+# advance_origin <origin> <file> -- push one new commit to origin main from a throwaway clone
+advance_origin() {
+  local origin="$1" file="$2" clone
+  clone=$(new_scratch)
+  step "clone origin" git clone -q "$origin" "$clone/c" || return 1
+  printf '%s\n' "$file" >"$clone/c/$file" || return 1
+  step "add" git -C "$clone/c" add "$file" || return 1
+  step "commit" git -C "$clone/c" -c user.email=t@example.com -c user.name=T commit -q -m "origin ahead: $file" || return 1
+  step "push" git -C "$clone/c" push -q origin main || return 1
+  return 0
+}
+
+# Case 20: value flag given last with no value -> usage error, exit 1, no hang
+case20() {
+  local repo home flag
+  repo=$(new_scratch)
+  home=$(new_scratch)
+  init_repo "$repo" || { fail "20: setup" "$CURRENT_SETUP_ERR"; return; }
+  for flag in --name --base --type --parent; do
+    local label="20: $flag last with no value -> exit 1, stderr, no hang"
+    if [ "$flag" = "--name" ]; then
+      run_setup_timeout "$repo" "$home" "$flag"
+    else
+      run_setup_timeout "$repo" "$home" --name case20 "$flag"
+    fi
+    if [ "$CODE" -eq 124 ]; then
+      fail "$label" "timed out (hang)"
+    elif [ "$CODE" -ne 1 ]; then
+      fail "$label" "code=$CODE out=[$OUT] err=[$ERR]"
+    elif [ -z "$ERR" ]; then
+      fail "$label" "stderr empty"
+    else
+      pass "$label"
+    fi
+  done
+}
+case20
+
+# Case 21: origin ahead of local main -> cut from origin/main tip
+case21() {
+  local label="21: no --parent, origin ahead -> cut from origin/main, local main unchanged"
+  local repo home origin main_before tip path
+  repo=$(new_scratch)
+  home=$(new_scratch)
+  origin=$(new_scratch)
+  make_origin_repo "$repo" "$origin" || { fail "$label" "$CURRENT_SETUP_ERR"; return; }
+  advance_origin "$origin" case21-new.txt || { fail "$label" "$CURRENT_SETUP_ERR"; return; }
+  tip=$(git -C "$origin" rev-parse main)
+  main_before=$(git -C "$repo" rev-parse main)
+  if [ "$tip" = "$main_before" ]; then
+    fail "$label" "fixture broken: origin not ahead"
+    return
+  fi
+
+  run_setup "$repo" "$home" --name case21 --base main
+  if [ "$CODE" -ne 0 ]; then
+    fail "$label -> exit 0" "code=$CODE out=[$OUT] err=[$ERR]"
+    return
+  fi
+  path=$(get_field "$OUT" "WORKTREE: ")
+  if [ "$(git -C "$repo" rev-parse main)" != "$main_before" ]; then
+    fail "$label -> local main unchanged" "now=$(git -C "$repo" rev-parse main) before=$main_before"
+    return
+  fi
+  if [ "$(git -C "$repo" rev-parse refs/remotes/origin/main)" != "$tip" ]; then
+    fail "$label -> refs/remotes/origin/main fetched to tip" "got=$(git -C "$repo" rev-parse refs/remotes/origin/main) tip=$tip"
+    return
+  fi
+  if ! git -C "$repo" merge-base --is-ancestor "$tip" feature/case21 \
+     || [ "$(git -C "$repo" merge-base feature/case21 "$tip")" != "$tip" ]; then
+    fail "$label -> branch contains origin/main tip" "tip=$tip"
+    return
+  fi
+  if git -C "$repo" rev-parse -q --verify "feature/case21~1" >/dev/null 2>&1 \
+     && [ "$(git -C "$repo" rev-parse feature/case21)" != "$tip" ] \
+     && [ "$(git -C "$repo" rev-parse feature/case21~1)" != "$tip" ]; then
+    fail "$label -> parent commit is origin/main tip" "branch=$(git -C "$repo" rev-parse feature/case21)"
+    return
+  fi
+  if [ ! -f "$path/case21-new.txt" ]; then
+    fail "$label -> worktree has origin-only file" "path=[$path]"
+    return
+  fi
+  pass "$label"
+}
+case21
+
+# Case 22: no remote -> succeeds, warns on stderr, cut from local base
+case22() {
+  local label="22: no remote -> exit 0, warning on stderr, cut from local main"
+  local repo home main_tip path
+  repo=$(new_scratch)
+  home=$(new_scratch)
+  init_repo "$repo" || { fail "$label" "$CURRENT_SETUP_ERR"; return; }
+  main_tip=$(git -C "$repo" rev-parse main)
+
+  run_setup "$repo" "$home" --name case22 --base main
+  if [ "$CODE" -ne 0 ]; then
+    fail "$label -> exit 0" "code=$CODE out=[$OUT] err=[$ERR]"
+    return
+  fi
+  if [ -z "$ERR" ]; then
+    fail "$label -> warning on stderr" "stderr empty"
+    return
+  fi
+  if ! git -C "$repo" merge-base --is-ancestor "$main_tip" feature/case22; then
+    fail "$label -> branch based on local main" "main_tip=$main_tip"
+    return
+  fi
+  pass "$label"
+}
+case22
+
+# Case 23: fetch fails, stale origin/main present -> warns, uses it
+case23() {
+  local label="23: fetch failure with origin/main present -> warns, cut from origin/main"
+  local repo home origin stale_tip
+  repo=$(new_scratch)
+  home=$(new_scratch)
+  origin=$(new_scratch)
+  make_origin_repo "$repo" "$origin" || { fail "$label" "$CURRENT_SETUP_ERR"; return; }
+  stale_tip=$(git -C "$repo" rev-parse refs/remotes/origin/main)
+  printf 'local-only\n' >"$repo/local-only.txt"
+  step "add" git -C "$repo" add local-only.txt || { fail "$label" "$CURRENT_SETUP_ERR"; return; }
+  step "commit local main ahead" git -C "$repo" commit -q -m "local ahead" || { fail "$label" "$CURRENT_SETUP_ERR"; return; }
+  step "break remote url" git -C "$repo" remote set-url origin "$repo/does-not-exist.git" || { fail "$label" "$CURRENT_SETUP_ERR"; return; }
+
+  run_setup "$repo" "$home" --name case23 --base main
+  if [ "$CODE" -ne 0 ]; then
+    fail "$label -> exit 0" "code=$CODE out=[$OUT] err=[$ERR]"
+    return
+  fi
+  if [ -z "$ERR" ]; then
+    fail "$label -> warning on stderr" "stderr empty"
+    return
+  fi
+  if [ "$(git -C "$repo" rev-parse feature/case23)" != "$stale_tip" ] \
+     && [ "$(git -C "$repo" merge-base feature/case23 "$stale_tip")" != "$stale_tip" ]; then
+    fail "$label -> branch contains origin/main" "stale_tip=$stale_tip"
+    return
+  fi
+  if git -C "$repo" merge-base --is-ancestor "$(git -C "$repo" rev-parse main)" feature/case23; then
+    fail "$label -> branch NOT cut from local main" "contains local-only commit"
+    return
+  fi
+  pass "$label"
+}
+case23
+
+# Case 24: fetch fails, no origin/main ref -> warns, local main
+case24() {
+  local label="24: fetch failure, no origin/main -> warns, cut from local main"
+  local repo home main_tip
+  repo=$(new_scratch)
+  home=$(new_scratch)
+  init_repo "$repo" || { fail "$label" "$CURRENT_SETUP_ERR"; return; }
+  step "add bogus origin" git -C "$repo" remote add origin "$repo/does-not-exist.git" || { fail "$label" "$CURRENT_SETUP_ERR"; return; }
+  main_tip=$(git -C "$repo" rev-parse main)
+
+  run_setup "$repo" "$home" --name case24 --base main
+  if [ "$CODE" -ne 0 ]; then
+    fail "$label -> exit 0" "code=$CODE out=[$OUT] err=[$ERR]"
+    return
+  fi
+  if [ -z "$ERR" ]; then
+    fail "$label -> warning on stderr" "stderr empty"
+    return
+  fi
+  if ! git -C "$repo" merge-base --is-ancestor "$main_tip" feature/case24; then
+    fail "$label -> branch based on local main" "main_tip=$main_tip"
+    return
+  fi
+  pass "$label"
+}
+case24
+
+# Case 25: --reuse merges origin/main, not local main
+case25() {
+  local label="25: --reuse merges origin/main, local main unchanged"
+  local repo home origin path main_before
+  repo=$(new_scratch)
+  home=$(new_scratch)
+  origin=$(new_scratch)
+  make_origin_repo "$repo" "$origin" || { fail "$label" "$CURRENT_SETUP_ERR"; return; }
+
+  run_setup "$repo" "$home" --name case25 --base main
+  if [ "$CODE" -ne 0 ]; then
+    fail "$label (prereq: fresh create)" "code=$CODE out=[$OUT] err=[$ERR]"
+    return
+  fi
+  path=$(get_field "$OUT" "WORKTREE: ")
+  advance_origin "$origin" case25-new.txt || { fail "$label" "$CURRENT_SETUP_ERR"; return; }
+  main_before=$(git -C "$repo" rev-parse main)
+
+  run_setup "$repo" "$home" --name case25 --base main --reuse
+  if [ "$CODE" -ne 0 ]; then
+    fail "$label -> exit 0" "code=$CODE out=[$OUT] err=[$ERR]"
+    return
+  fi
+  if ! has_exact_line "$OUT" "REUSED: yes"; then
+    fail "$label -> REUSED: yes" "out=[$OUT]"
+    return
+  fi
+  if [ ! -f "$path/case25-new.txt" ]; then
+    fail "$label -> origin-only file merged into worktree" "path=[$path]"
+    return
+  fi
+  if [ "$(git -C "$repo" rev-parse main)" != "$main_before" ]; then
+    fail "$label -> local main unchanged" "now=$(git -C "$repo" rev-parse main)"
+    return
+  fi
+  pass "$label"
+}
+case25
+
+# Case 26: --parent <type>/<n> without --type derives the type
+case26() {
+  local label="26: --parent bug/x --name x-l1 -> branch bug/x-l1"
+  local repo home path branch
+  repo=$(new_scratch)
+  home=$(new_scratch)
+  init_repo "$repo" || { fail "$label" "$CURRENT_SETUP_ERR"; return; }
+  step "create parent bug/x" git -C "$repo" branch bug/x main || { fail "$label" "$CURRENT_SETUP_ERR"; return; }
+
+  run_setup "$repo" "$home" --parent bug/x --name x-l1
+  if [ "$CODE" -ne 0 ]; then
+    fail "$label -> exit 0" "code=$CODE out=[$OUT] err=[$ERR]"
+    return
+  fi
+  path=$(get_field "$OUT" "WORKTREE: ")
+  branch=$(git -C "$path" rev-parse --abbrev-ref HEAD 2>/dev/null)
+  if [ "$branch" != "bug/x-l1" ]; then
+    fail "$label -> worktree on bug/x-l1" "branch=[$branch]"
+    return
+  fi
+  if git -C "$repo" show-ref --verify --quiet refs/heads/feature/x-l1; then
+    fail "$label -> no feature/x-l1 created" "feature/x-l1 exists"
+    return
+  fi
+  pass "$label"
+}
+case26
+
+# Case 27: --parent bug/x --type feature -> usage error
+case27() {
+  local label="27: --parent bug/x --type feature -> exit 1, nothing created"
+  local repo home
+  repo=$(new_scratch)
+  home=$(new_scratch)
+  init_repo "$repo" || { fail "$label" "$CURRENT_SETUP_ERR"; return; }
+  step "create parent bug/x" git -C "$repo" branch bug/x main || { fail "$label" "$CURRENT_SETUP_ERR"; return; }
+
+  run_setup_timeout "$repo" "$home" --parent bug/x --type feature --name x-l1
+  if [ "$CODE" -ne 1 ]; then
+    fail "$label -> exit 1" "code=$CODE out=[$OUT] err=[$ERR]"
+    return
+  fi
+  if [ -z "$ERR" ]; then
+    fail "$label -> stderr non-empty" "stderr empty"
+    return
+  fi
+  if git -C "$repo" show-ref --verify --quiet refs/heads/feature/x-l1 \
+     || git -C "$repo" show-ref --verify --quiet refs/heads/bug/x-l1 \
+     || [ -e "$repo/.workflows/x-l1" ]; then
+    fail "$label -> nothing created" "branch or worktree exists"
+    return
+  fi
+  pass "$label"
+}
+case27
+
 # ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------

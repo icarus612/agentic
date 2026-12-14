@@ -54,6 +54,7 @@
 set -uo pipefail
 
 err() { echo "workflow-setup: $*" >&2; exit 1; }
+need_value() { [ "$2" -ge 2 ] || err "$1 requires a value"; }
 
 # --- --set-role mode: flip an existing parent worktree's role marker -------
 # A second, mutually-exclusive top-level mode, detected FIRST — before any of
@@ -72,7 +73,7 @@ if [ "${1:-}" = "--set-role" ]; then
   if [ $# -ge 1 ]; then shift; fi
   while [ $# -gt 0 ]; do
     case "$1" in
-      --root) set_role_root="${2:-}"; shift 2 ;;
+      --root) need_value "$1" "$#"; set_role_root="$2"; shift 2 ;;
       *) err "unknown argument: $1 (usage: workflow-setup.sh --set-role <orchestrator|planner|builder> [--root <path>])" ;;
     esac
   done
@@ -93,15 +94,15 @@ fi
 # --- args ------------------------------------------------------------------
 name=""
 base=""
-type="feature"
+type=""
 parent=""
 reuse=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    --name) name="${2:-}"; shift 2 ;;
-    --base) base="${2:-}"; shift 2 ;;
-    --type) type="${2:-}"; shift 2 ;;
-    --parent) parent="${2:-}"; shift 2 ;;
+    --name) need_value "$1" "$#"; name="$2"; shift 2 ;;
+    --base) need_value "$1" "$#"; base="$2"; shift 2 ;;
+    --type) need_value "$1" "$#"; type="$2"; shift 2 ;;
+    --parent) need_value "$1" "$#"; parent="$2"; shift 2 ;;
     --reuse) reuse=1; shift ;;
     *) err "unknown argument: $1 (usage: workflow-setup.sh [--name <name>] [--base <branch>] [--type <feature|bug|hotfix|docs|sync>] [--parent <branch>] [--reuse])" ;;
   esac
@@ -109,6 +110,18 @@ done
 [ -n "$parent" ] && [ -n "$base" ] && err "--parent and --base are mutually exclusive (--parent IS the start point)"
 
 # --- branch type: feature (default) | bug | hotfix | docs | sync -----------
+if [ -n "$parent" ]; then
+  case "$parent" in
+    */*)
+      derived_type="${parent%%/*}"
+      if [ -n "$type" ] && [ "$type" != "$derived_type" ]; then
+        err "--type '$type' conflicts with type '$derived_type' derived from --parent '$parent'"
+      fi
+      type="$derived_type"
+      ;;
+  esac
+fi
+[ -n "$type" ] || type="feature"
 case "$type" in
   feature|bug|hotfix|docs|sync) : ;;
   *) err "invalid --type '$type' (must be one of: feature, bug, hotfix, docs, sync)" ;;
@@ -149,6 +162,20 @@ elif [ -z "$base" ]; then
 fi
 git rev-parse --verify -q "$base" >/dev/null || err "start-point branch '$base' does not exist"
 
+# Without --parent, cut from origin/<base> so a stale local base never leaks in.
+start="$base"
+if [ -z "$parent" ]; then
+  if git remote get-url origin >/dev/null 2>&1; then
+    git fetch -q origin "+refs/heads/$base:refs/remotes/origin/$base" >/dev/null 2>&1 \
+      || echo "workflow-setup: WARNING — fetch of origin/$base failed; using the last known start point" >&2
+  else
+    echo "workflow-setup: WARNING — no remote 'origin'; using the local start point" >&2
+  fi
+  if git rev-parse --verify -q "refs/remotes/origin/$base" >/dev/null; then
+    start="origin/$base"
+  fi
+fi
+
 # --- gitignore the workflows dir --------------------------------------------
 case "$wfdir" in
   "$root"/*)
@@ -177,8 +204,8 @@ fi
 # the run dir will show as untracked inside the new worktree and can be swept
 # into the product branch by a straggler commit. Warn loudly; do not commit to
 # the start-point branch on the user's behalf.
-if ! git show "$base:.gitignore" 2>/dev/null | grep -qxF ".artifacts/"; then
-  echo "workflow-setup: WARNING — '.artifacts/' is not in .gitignore as committed on '$base'." >&2
+if ! git show "$start:.gitignore" 2>/dev/null | grep -qxF ".artifacts/"; then
+  echo "workflow-setup: WARNING — '.artifacts/' is not in .gitignore as committed on '$start'." >&2
   echo "workflow-setup:   The run dir will show as UNTRACKED inside the new worktree until" >&2
   echo "workflow-setup:   you commit it. The line has been added to $root/.gitignore —" >&2
   echo "workflow-setup:   commit that, then future worktrees inherit it automatically." >&2
@@ -224,22 +251,22 @@ fi
 reused=no
 mkdir -p "$wfdir"
 if [ "$adopt_path" = 1 ]; then
-  if ! git -C "$path" merge --no-edit "$base" >/dev/null 2>&1; then
+  if ! git -C "$path" merge --no-edit "$start" >/dev/null 2>&1; then
     git -C "$path" merge --abort >/dev/null 2>&1
-    err "merging '$base' into '$branch' hit conflicts — resolve them manually, then re-run"
+    err "merging '$start' into '$branch' hit conflicts — resolve them manually, then re-run"
   fi
   reused=yes
 elif git rev-parse --verify -q "$branch" >/dev/null; then
   [ "$reuse" = 1 ] || err "branch already exists: $branch (pick another --name, or pass --reuse to update it from the base branch)"
   git worktree add "$path" "$branch" >/dev/null || err "git worktree add failed (is '$branch' checked out elsewhere?)"
-  if ! git -C "$path" merge --no-edit "$base" >/dev/null 2>&1; then
+  if ! git -C "$path" merge --no-edit "$start" >/dev/null 2>&1; then
     git -C "$path" merge --abort >/dev/null 2>&1
     git worktree remove "$path" >/dev/null 2>&1
-    err "merging '$base' into '$branch' hit conflicts — resolve them manually, then re-run"
+    err "merging '$start' into '$branch' hit conflicts — resolve them manually, then re-run"
   fi
   reused=yes
 else
-  git worktree add --no-track "$path" -b "$branch" "$base" >/dev/null || err "git worktree add failed"
+  git worktree add --no-track "$path" -b "$branch" "$start" >/dev/null || err "git worktree add failed"
 fi
 
 # --- create the run dir (parent worktrees only) ------------------------------
