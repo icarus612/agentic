@@ -436,6 +436,48 @@ write_fixture plan-md
 expect_fails "K6: dependency cycle -> FAIL" 1
 
 # ---------------------------------------------------------------------------
+# Check 12: hook-editing plans need a pre-syllabus WARNING block
+# ---------------------------------------------------------------------------
+HOOK_S11='- **Files:** `agent-agnostic/hooks/foo.sh`
+- **Specs:** S1'
+HOOK_S21='- **Files:** `agent-specific/claude/settings.json`
+- **Specs:** S3'
+WARN_BOTH='> [!WARNING]
+> This plan edits hooks: subphases 1.1, 2.1'
+WARN_ONE='> [!WARNING]
+> This plan edits hooks: subphases 1.1'
+WARN_BAD='> [!WARNING]
+> This plan edits hooks: subphases 1.1, 2.1, 9.9'
+
+reset_plan; reset_spec; P_S11="$HOOK_S11"; write_fixture plan-md
+expect_fails "H1: hook-editing plan without WARNING block -> FAIL" 1 "1.1"
+
+reset_plan; reset_spec; P_S11="$HOOK_S11"; P_S21="$HOOK_S21"
+P_PREAMBLE_EXTRA="$WARN_BOTH"; write_fixture plan-md
+expect_fails "H2: hook + settings.json subphases, block lists both -> valid" 0
+
+reset_plan; reset_spec; P_S11="$HOOK_S11"; P_S21="$HOOK_S21"
+P_PREAMBLE_EXTRA="$WARN_BAD"; write_fixture plan-md
+expect_fails "H3: block names nonexistent 9.9 -> FAIL" 1 "9.9"
+
+reset_plan; reset_spec; P_S11="$HOOK_S11"; P_S21="$HOOK_S21"
+P_PREAMBLE_EXTRA="$WARN_ONE"; write_fixture plan-md
+expect_fails "H4: block omits hook-editing subphase 2.1 -> FAIL" 1 "2.1"
+
+reset_plan; reset_spec; write_fixture plan-md
+expect_fails "H5: no hook edits, no block -> valid" 0
+
+REAL_PLAN="$REPO_ROOT/../backlog-triage/project-plans/backlog-triage-12-14-26/plan.md"
+if [ -f "$REAL_PLAN" ]; then
+  run_validate "$REAL_PLAN"
+  if [ "$CODE" -eq 0 ] && [ "$(fail_count)" -eq 0 ]; then
+    pass "H6: real backlog-triage plan validates"
+  else
+    fail "H6: real backlog-triage plan validates" "code=$CODE combined=[$COMBINED]"
+  fi
+fi
+
+# ---------------------------------------------------------------------------
 # Usage errors
 # ---------------------------------------------------------------------------
 run_validate

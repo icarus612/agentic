@@ -18,6 +18,9 @@
 #   9    The plan carries no Ask of record heading (it lives in spec.md).
 #   10   Every detail block has a 'Specs:' line citing existing IDs.
 #   11   Every spec ID is cited by a block or named on a 'Not planned:' line.
+#   12   A detail block whose 'File scope' names a hooks/*.sh|py|json or a
+#        settings(.local).json path requires a pre-syllabus '> [!WARNING]'
+#        block listing that subphase; every listed ID must be in the syllabus.
 #   Lane scope disjointness and ask/spec/plan faithfulness are the
 #   reviewer's (INFO lines).
 #
@@ -246,6 +249,34 @@ else
         || say_fail "spec $id is neither cited by a detail block nor named on a 'Not planned:' line"
     done
   fi
+fi
+
+# --- 12. guard-hook warning block ------------------------------------------
+hook_ids=$(awk '
+  /^## Phase syllabus/ { insyl = 1; next }
+  /^## / { insyl = 0 }
+  insyl { next }
+  /^(\*\*|#+[ \t]+)[0-9]+\.[0-9]+([ \t:]|$)/ {
+    line = $0; sub(/^(\*\*|#+[ \t]+)/, "", line)
+    match(line, /^[0-9]+\.[0-9]+/); cur = substr(line, 1, RLENGTH); next
+  }
+  cur != "" && tolower($0) ~ /^[ \t]*[-*][ \t]+(\*\*)?(file scope|files)/ { print cur "@@" $0 }
+' "$plan" | grep -E '@@.*((^|/)hooks/[^ ]+\.(sh|py|json)|settings(\.local)?\.json)' \
+  | sed 's/@@.*//' | sort -u)
+pre_syllabus=$(awk '/^## Phase syllabus/{exit} {print}' "$plan")
+warn_block=$(printf '%s\n' "$pre_syllabus" | grep -E '^>' || true)
+if printf '%s\n' "$warn_block" | grep -qF '[!WARNING]'; then
+  warn_ids=$(printf '%s\n' "$warn_block" | grep -oE '[0-9]+\.[0-9]+' | sort -u)
+  for id in $warn_ids; do
+    echo "$syl_ids" | grep -qx "$id" \
+      || say_fail "guard-hook warning lists subphase $id, which is not in the syllabus"
+  done
+  for id in $hook_ids; do
+    echo "$warn_ids" | grep -qx "$id" \
+      || say_fail "subphase $id edits a hook or settings file but is not listed in the pre-syllabus [!WARNING] block"
+  done
+elif [ -n "$hook_ids" ]; then
+  say_fail "plan edits hook or settings files (subphases: $(echo $hook_ids)) but has no pre-syllabus '> [!WARNING]' block"
 fi
 
 echo "INFO: lane file-scope disjointness is not machine-checked — verify scopes in the detail blocks."
