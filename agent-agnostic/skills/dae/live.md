@@ -61,10 +61,10 @@ explicitly dismissable, never a stage; a declined or ignored offer changes nothi
   ship a `run` skill, so name it as an optional convenience, never as a dependency.
 
 **5. Ship** — entered only when the user says so, never inferred. Integration pass in the parent
-(full suite + the plan's cross-lane acceptance criteria + `verify-run-scope.sh
+(the affected-only pass, as `build.md` stage 4, + the plan's cross-lane acceptance criteria + `verify-run-scope.sh
 <parent-worktree> <base> <run-dir>`) → ask "pre-PR code review?", **defaulting to no at
-`RIGOR_CODE=low` and to yes at med or high**; on yes, invoke `review-code` with the plan path and
-the build summary → Record (shared — router) → `push-pr --stage update` → the router's PR gate →
+`RIGOR_CODE=low` and to yes at med or high**; on yes, invoke `review-code` with the plan path,
+the build summary and the run dir → Record (shared — router) → `push-pr --stage update` → the router's PR gate →
 `push-pr --stage finalize`.
 
 ## Notes

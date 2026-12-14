@@ -99,10 +99,10 @@ domain: <universal|svelte|django|…>
 <the rule, in a sentence or two>
 ```
 
-The 16 universal rules: `artifact-locations`, `ask-via-wizard`, `caveman-activate`, `doc-format`,
+The 17 universal rules: `artifact-locations`, `ask-via-wizard`, `caveman-activate`, `doc-format`,
 `minimal-code-comments`, `model-policy`, `no-attribution-trailers`,
 `optional-inputs-are-not-dead-code`, `plan-format`, `push-policy`, `respect-versions-and-conventions`,
-`run-artifacts`, `shell-discipline`, `spec-format`, `tech-agnostic`, `verify-dont-assume`.
+`run-artifacts`, `shell-discipline`, `spec-format`, `tech-agnostic`, `test-scope`, `verify-dont-assume`.
 
 - **`ask-via-wizard`**: a question that needs an answer or a choice goes through the AskUserQuestion wizard (or the harness's structured-question equivalent), never as prose. Terse voice changes the style of prose, not the channel a question takes. The Stop hook `prose-question-guard.sh` enforces it.
 - **`caveman-activate`**: always-on terse replies, vendored from Caveman v5.1.0 (`src/rules/caveman-activate.md`). `/caveman off` turns it off for one session. It writes no hook and no `settings.json` key, and Remote Control is unaffected.
@@ -125,7 +125,7 @@ blockers:  [<blocker>, …]     # empty when none
 
 followed by a worker-specific body (a digest, never the artifact's content —
 artifact-on-disk, pointer-in-envelope). Adopters: the `builder` exit report
-(persisted to the run dir and validated by `validate-report.sh --kind exit`),
+(persisted to the run dir and validated by `validate-report.sh --kind exit`, which requires a `## Tests` section of `ran:`/`skipped:` lines),
 the `planner` return, the `explore` map summary, all three review-gate
 verdicts (`review-plan`, `review-code`, `review-pr` — whose `next` carries the
 kickback reason code `plan-wrong | map-wrong | impl-wrong | needs-input`), and

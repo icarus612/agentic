@@ -8,6 +8,9 @@ traceability. Scripts are verified headlessly rather than through the editor.
 ## Rules
 - **gdscript-standards** — static typing everywhere; `@export`/`%` node refs over
   `get_node`; data-driven `.tres` Custom Resources; connect signals in code.
+- **godot-affected-tests** — gdUnit4 has no changed-files mode; run only the dirs
+  the project's selector maps to the change (`runtest.sh -a <dir>`), and ask once
+  per `test-scope` when no selector exists.
 
 ## Skills
 - **run-godot-test** — run a scene/script headlessly (`godot --headless`) to
