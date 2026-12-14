@@ -80,5 +80,33 @@ mutant "$SK_PR" "$TMP/g4.md" 's/dropped//g'
 control "G4 review-pr without dropped" \
   "$(ok file_has "$SK_PR" '`dropped`')" "$(ok file_has "$TMP/g4.md" '`dropped`')"
 
+SKILLS_DIR="$REPO_ROOT/agent-agnostic/skills"
+DAE_BUILD="$SKILLS_DIR/dae/build.md"
+DAE_SKILL="$SKILLS_DIR/dae/SKILL.md"
+
+first_line() { grep -n -i -- "$2" "$1" | head -n1 | cut -d: -f1; }
+last_line() { grep -n -i -- "$2" "$1" | tail -n1 | cut -d: -f1; }
+auth_before_approve() {
+  local a p
+  a="$(first_line "$1" 'authorize')"; p="$(last_line "$1" 'approve')"
+  [ -n "$a" ] && [ -n "$p" ] && [ "$a" -lt "$p" ]
+}
+
+# G6 plan-gate / authorize wiring
+for f in "$DAE_BUILD" "$DAE_SKILL" "$SK_PLAN"; do
+  check "G6 plan-gate in ${f#$REPO_ROOT/}" file_has "$f" "plan-gate"
+done
+check "G6 review-plan mentions guard-hook-edits" file_has "$SK_PLAN" "guard-hook-edits"
+for f in "$DAE_BUILD" "$DAE_SKILL"; do
+  check "G6 authorize in ${f#$REPO_ROOT/}" file_has "$f" "authorize"
+  check "G6 authorize question precedes approve in ${f#$REPO_ROOT/}" auth_before_approve "$f"
+done
+
+# G7 every plan-lifecycle promote carries --commit
+promote_all="$(grep -rnoE 'plan-lifecycle\.sh promote( <[a-z-]+>)?' "$SKILLS_DIR" | wc -l)"
+promote_commit="$(grep -rnoE 'plan-lifecycle\.sh promote( <[a-z-]+>)? --commit' "$SKILLS_DIR" | wc -l)"
+check "G7 promote mentions exist" test "$promote_all" -gt 0
+check "G7 every promote has --commit ($promote_all vs $promote_commit)" test "$promote_all" -eq "$promote_commit"
+
 [ "$FAILED" = 0 ] && exit 0
 exit 1
