@@ -90,6 +90,8 @@ def has_flip(text, strict=False):
             else:
                 break
         if k + 1 < len(toks) and (toks[k] == "pr" or sub(toks[k])) and (toks[k + 1] == "ready" or sub(toks[k + 1])):
+            if wild(t) and wild(toks[k]) and wild(toks[k + 1]):
+                continue
             return True
     return any(has_flip(inner, strict) for inner in inners)
 
