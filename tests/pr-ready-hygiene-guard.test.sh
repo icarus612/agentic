@@ -691,6 +691,13 @@ script_case "case 29 grep parens reads file" 'gh pr ready 5' "grep -n 'f()' @F@"
 script_case "case 29 resolve-type fixture" 'echo unused' "$REPO_ROOT/agent-agnostic/hooks/resolve-type.sh --type feature" 0
 script_case "case 29 workflow-setup fixture" 'echo unused' "$REPO_ROOT/agent-agnostic/hooks/workflow-setup.sh --type hotfix --name x" 0
 
+MONITOR_LOOP='wt=/tmp/x-l3
+while true; do h=$(git -C "$wt" log -1 --format='"'"'%h %cr'"'"' 2>/dev/null || echo "no-child"); d=$(git -C "$wt" status --porcelain 2>/dev/null | wc -l); g=""; for p in $(pgrep -f '"'"'Godot_v4[.]5-stable'"'"' 2>/dev/null); do g="$g $(ps -o pid=,etime=,pcpu= -p "$p" | tr -s '"'"' '"'"')"; done; echo "l3 head=[$h] dirty=$d godot=[${g:-none}]"; sleep 300; done'
+passes_case "case 30 monitor loop of variables" "$MONITOR_LOOP"
+passes_case "case 30 three variables" 'echo "$a" "$b" "$c"'
+deny_case "case 30 variable gh and pr" '$X $Y ready 5'
+deny_case "case 30 variable pr and ready" 'gh $P $R 5'
+
 deny_case "case 28 variable gh" '$GH pr ready 12'
 deny_case "case 28 backtick which gh" '`which gh` pr ready 5'
 
