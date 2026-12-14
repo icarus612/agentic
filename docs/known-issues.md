@@ -303,3 +303,11 @@ Spec S13's allow clause is therefore only partly met.
 - Dev server dispatch (S33): a Bash `pnpm dev` in a workflow worktree registers, and a failing Bash call triggers the `PostToolUseFailure` sweep.
 
 **Status.** Listed in the plan's `## Post-landing checks`; `cleanup-merged` shows them after the merge. User steps: install `shellcheck`; reword the two agentic entries in the live `~/.claude/settings.json` `autoMode.soft_deny` that describe the push-main skill (`sync-install.sh` cannot delete install-only keys); update the two auto-memory notes that describe push-main.
+
+## Live post-landing checks in spec rows block `plan-lifecycle.sh archive`
+
+**Limitation.** The plan's DP-5 put the live post-landing checks outside the spec, but the spec rows S4, S10, S13, S22, S28, S29 and S33 still carried clauses only a live run can prove. `archive` refuses a spec row that is not `met` or `dropped`, so `push-pr --stage finalize` refused. Closed here by evidence, per the user's 12-14-26 answer "Close by evidence (Recommended)": S4 by in-session live proof, the others on code and test evidence, S13 narrowed to what shipped. Each row's Rounds entry records the evidence. The live checks remain a tracked follow-up ask, not proof in hand.
+
+**Fix idea.** The planner keeps live-proof clauses out of spec rows, or the rows name only test-provable behavior.
+
+**Status.** Closed for this plan; the planner-side fix has no plan.
