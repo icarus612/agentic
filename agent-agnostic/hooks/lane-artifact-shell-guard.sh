@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Denies non-read-only commands naming the confirmation record, shell writes to lane artifacts and to a run's .artifacts/progress-log.md (every caller), and subagent lane-bind.sh calls, and lane agents (builder/coder/contract-tester) writing into a linked parent worktree outside its .artifacts/; interpreter one-liners are not inspected.
+# Denies non-read-only commands naming the confirmation record, shell writes to lane artifacts and to a run's .artifacts/progress-log.md (every caller), and subagent lane-bind.sh calls, and lane agents (builder/coder/contract-tester) writing into a linked parent worktree outside its .artifacts/; python/perl/node/ruby/bash/sh -c/-e text, heredoc bodies and script files are scanned for those artifact paths.
 set -uo pipefail
 
 payload=$(cat 2>/dev/null || true)
@@ -76,6 +76,13 @@ if re.search(r"\bconfirmations\b|confirm-record", cmd) and not read_only(cmd):
         "(no redirects, no $(...), backticks, eval or -c).\n")
     sys.exit(2)
 
+INTERPRETERS = {"python", "python3", "perl", "node", "ruby", "bash", "sh"}
+heredoc_texts = []
+for m in re.finditer(r"^([^\n]*?)<<-?\s*[\x27\"]?(\w+)[\x27\"]?[^\n]*\n(.*?)^\s*\2\s*$", cmd,
+                     flags=re.S | re.M):
+    if re.search(r"(^|[\s;&|/(])(python3?|perl|node|ruby|bash|sh)\b", m.group(1)):
+        heredoc_texts.append(m.group(3))
+
 cmd = re.sub(r"(<<-?\s*[\x27\"]?(\w+)[\x27\"]?[^\n]*\n).*?^\s*\2\s*$", r"\1", cmd,
              flags=re.S | re.M)
 cmd = cmd.replace("\n", " ; ")
@@ -95,15 +102,25 @@ REDIRECTS = {">", ">>", ">|", "&>", "&>>", ">&"}
 WRAPPERS = {"sudo", "command", "env", "nohup", "exec", "time"}
 COPIERS = {"cp", "mv", "install", "ln", "rsync"}
 
-VAR_TARGET = re.compile(r"/(contracts/l\d+\.md|reports/l\d+-exit\.md|lanes/.+|confirmations/.+)$")
+VAR_TARGET = re.compile(r"/(contracts/l\d+\.md|reports/l\d+-exit\.md)$")
+VAR_BROAD = re.compile(r"/(lanes/.+|confirmations/.+)$")
+VAR_BROAD_ARTIFACTS = re.compile(r"\.artifacts/(lanes/.+|confirmations/.+)$")
 
 def is_target(tok):
     if TARGET.search(tok):
         return True
-    return bool(re.search(r"[$~]", tok)) and bool(VAR_TARGET.search(tok))
+    if not re.search(r"[$~]", tok):
+        return False
+    if VAR_TARGET.search(tok):
+        return True
+    if tok.startswith("~"):
+        return bool(VAR_BROAD.search(tok))
+    return bool(VAR_BROAD_ARTIFACTS.search(tok))
 
 PLOG = re.compile(r"(^|/)\.artifacts/progress-log\.md$")
 VAR_PLOG = re.compile(r"/progress-log\.md$")
+TEXT_PLOG = re.compile(r"\.artifacts/progress-log\.md")
+TEXT_TARGET = re.compile(r"\.artifacts/(contracts/l\d+\.md|reports/l\d+-exit\.md|lanes/|(.*/)?confirmations/)")
 
 def is_plog(tok):
     if PLOG.search(tok):
@@ -127,6 +144,43 @@ def write_deny(path, resolved=None):
         "Write the contract/exit report with the Write tool at the absolute path you were\n"
         "handed; scope-writes.sh checks it against your lane binding.\n")
     sys.exit(2)
+
+def check_text(text, label):
+    if TEXT_PLOG.search(text):
+        plog_deny(label)
+    if TEXT_TARGET.search(text):
+        write_deny(label)
+
+def read_script(path):
+    if not path:
+        return None
+    path = os.path.expanduser(path)
+    if not os.path.isabs(path):
+        if vcwd is None:
+            return None
+        path = posixpath.normpath(vcwd + "/" + path)
+    try:
+        if not os.path.isfile(path) or os.path.getsize(path) >= 1024 * 1024:
+            return None
+        with open(path, errors="replace") as fh:
+            return fh.read()
+    except OSError:
+        return None
+
+def check_interpreter(name, words):
+    args = words[1:]
+    for n, a in enumerate(args):
+        if a in ("-c", "-e", "-E") and n + 1 < len(args):
+            check_text(args[n + 1], "inline " + name + " code")
+    if name in INTERPRETERS:
+        script = next((a for a in args if not a.startswith("-")), None)
+    elif words[0].startswith("./"):
+        script = words[0]
+    else:
+        return
+    body = read_script(script)
+    if body is not None:
+        check_text(body, script)
 
 def git_dir(root, flag):
     try:
@@ -203,6 +257,9 @@ def bind_deny():
         "by lane-bind-on-launch.sh or by the orchestrator). A builder cannot bind itself.\n")
     sys.exit(2)
 
+for body in heredoc_texts:
+    check_text(body, "heredoc body")
+
 segments, current = [], []
 for tok in tokens:
     if tok in SEPARATORS:
@@ -227,10 +284,16 @@ for seg in segments:
     words, i = [], 0
     while i < len(seg):
         tok = seg[i]
-        if tok in REDIRECTS:
-            if i + 1 < len(seg):
+        if tok in REDIRECTS or tok == "<&":
+            if tok in (">&", "<&") and i + 1 < len(seg) and re.match(r"^([0-9]+-?|-)$", seg[i + 1]):
+                i += 2
+                continue
+            if tok != "<&" and i + 1 < len(seg):
                 check(seg[i + 1])
             i += 2
+            continue
+        if tok.isdigit() and i + 1 < len(seg) and seg[i + 1] in REDIRECTS | {"<&"}:
+            i += 1
             continue
         words.append(tok)
         i += 1
@@ -240,6 +303,7 @@ for seg in segments:
         continue
     name = os.path.basename(words[0])
     args = words[1:]
+    check_interpreter(name, words)
     if name in ("bash", "sh") and args:
         script = [a for a in args if not a.startswith("-")]
         if script and os.path.basename(script[0]) == "lane-bind.sh" and is_subagent:
