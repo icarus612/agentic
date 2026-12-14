@@ -26,12 +26,8 @@
 #       worktree): clean only if under plans_root AND its basename matches
 #       `*-review.md` or is exactly `sync-report.md`; anything else is an
 #       offender.
-#     - `builder` (`builder`, `coder`, `contract-tester`): outside a lane
-#       root (a linked run parent worktree) every changed path is an
-#       offender; at a lane root a changed path is clean UNLESS it's under plans_root or docs_root, in which case it's
-#       an offender (inverted from every other role: a builder's own
-#       product changes in its own child worktree are the entire point;
-#       only a plans/docs collision is the offense).
+#     - `builder`/`coder`/`contract-tester`: every path is an offender outside
+#       a lane root; at one, only plans_root/docs_root paths are.
 #     - `planner`: clean only if under plans_root; anything else (docs,
 #       product, everything) is an offender.
 #     - `scratch` (anything but a documenter at a main checkout marked
