@@ -632,13 +632,10 @@ case11() {
 }
 case11
 
-# ---------------------------------------------------------------------------
-# Case 12: fresh parent worktree creation -> dae-role exists, content exactly
-# "orchestrator" (trailing whitespace/newline trimmed before comparing).
-# ---------------------------------------------------------------------------
+# Case 12: fresh parent creation seeds progress-log.md and NO dae-role
 case12() {
-  local label="12: fresh parent creation -> dae-role exists, content exactly 'orchestrator'"
-  local repo home rundir role
+  local label="12: fresh parent creation -> no dae-role file (positive control: progress-log.md exists)"
+  local repo home rundir
   repo=$(new_scratch)
   home=$(new_scratch)
   init_repo "$repo" || { fail "$label" "$CURRENT_SETUP_ERR"; return; }
@@ -649,13 +646,12 @@ case12() {
     return
   fi
   rundir=$(get_field "$OUT" "RUNDIR: ")
-  if [ ! -f "$rundir/dae-role" ]; then
-    fail "$label -> dae-role file exists" "rundir=[$rundir]"
+  if [ -z "$rundir" ] || [ ! -s "$rundir/progress-log.md" ]; then
+    fail "$label -> positive control: progress-log.md present" "rundir=[$rundir]"
     return
   fi
-  role=$(cat "$rundir/dae-role" 2>/dev/null | tr -d '[:space:]')
-  if [ "$role" != "orchestrator" ]; then
-    fail "$label -> content exactly 'orchestrator'" "role=[$role]"
+  if [ -e "$rundir/dae-role" ]; then
+    fail "$label -> dae-role absent" "found $rundir/dae-role"
     return
   fi
   pass "$label"
@@ -707,14 +703,10 @@ second line, deliberately not the default seed shape"
 }
 case13
 
-# ---------------------------------------------------------------------------
-# Case 14: --reuse on a worktree whose dae-role is already "planner"
-# (simulating an in-flight run resumed mid-planner-spawn) -> preserved, NOT
-# reset to "orchestrator".
-# ---------------------------------------------------------------------------
+# Case 14: --reuse adoption never creates dae-role, and keeps progress-log.md
 case14() {
-  local label="14: --reuse preserves a non-default dae-role (planner), never resets to orchestrator"
-  local repo home path rundir role_after
+  local label="14: --reuse does not create dae-role, progress-log.md untouched"
+  local repo home rundir before after
   repo=$(new_scratch)
   home=$(new_scratch)
   init_repo "$repo" || { fail "$label" "$CURRENT_SETUP_ERR"; return; }
@@ -724,12 +716,9 @@ case14() {
     fail "$label (prereq: fresh create)" "code=$CODE out=[$OUT] err=[$ERR]"
     return
   fi
-  path=$(get_field "$OUT" "WORKTREE: ")
   rundir=$(get_field "$OUT" "RUNDIR: ")
+  before=$(cat "$rundir/progress-log.md" 2>/dev/null || echo MISSING)
 
-  printf 'planner\n' >"$rundir/dae-role"
-
-  # Deliberately do NOT remove the worktree -- adoption path, same as case13.
   run_setup "$repo" "$home" --name case14 --base main --reuse
   if [ "$CODE" -ne 0 ]; then
     fail "$label -> --reuse exits 0" "code=$CODE out=[$OUT] err=[$ERR]"
@@ -739,9 +728,13 @@ case14() {
     fail "$label -> REUSED: yes" "out=[$OUT]"
     return
   fi
-  role_after=$(cat "$rundir/dae-role" 2>/dev/null | tr -d '[:space:]')
-  if [ "$role_after" != "planner" ]; then
-    fail "$label -> dae-role preserved as planner, not reset to orchestrator" "role_after=[$role_after]"
+  if [ -e "$rundir/dae-role" ]; then
+    fail "$label -> dae-role absent after --reuse" "found $rundir/dae-role"
+    return
+  fi
+  after=$(cat "$rundir/progress-log.md" 2>/dev/null || echo MISSING)
+  if [ "$before" = "MISSING" ] || [ "$after" != "$before" ]; then
+    fail "$label -> progress-log.md unchanged" "before=[$before] after=[$after]"
     return
   fi
   pass "$label"
@@ -786,154 +779,50 @@ case15() {
 }
 case15
 
-# ---------------------------------------------------------------------------
-# Case 16: --set-role planner against a real parent worktree fixture ->
-# dae-role becomes exactly "planner"; run again with --set-role orchestrator
-# -> becomes "orchestrator". Content is read directly from the file each
-# time rather than trusting exit code alone.
-# ---------------------------------------------------------------------------
-case16() {
-  local label="16: --set-role planner then orchestrator against a real parent worktree"
-  local repo home path rundir role1 role2
+# Cases 16-18: --set-role is removed; it is a usage error like any unknown argument
+check_setrole_rejected() {
+  local label="$1" role="$2" root_kind="$3"
+  local repo home path rundir root
   repo=$(new_scratch)
   home=$(new_scratch)
   init_repo "$repo" || { fail "$label" "$CURRENT_SETUP_ERR"; return; }
 
-  run_setup "$repo" "$home" --name case16 --base main
+  run_setup "$repo" "$home" --name "${label%%:*}c" --base main
   if [ "$CODE" -ne 0 ]; then
     fail "$label (prereq: fresh create)" "code=$CODE out=[$OUT] err=[$ERR]"
     return
   fi
   path=$(get_field "$OUT" "WORKTREE: ")
   rundir=$(get_field "$OUT" "RUNDIR: ")
-
-  run_setrole "$home" --set-role planner --root "$path"
-  if [ "$CODE" -ne 0 ]; then
-    fail "$label -> --set-role planner exits 0" "code=$CODE out=[$OUT] err=[$ERR]"
-    return
-  fi
-  role1=$(cat "$rundir/dae-role" 2>/dev/null | tr -d '[:space:]')
-  if [ "$role1" != "planner" ]; then
-    fail "$label -> dae-role becomes exactly planner" "role1=[$role1]"
-    return
+  if [ "$root_kind" = "real" ]; then
+    root="$path"
+  else
+    root=$(new_scratch)
   fi
 
-  run_setrole "$home" --set-role orchestrator --root "$path"
-  if [ "$CODE" -ne 0 ]; then
-    fail "$label -> --set-role orchestrator exits 0" "code=$CODE out=[$OUT] err=[$ERR]"
-    return
-  fi
-  role2=$(cat "$rundir/dae-role" 2>/dev/null | tr -d '[:space:]')
-  if [ "$role2" != "orchestrator" ]; then
-    fail "$label -> dae-role becomes exactly orchestrator" "role2=[$role2]"
-    return
-  fi
-  pass "$label -> dae-role flips planner then orchestrator, read directly from the file each time"
-}
-case16
-
-# ---------------------------------------------------------------------------
-# Case 17: --set-role builder against a directory with NO
-# .artifacts/progress-log.md -> exit 1, no file created, stderr names the
-# problem. Positive control, run FIRST on a real fixture: the same command
-# actually succeeds against a genuinely marked parent worktree.
-# ---------------------------------------------------------------------------
-case17() {
-  local label="17: --set-role against an unmarked dir fails (positive control: succeeds on a real parent)"
-  local repo home path rundir dir role
-  repo=$(new_scratch)
-  home=$(new_scratch)
-  init_repo "$repo" || { fail "$label" "$CURRENT_SETUP_ERR"; return; }
-
-  run_setup "$repo" "$home" --name case17ok --base main
-  if [ "$CODE" -ne 0 ]; then
-    fail "$label (prereq: fresh create)" "code=$CODE out=[$OUT] err=[$ERR]"
-    return
-  fi
-  path=$(get_field "$OUT" "WORKTREE: ")
-  rundir=$(get_field "$OUT" "RUNDIR: ")
-  run_setrole "$home" --set-role builder --root "$path"
-  if [ "$CODE" -ne 0 ]; then
-    fail "$label -> positive control: --set-role builder exits 0 on a real parent" "code=$CODE out=[$OUT] err=[$ERR]"
-    return
-  fi
-  role=$(cat "$rundir/dae-role" 2>/dev/null | tr -d '[:space:]')
-  if [ "$role" != "builder" ]; then
-    fail "$label -> positive control: dae-role becomes builder" "role=[$role]"
-    return
-  fi
-
-  dir=$(new_scratch)
-  run_setrole "$home" --set-role builder --root "$dir"
-  if [ "$CODE" -ne 1 ]; then
-    fail "$label -> exit 1 against an unmarked directory" "code=$CODE out=[$OUT] err=[$ERR]"
-    return
-  fi
-  if ! printf '%s\n' "$ERR" | grep -qF -- "$dir"; then
-    fail "$label -> stderr names the offending path" "dir=[$dir] err=[$ERR]"
-    return
-  fi
-  if ! printf '%s\n' "$ERR" | grep -q "no run dir at"; then
-    fail "$label -> stderr names the problem ('no run dir at')" "err=[$ERR]"
-    return
-  fi
-  if [ -e "$dir/.artifacts" ]; then
-    fail "$label -> no .artifacts created for the unmarked directory" "dir=[$dir]"
-    return
-  fi
-  pass "$label -> positive control succeeds on a real parent; unmarked dir fails exit 1, named stderr, nothing created"
-}
-case17
-
-# ---------------------------------------------------------------------------
-# Case 18: --set-role with a bogus token against a valid parent worktree ->
-# exit 1, dae-role UNCHANGED from before the call. Positive control on the
-# SAME fixture, run first: a real token actually flips the file, so the
-# "unchanged" assertion below proves rejection, not a broken write path.
-# ---------------------------------------------------------------------------
-case18() {
-  local label="18: --set-role bogus-token leaves dae-role unchanged (positive control: a real token flips it first)"
-  local repo home path rundir role_before role_after
-  repo=$(new_scratch)
-  home=$(new_scratch)
-  init_repo "$repo" || { fail "$label" "$CURRENT_SETUP_ERR"; return; }
-
-  run_setup "$repo" "$home" --name case18 --base main
-  if [ "$CODE" -ne 0 ]; then
-    fail "$label (prereq: fresh create)" "code=$CODE out=[$OUT] err=[$ERR]"
-    return
-  fi
-  path=$(get_field "$OUT" "WORKTREE: ")
-  rundir=$(get_field "$OUT" "RUNDIR: ")
-
-  run_setrole "$home" --set-role builder --root "$path"
-  if [ "$CODE" -ne 0 ]; then
-    fail "$label -> positive control: --set-role builder exits 0" "code=$CODE out=[$OUT] err=[$ERR]"
-    return
-  fi
-  role_before=$(cat "$rundir/dae-role" 2>/dev/null | tr -d '[:space:]')
-  if [ "$role_before" != "builder" ]; then
-    fail "$label -> positive control: dae-role becomes builder" "role_before=[$role_before]"
-    return
-  fi
-
-  run_setrole "$home" --set-role bogus-token --root "$path"
-  if [ "$CODE" -ne 1 ]; then
-    fail "$label -> exit 1 for a bogus token" "code=$CODE out=[$OUT] err=[$ERR]"
+  run_setrole "$home" --set-role "$role" --root "$root"
+  if [ "$CODE" -eq 0 ]; then
+    fail "$label -> non-zero exit" "code=$CODE out=[$OUT] err=[$ERR]"
     return
   fi
   if [ -z "$ERR" ]; then
-    fail "$label -> stderr non-empty for the usage error" "err=[$ERR]"
+    fail "$label -> usage message on stderr" "err empty"
     return
   fi
-  role_after=$(cat "$rundir/dae-role" 2>/dev/null | tr -d '[:space:]')
-  if [ "$role_after" != "$role_before" ]; then
-    fail "$label -> dae-role unchanged after the rejected bogus token" "before=[$role_before] after=[$role_after]"
+  if [ -e "$rundir/dae-role" ] || [ -e "$root/.artifacts/dae-role" ]; then
+    fail "$label -> no dae-role created" "rundir=[$rundir] root=[$root]"
     return
   fi
-  pass "$label -> positive control flips the role; bogus token exits 1 with stderr, file left unchanged"
+  if [ "$root_kind" != "real" ] && [ -e "$root/.artifacts" ]; then
+    fail "$label -> no .artifacts created in unmarked dir" "root=[$root]"
+    return
+  fi
+  pass "$label"
 }
-case18
+
+check_setrole_rejected "16: --set-role planner on a real parent -> usage error, no dae-role" planner real
+check_setrole_rejected "17: --set-role builder on an unmarked dir -> usage error, nothing created" builder unmarked
+check_setrole_rejected "18: --set-role bogus-token on a real parent -> usage error, no dae-role" bogus-token real
 
 # Case 19: --base origin/main creates a branch with no upstream
 case19() {

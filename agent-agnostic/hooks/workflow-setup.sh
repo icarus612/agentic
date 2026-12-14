@@ -3,7 +3,6 @@
 #
 # SYNOPSIS
 #   workflow-setup.sh [--name <name>] [--base <branch>] [--type <type>] [--parent <branch>] [--reuse]
-#   workflow-setup.sh --set-role <orchestrator|planner|builder> [--root <path>]
 #
 # DESCRIPTION
 #   Invoked by orchestrator skills (the dae orchestrator and its workflows),
@@ -16,16 +15,13 @@
 #   <type>/<name> off the base branch, where <type> is one of feature
 #   (default), bug, hotfix, docs, or sync.
 #   For a PARENT worktree it also creates the run dir <worktree>/.artifacts/
-#   (with contracts/ and reports/), seeds <run dir>/progress-log.md and
-#   <run dir>/dae-role (= "orchestrator") when they do not already exist
-#   (idempotent under --reuse — an existing marker is NEVER overwritten), and
+#   (with contracts/ and reports/), seeds <run dir>/progress-log.md when it
+#   does not already exist (idempotent under --reuse — never overwritten), and
 #   makes sure .gitignore carries an .artifacts/ entry so it never reaches the
 #   product branch — see run-artifacts. That entry must be COMMITTED to take
 #   effect inside a worktree; if it is not yet committed on the start-point
 #   branch, a warning says so. Child worktrees (--parent) get no run dir and
 #   no markers; they use the parent's.
-#   A separate --set-role mode (see SYNOPSIS) flips an existing parent
-#   worktree's dae-role marker without touching any worktree.
 #   With --parent <branch>, the worktree is cut off that branch instead of
 #   the base branch — the parent/child scheme: an orchestrator's run
 #   worktree sits on <type>/<name> off base, and each builder lane's child
@@ -55,41 +51,6 @@ set -uo pipefail
 
 err() { echo "workflow-setup: $*" >&2; exit 1; }
 need_value() { [ "$2" -ge 2 ] || err "$1 requires a value"; }
-
-# --- --set-role mode: flip an existing parent worktree's role marker -------
-# A second, mutually-exclusive top-level mode, detected FIRST — before any of
-# the worktree-creation arg parsing below — so it never interferes with
-# normal creation. Lets the router (build.md/live.md/diagnose.md) flip the
-# ALREADY-CREATED parent worktree's role marker when it spawns/returns from
-# the planner. This is a pure marker flip: it never creates, adopts, or
-# touches a worktree, and it does not print the WORKTREE/BRANCH/BASE/REUSED
-# stdout contract used by worktree creation.
-#
-#   workflow-setup.sh --set-role <orchestrator|planner|builder> [--root <path>]
-if [ "${1:-}" = "--set-role" ]; then
-  set_role_token="${2:-}"
-  set_role_root="$PWD"
-  if [ $# -ge 1 ]; then shift; fi
-  if [ $# -ge 1 ]; then shift; fi
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      --root) need_value "$1" "$#"; set_role_root="$2"; shift 2 ;;
-      *) err "unknown argument: $1 (usage: workflow-setup.sh --set-role <orchestrator|planner|builder> [--root <path>])" ;;
-    esac
-  done
-  case "$set_role_token" in
-    orchestrator|planner|builder) : ;;
-    *) err "invalid --set-role token '$set_role_token' (must be one of: orchestrator, planner, builder)" ;;
-  esac
-  [ -f "$set_role_root/.artifacts/progress-log.md" ] \
-    || err "no run dir at $set_role_root — --set-role only applies to an existing parent worktree"
-  # Record the outgoing role's plans-dir writes before the flip re-judges them.
-  guard="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/parent-tree-guard.sh"
-  [ -x "$guard" ] && printf '{"cwd": "%s", "tool_name": "Bash"}' "$set_role_root" | "$guard" >/dev/null 2>&1
-  printf '%s\n' "$set_role_token" > "$set_role_root/.artifacts/dae-role"
-  echo "workflow-setup: role set to '$set_role_token' at $set_role_root/.artifacts/dae-role" >&2
-  exit 0
-fi
 
 # --- args ------------------------------------------------------------------
 name=""
@@ -277,9 +238,8 @@ rundir=""
 if [ -z "$parent" ]; then
   rundir="$path/.artifacts"
   mkdir -p "$rundir/contracts" "$rundir/reports"
-  # Idempotent under --reuse: an existing progress-log.md/dae-role is NEVER
-  # overwritten (byte-for-byte preserved) — an in-flight run's current role
-  # (e.g. mid-planner-spawn) must survive a crash-resume unchanged.
+  # Idempotent under --reuse: an existing progress-log.md is NEVER
+  # overwritten (byte-for-byte preserved).
   if [ ! -f "$rundir/progress-log.md" ]; then
     {
       echo "# Run: $name"
@@ -292,9 +252,6 @@ if [ -z "$parent" ]; then
       echo ""
       echo "(not yet started)"
     } > "$rundir/progress-log.md"
-  fi
-  if [ ! -f "$rundir/dae-role" ]; then
-    printf '%s\n' "orchestrator" > "$rundir/dae-role"
   fi
 fi
 

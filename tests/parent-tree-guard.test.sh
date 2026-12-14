@@ -110,8 +110,8 @@ resolved_docs_dir() {
 # `.artifacts/` -- the real repo's own convention per artifact-locations --
 # and an ordinary tracked product file under agent-agnostic/hooks/), then the
 # .artifacts/progress-log.md marker created (untracked -- the hook detects
-# the marker by file EXISTENCE via -f, not via git, per the contract's
-# fixture-construction note).
+# the marker by file EXISTENCE via -f, not via git). A main checkout: role
+# `scratch`.
 #
 # .artifacts/ is gitignored in EVERY fixture built by this helper, not just
 # case06's: the contract explicitly says behavior is UNSPECIFIED for a path
@@ -133,88 +133,77 @@ new_parent_worktree() {
   printf '%s' "$dir"
 }
 
-# new_parent_worktree_with_role <role> -- like new_parent_worktree but also
-# writes .artifacts/dae-role with the given content verbatim (a trailing
-# newline is added). Lives under the same gitignored .artifacts/ as the
-# progress-log.md marker, so it never appears in git status output -- also
-# used, unmodified, to build a "garbage role" fixture by passing junk text.
-new_parent_worktree_with_role() {
-  local role="$1" d
-  d=$(new_parent_worktree)
-  printf '%s\n' "$role" >"$d/.artifacts/dae-role"
-  printf '%s' "$d"
-}
-
-# new_lane_root_pair -- prints "<parent-path> <child-path>": a marked parent
-# worktree at "<base>/run" (git repo, progress-log.md marker) and an
-# UNMARKED sibling lane child at "<base>/run-l1" (its own separate git repo,
-# no .artifacts at all), matching find_lane_root's "<parent-name>-l<n>"
-# sibling shape. Both are real git repos since parent-tree-guard classifies
-# via `git status --porcelain` run inside whatever cwd it's given (here, the
-# child).
-new_lane_root_pair() {
-  local base parent child
-  base=$(new_scratch)
-  parent="$base/run"
-  mkdir -p "$parent"
-  git_init_repo "$parent"
-  printf '# fixture repo\n' >"$parent/README.md"
-  printf '.artifacts/\n' >"$parent/.gitignore"
-  mkdir -p "$parent/agent-agnostic/hooks"
-  printf 'echo baseline\n' >"$parent/agent-agnostic/hooks/some-file.sh"
-  commit_all "$parent" "baseline"
-  mkdir -p "$parent/.artifacts"
-  printf 'baseline progress\n' >"$parent/.artifacts/progress-log.md"
-
-  child="$base/run-l1"
-  mkdir -p "$child/agent-agnostic/hooks"
-  git_init_repo "$child"
-  printf '# fixture repo (lane child)\n' >"$child/README.md"
-  printf 'echo baseline\n' >"$child/agent-agnostic/hooks/some-file.sh"
-  commit_all "$child" "baseline"
-  printf '%s %s' "$parent" "$child"
-}
-
-# new_parent_worktree_linked_with_role <role> -- like
-# new_parent_worktree_with_role, but the fixture directory is a REAL LINKED
-# git worktree (cut via `git worktree add` off a throwaway container repo
-# that is itself built by new_parent_worktree), never a main checkout -- this
-# models new/resume mode's parent-worktree topology, where `git rev-parse
-# --git-dir` and `--git-common-dir` DIFFER (the one shape the A1 fix actually
-# changes builder-role handling for). `git worktree add` checks out the
-# container's committed tree (README.md, .gitignore, agent-agnostic/hooks/
-# some-file.sh) automatically; only the untracked .artifacts/progress-log.md
-# marker and dae-role file need to be added back by hand, matching
-# new_parent_worktree's own baseline content so the offender-scan assertions
-# have something to compare against. The container repo is a separate,
-# independently-registered scratch dir.
+# new_parent_worktree_with_role <role> -- a REAL linked run parent at
+# <container>/.workflows/run on branch feature/run (container has no marker of
+# its own). The role is delivered via agent_type in run_guard's default
+# payload; "orchestrator" means no agent_type.
 LINKED_WT_COUNTER=0
+new_container() {
+  local dir
+  dir=$(new_scratch)
+  git_init_repo "$dir"
+  printf '# fixture repo\n' >"$dir/README.md"
+  printf '.artifacts/\n.workflows/\n' >"$dir/.gitignore"
+  mkdir -p "$dir/agent-agnostic/hooks"
+  printf 'echo baseline\n' >"$dir/agent-agnostic/hooks/some-file.sh"
+  commit_all "$dir" "baseline"
+  printf '%s' "$dir"
+}
+
+ROLE_DIR=$(new_scratch)
+role_file_for() { printf '%s/%s' "$ROLE_DIR" "$(printf '%s' "$1" | sha1sum | cut -d' ' -f1)"; }
+set_agent_type() {
+  local path="$1" role="$2"
+  if [ "$role" = "orchestrator" ] || [ -z "$role" ]; then
+    rm -f "$(role_file_for "$path")"
+  else
+    printf '%s' "$role" >"$(role_file_for "$path")"
+  fi
+}
+
 new_parent_worktree_linked_with_role() {
-  local role="$1" container target branch
-  container=$(new_parent_worktree)
-  target="$(new_scratch)/linked-wt"
+  local role="$1" container target
+  container=$(new_container)
+  target="$container/.workflows/run"
   LINKED_WT_COUNTER=$((LINKED_WT_COUNTER + 1))
-  branch="parent-tree-guard-linked-fixture-$LINKED_WT_COUNTER"
-  git -C "$container" worktree add -q -b "$branch" "$target" >/dev/null 2>&1
+  git -C "$container" worktree add -q -b "feature/run" "$target" >/dev/null 2>&1
   mkdir -p "$target/.artifacts"
   printf 'baseline progress\n' >"$target/.artifacts/progress-log.md"
-  printf '%s\n' "$role" >"$target/.artifacts/dae-role"
+  set_agent_type "$target" "$role"
   printf '%s' "$target"
 }
 
+new_parent_worktree_with_role() { new_parent_worktree_linked_with_role "$1"; }
+
+# new_lane_root_pair -- prints "<parent-path> <child-path>": a linked run parent
+# at <container>/.workflows/run (feature/run, progress-log.md present) and its
+# lane child at <container>/.workflows/run-l1 (feature/run-l1).
+new_lane_root_pair() {
+  local container parent child
+  container=$(new_container)
+  parent="$container/.workflows/run"
+  child="$container/.workflows/run-l1"
+  git -C "$container" worktree add -q -b "feature/run" "$parent" >/dev/null 2>&1
+  git -C "$container" worktree add -q -b "feature/run-l1" "$child" "feature/run" >/dev/null 2>&1
+  mkdir -p "$parent/.artifacts"
+  printf 'baseline progress\n' >"$parent/.artifacts/progress-log.md"
+  printf '%s %s' "$parent" "$child"
+}
+
 # run_guard <cwd-dir> [stdin-json] -- invokes the hook with cwd set to
-# <cwd-dir> (subshell cd) and the given stdin (defaults to a PostToolUse
-# payload naming <cwd-dir> as "cwd"). Sets globals OUT / ERR / CODE.
+# <cwd-dir>; the default payload carries the fixture's agent_type, if any.
 OUT=""
 ERR=""
 CODE=0
 run_guard() {
-  local cwd_dir="$1" stdin_json="${2-}"
+  local cwd_dir="$1" stdin_json="${2-}" role_f ident=""
   local out_f err_f
   out_f=$(mktemp)
   err_f=$(mktemp)
   if [ -z "${2+x}" ]; then
-    stdin_json=$(printf '{"cwd": "%s", "tool_name": "Bash"}' "$cwd_dir")
+    role_f=$(role_file_for "$cwd_dir")
+    [ -f "$role_f" ] && ident=$(printf ', "agent_type": "%s"' "$(cat "$role_f")")
+    stdin_json=$(printf '{"cwd": "%s", "tool_name": "Bash"%s}' "$cwd_dir" "$ident")
   fi
   ( cd "$cwd_dir" && printf '%s' "$stdin_json" | "$SCRIPT" ) >"$out_f" 2>"$err_f"
   CODE=$?
@@ -222,6 +211,7 @@ run_guard() {
   ERR=$(cat "$err_f")
   rm -f "$out_f" "$err_f"
 }
+
 
 # ---------------------------------------------------------------------------
 # Case 00: bash -n sanity precondition (script must at least parse)
@@ -627,57 +617,6 @@ case13() {
 case13
 
 # ---------------------------------------------------------------------------
-# Case 14: role=builder (from .artifacts/dae-role) -> a builder's own
-# product changes in its own worktree are the entire point; only a
-# plans/docs collision is the offense (inverted from every other role).
-# Positive control (product change allowed) plus negative control (change
-# under plans_root denied), separate fixtures per assertion.
-#
-# Fixture note: new_parent_worktree_with_role builds a plain `git_init_repo`
-# -- i.e. a real git MAIN CHECKOUT, no linked worktree -- which specifically
-# models --worktree none's topology. This case's outcome (allowed) is
-# UNCHANGED by the A1 fix: --worktree none's legitimate builder marker flip
-# still works. Contrast with case 20 below, the linked-worktree shape the fix
-# actually changes.
-# ---------------------------------------------------------------------------
-case14() {
-  local label="14: role=builder"
-  local wt
-  wt=$(new_parent_worktree_with_role "builder")
-  printf 'echo modified\n' >"$wt/agent-agnostic/hooks/some-file.sh"
-  run_guard "$wt"
-  if [ "$CODE" -ne 0 ]; then
-    fail "$label -> product change allowed" "code=$CODE out=[$OUT] err=[$ERR]"
-  else
-    pass "$label -> product change allowed"
-  fi
-
-  local wt2 plans_dir plan_file
-  wt2=$(new_parent_worktree_with_role "builder")
-  plans_dir=$(resolved_plans_dir "$wt2")
-  if [ -z "$plans_dir" ]; then
-    fail "$label (prereq: resolve plans dir)" "resolve-config.sh could not resolve CLAUDE_PROJECT_PLANS_DIR"
-    return
-  fi
-  mkdir -p "$plans_dir"
-  printf 'keep\n' >"$plans_dir/.keep"
-  commit_all "$wt2" "seed plans dir"
-  plan_file="$plans_dir/case14-plan.md"
-  printf '# plan\n' >"$plan_file"
-  run_guard "$wt2"
-  if [ "$CODE" -ne 2 ]; then
-    fail "$label -> change under plans_root denied" "code=$CODE out=[$OUT] err=[$ERR]"
-    return
-  fi
-  if ! printf '%s\n' "$ERR" | grep -qF "case14-plan.md"; then
-    fail "$label -> stderr names the offending path" "err=[$ERR]"
-    return
-  fi
-  pass "$label -> change under plans_root denied, stderr names it"
-}
-case14
-
-# ---------------------------------------------------------------------------
 # Case 15: role=planner -> continue (not an offender) only under plans_root;
 # anything else (including docs/product) is an offender. Positive control
 # (plans_root change allowed) plus negative control (product change denied).
@@ -831,11 +770,8 @@ case17() {
 case17
 
 # ---------------------------------------------------------------------------
-# Case 18: .artifacts/dae-role holding garbage text falls back to EXACTLY
-# the same outcome as no role file at all on an identical fixture/path pair
-# (i.e. today's absent-role behavior: continue under plans_root, offend on a
-# plain product change) -- proves the fallback, doesn't just assert it
-# doesn't crash.
+# Case 18: an unrecognized agent_type resolves like an absent one (orchestrator in a
+# linked run parent).
 # ---------------------------------------------------------------------------
 case18() {
   local label="18: role=garbage token falls back to default (absent-role) behavior"
@@ -945,26 +881,10 @@ case19() {
 }
 case19
 
-# ---------------------------------------------------------------------------
-# Case 20: role=builder in a LINKED WORKTREE parent (new/resume topology) --
-# the A1 fix rejects `builder` there (a genuine builder always runs in its
-# own sibling lane child, never via the parent's own marker -- case 17
-# above), so it falls back to absent-role behavior: a product-file change is
-# now an OFFENDER (exit 2, was exit 0 before this fix). The
-# parent-tree-guard-side mirror of scope-writes.sh's case 13b.
-#
-# NOTE ON STDERR SHAPE: per the contract's A2 pseudocode, the tamper check
-# (case 21 below) runs BEFORE the git-status offender scan and fires on
-# `raw_role == "builder" && role != "builder"` alone -- which this fixture's
-# marker ALSO satisfies, independent of whether a product file changed. So
-# this case's denial may legitimately come from either the A2 tamper message
-# or a per-path offender-scan message; only exit code 2 and a non-empty,
-# on-topic stderr are asserted here, not which specific message wins --
-# verified empirically against this worktree's fix (see case 21 for the
-# check that has to be about A2 specifically).
-# ---------------------------------------------------------------------------
+# Case 20: agent_type=builder in a linked run PARENT (not a lane root) -- a
+# product change is an offender.
 case20() {
-  local label="20: role=builder, linked worktree parent -- product change now an offender"
+  local label="20: agent_type=builder, linked run parent -- product change is an offender"
   local wt
   wt=$(new_parent_worktree_linked_with_role "builder")
   printf 'echo modified\n' >"$wt/agent-agnostic/hooks/some-file.sh"
@@ -977,110 +897,37 @@ case20() {
     fail "$label -> stderr is non-empty" "err=[$ERR]"
     return
   fi
-  if ! printf '%s\n' "$ERR" | grep -qiE "some-file\.sh|builder|tamper|forg|escalat"; then
-    fail "$label -> stderr is on-topic (names the path, or the role/tamper reason)" "err=[$ERR]"
+  if ! printf '%s\n' "$ERR" | grep -qF "some-file.sh"; then
+    fail "$label -> stderr names the path" "err=[$ERR]"
     return
   fi
   pass "$label"
 }
 case20
 
-# ---------------------------------------------------------------------------
-# Case 21 (A2): tamper detection. A LINKED WORKTREE parent, role=orchestrator
-# legitimately, git status otherwise CLEAN (only .artifacts/dae-role gets
-# overwritten -- gitignored, so `git status --porcelain` stays empty and the
-# offender-scan below could never catch this change on its own). After
-# confirming git status IS empty, simulate the Bash tamper by overwriting
-# dae-role to "builder"; the guard must then deny with a stderr message
-# naming the tampering, and this can only be the new dedicated A2 check (per
-# the contract's own pseudocode it runs BEFORE the git-status offender scan),
-# not the offender scan, since git status is otherwise clean.
-#
-# Two positive controls follow, proving the new check isn't trigger-happy:
-# 21b, an identical fixture with NO tamper (legit orchestrator role, clean
-# status) -> exit 0; and 21c, role=builder in a MAIN CHECKOUT fixture
-# (--worktree none's legitimate marker flip, clean status) -> exit 0, proving
-# the new tamper check leaves that topology's genuine builder flip alone.
-# ---------------------------------------------------------------------------
 case21() {
-  local label_tamper="21a: linked worktree parent, orchestrator role tampered to builder, git status clean -> exit 2 (tamper detection)"
-  local label_control="21b: identical fixture, no tamper (legit orchestrator), git status clean -> exit 0"
-  local label_none_mode="21c: role=builder, MAIN CHECKOUT (--worktree none), git status clean -> exit 0 (legitimate flip unaffected)"
-
+  local label="21: linked run parent, orchestrator, git status clean -> exit 0"
   local wt porcelain
   wt=$(new_parent_worktree_linked_with_role "orchestrator")
   porcelain=$(git -C "$wt" status --porcelain)
   if [ -n "$porcelain" ]; then
-    fail "$label_tamper (prereq: git status --porcelain reports nothing before tamper)" "porcelain=[$porcelain]"
-  else
-    pass "$label_tamper (prereq): git status --porcelain is empty before tamper"
-
-    printf 'builder' >"$wt/.artifacts/dae-role"
-
-    run_guard "$wt"
-    if [ "$CODE" -ne 2 ]; then
-      fail "$label_tamper" "code=$CODE out=[$OUT] err=[$ERR]"
-    elif [ -z "$ERR" ]; then
-      fail "$label_tamper -> stderr is non-empty" "err=[$ERR]"
-    elif ! printf '%s\n' "$ERR" | grep -qiE "builder|tamper|forg|escalat"; then
-      fail "$label_tamper -> stderr names the tampering" "err=[$ERR]"
-    else
-      pass "$label_tamper"
-    fi
+    fail "$label (prereq: git status --porcelain reports nothing)" "porcelain=[$porcelain]"
+    return
   fi
-
-  local wt2 porcelain2
-  wt2=$(new_parent_worktree_linked_with_role "orchestrator")
-  porcelain2=$(git -C "$wt2" status --porcelain)
-  if [ -n "$porcelain2" ]; then
-    fail "$label_control (prereq: git status --porcelain reports nothing)" "porcelain=[$porcelain2]"
-  else
-    run_guard "$wt2"
-    if [ "$CODE" -ne 0 ]; then
-      fail "$label_control" "code=$CODE out=[$OUT] err=[$ERR]"
-    else
-      pass "$label_control"
-    fi
+  run_guard "$wt"
+  if [ "$CODE" -ne 0 ]; then
+    fail "$label" "code=$CODE out=[$OUT] err=[$ERR]"
+    return
   fi
-
-  local wt3 porcelain3
-  wt3=$(new_parent_worktree_with_role "builder")
-  porcelain3=$(git -C "$wt3" status --porcelain)
-  if [ -n "$porcelain3" ]; then
-    fail "$label_none_mode (prereq: git status --porcelain reports nothing)" "porcelain=[$porcelain3]"
-  else
-    run_guard "$wt3"
-    if [ "$CODE" -ne 0 ]; then
-      fail "$label_none_mode" "code=$CODE out=[$OUT] err=[$ERR]"
-    else
-      pass "$label_none_mode"
-    fi
-  fi
+  pass "$label"
 }
 case21
 
 # ---------------------------------------------------------------------------
-# Case 22 (Packet C addendum -- DP-2 regression fix): forge `builder` into an
-# orchestrator-seeded linked-worktree parent's marker (bare write, no hook --
-# same tamper style as case21), then make an actual change under the
-# resolved plans root (an untracked new file, matching this file's existing
-# git-status-based offender-detection style, e.g. case03/case16) and the
-# resolved docs root. Previously the unresolvable-role fallback treated
-# plans/docs changes as clean for an absent/garbage role -- both must now be
-# flagged as offenders (exit 2).
-#
-# STDERR SHAPE NOTE (same as case20/case21): a "builder" forgery ALSO
-# satisfies the A2 tamper check's own trigger (raw_role == "builder" &&
-# role != "builder"), which the contract's pseudocode runs BEFORE the
-# git-status offender scan -- so denial here legitimately comes from the A2
-# tamper message (naming the marker file), not a per-path offender-scan
-# message naming the plan/doc file. Only exit code 2 plus on-topic,
-# non-empty stderr is asserted, matching case20's precedent; case23 (garbage
-# token, which does NOT trip A2) is what asserts the specific offending
-# filename.
-# ---------------------------------------------------------------------------
+# Case 22: a stale file claiming `builder` in a linked run parent grants nothing --
+# plans-root and docs-root changes are offenders, stderr names the path.
 case22() {
-  local label="22: forged builder role, linked worktree parent -- plans-root AND docs-root changes now offenders"
+  local label="22: stale builder file, linked worktree parent -- plans-root AND docs-root changes now offenders"
 
   local wt plans_dir plan_file
   wt=$(new_parent_worktree_linked_with_role "orchestrator")
@@ -1098,8 +945,8 @@ case22() {
     fail "$label -> plans-root change flagged as offender" "code=$CODE out=[$OUT] err=[$ERR]"
   elif [ -z "$ERR" ]; then
     fail "$label -> stderr is non-empty" "err=[$ERR]"
-  elif ! printf '%s\n' "$ERR" | grep -qiE "case22-plan\.md|builder|tamper|forg|escalat"; then
-    fail "$label -> stderr is on-topic (names the path, or the role/tamper reason)" "err=[$ERR]"
+  elif ! printf '%s\n' "$ERR" | grep -qF "case22-plan.md"; then
+    fail "$label -> stderr names the plans path" "err=[$ERR]"
   else
     pass "$label -> plans-root change flagged as offender, on-topic stderr"
   fi
@@ -1124,8 +971,8 @@ case22() {
     fail "$label -> stderr is non-empty" "err=[$ERR]"
     return
   fi
-  if ! printf '%s\n' "$ERR" | grep -qiE "case22-topic\.md|builder|tamper|forg|escalat"; then
-    fail "$label -> stderr is on-topic (names the path, or the role/tamper reason)" "err=[$ERR]"
+  if ! printf '%s\n' "$ERR" | grep -qF "case22-topic.md"; then
+    fail "$label -> stderr names the docs path" "err=[$ERR]"
     return
   fi
   pass "$label -> docs-root change flagged as offender, on-topic stderr"
@@ -1223,24 +1070,11 @@ case24() {
 case24
 
 # ---------------------------------------------------------------------------
-# Case 25 (Packet E's structural `scratch` discriminator, corrected by
-# Packet G): a main-checkout marked parent with NO dae-role file at all
-# (new_parent_worktree() already builds exactly this shape -- a real git
-# repo via plain `git init`, never a linked worktree, and it never creates
-# dae-role) resolves to `scratch`. Packet G narrowed `scratch`'s allow-list
-# in this file from "clean anywhere under marked, unconditionally" to
-# "clean only under <marked>/.artifacts" -- matching scope-writes.sh's own
-# scratch rule and closing a real Bash-side bypass (a scratch-marked
-# main-checkout root with a modified tracked product file used to wrongly
-# exit 0; it must now exit 2). Two sub-assertions on fresh fixtures: a
-# change under <marked>/.artifacts/reports/<slug>/report.md (mirroring
-# resolve-scratch.sh's own SCRATCHDIR shape) stays CLEAN (exit 0) --
-# scratch's actual allowed root; a change OUTSIDE .artifacts (the case's
-# original target, agent-agnostic/hooks/some-file.sh) is now an OFFENDER
-# (exit 2), stderr naming the path.
+# Case 25: a main-checkout marked parent is `scratch` -- clean only under
+# <marked>/.artifacts; a change outside it is an offender naming the path.
 # ---------------------------------------------------------------------------
 case25() {
-  local label="25: Packet E/G -- main-checkout marked parent, no dae-role file (scratch) -- clean only under .artifacts, offender outside it"
+  local label="25: Packet E/G -- main-checkout marked parent (scratch) -- clean only under .artifacts, offender outside it"
   local wt report_file
   wt=$(new_parent_worktree)
   mkdir -p "$wt/.artifacts/reports/case25-slug"
@@ -1311,7 +1145,7 @@ case26
 
 # Case 27: agent_type is checked before resolve_role ever reads a marker file.
 case27() {
-  local label="27: agent_type=documenter, modified file under resolved docs dir (no dae-role file) -> exit 0"
+  local label="27: agent_type=documenter, modified file under resolved docs dir -> exit 0"
   local wt docs_dir doc_file stdin_json
   wt=$(new_parent_worktree)
   docs_dir=$(resolved_docs_dir "$wt")
@@ -1427,8 +1261,6 @@ case31() {
 }
 case31
 
-WORKFLOW_SETUP="$REPO_ROOT/agent-agnostic/hooks/workflow-setup.sh"
-
 case32() {
   local label="32: planner's proposal, seen under planner, is not re-judged after the flip to orchestrator -> exit 0"
   local wt plans
@@ -1438,7 +1270,7 @@ case32() {
   printf '# proposal\n' >"$plans/proposals/p-01-02-26.md"
   run_guard "$wt"
   [ "$CODE" -eq 0 ] || { fail "$label (planner)" "code=$CODE err=[$ERR]"; return; }
-  printf 'orchestrator\n' >"$wt/.artifacts/dae-role"
+  set_agent_type "$wt" orchestrator
   run_guard "$wt"
   [ "$CODE" -eq 0 ] || { fail "$label" "code=$CODE err=[$ERR]"; return; }
   printf '# proposal, edited by the orchestrator\n' >"$plans/proposals/p-01-02-26.md"
@@ -1447,20 +1279,6 @@ case32() {
   pass "$label"
 }
 case32
-
-case33() {
-  local label="33: --set-role records the outgoing planner's write with no guard run in between -> orchestrator exit 0"
-  local wt plans
-  wt=$(new_parent_worktree_with_role planner)
-  plans=$(resolved_plans_dir "$wt")
-  mkdir -p "$plans/x-01-02-26"
-  printf '# plan\n' >"$plans/x-01-02-26/plan.md"
-  "$WORKFLOW_SETUP" --set-role orchestrator --root "$wt" 2>/dev/null
-  run_guard "$wt"
-  [ "$CODE" -eq 0 ] || { fail "$label" "code=$CODE err=[$ERR]"; return; }
-  pass "$label"
-}
-case33
 
 case34() {
   local label="34: a gate report written under the orchestrator is not re-judged under the documenter -> exit 0"
@@ -1500,14 +1318,14 @@ case36() {
   printf '# plan\n' >"$plans/proposals/x-01-02-26.md"
   run_guard "$wt"
   [ "$CODE" -eq 0 ] || { fail "$label (planner write)" "code=$CODE err=[$ERR]"; return; }
-  "$WORKFLOW_SETUP" --set-role orchestrator --root "$wt" 2>/dev/null
+  set_agent_type "$wt" orchestrator
   "$REPO_ROOT/agent-agnostic/hooks/plan-lifecycle.sh" promote "$plans/proposals/x-01-02-26.md" --root "$wt" >/dev/null 2>&1
   run_guard "$wt"
   [ "$CODE" -eq 0 ] || { fail "$label (orchestrator promote)" "code=$CODE err=[$ERR]"; return; }
   printf '# plan, edited by the orchestrator\n' >"$plans/x-01-02-26/plan.md"
   run_guard "$wt"
   [ "$CODE" -eq 2 ] || { fail "$label (orchestrator edit of promoted plan)" "code=$CODE err=[$ERR]"; return; }
-  printf 'planner\n' >"$wt/.artifacts/dae-role"
+  set_agent_type "$wt" planner
   run_guard "$wt"
   [ "$CODE" -eq 2 ] || { fail "$label (planner re-run)" "code=$CODE err=[$ERR]"; return; }
   case "$ERR" in
@@ -1567,7 +1385,7 @@ case38() {
   run_guard "$wt"
   [ "$CODE" -eq 0 ] || { fail "$label (planner write)" "code=$CODE err=[$ERR]"; return; }
   commit_all "$wt" "commit proposal"
-  printf 'orchestrator\n' >"$wt/.artifacts/dae-role"
+  set_agent_type "$wt" orchestrator
   "$REPO_ROOT/agent-agnostic/hooks/plan-lifecycle.sh" promote "$plans/proposals/x-01-02-26.md" --root "$wt" >/dev/null 2>&1
   run_guard "$wt"
   [ "$CODE" -eq 0 ] || { fail "$label" "code=$CODE err=[$ERR]"; return; }
@@ -1584,7 +1402,7 @@ case39() {
   printf '# plan\n' >"$plans/proposals/x-01-02-26.md"
   run_guard "$wt"
   [ "$CODE" -eq 0 ] || { fail "$label (planner write)" "code=$CODE err=[$ERR]"; return; }
-  printf 'orchestrator\n' >"$wt/.artifacts/dae-role"
+  set_agent_type "$wt" orchestrator
   mkdir -p "$plans/x-01-02-26"
   mv "$plans/proposals/x-01-02-26.md" "$plans/x-01-02-26/plan.md"
   run_guard "$wt"
@@ -2034,6 +1852,175 @@ case61() {
   pass "$label"
 }
 case61
+
+role_expect() {
+  local role="$1" root="$2" kind="$3"
+  case "$root" in
+    parent)
+      case "$role" in
+        planner) [ "$kind" = plans ] && { echo 0; return; } ;;
+        documenter) [ "$kind" = docs ] && { echo 0; return; } ;;
+      esac
+      echo 2 ;;
+    main)
+      case "$role" in
+        documenter) [ "$kind" = docs ] && { echo 0; return; } ;;
+      esac
+      echo 2 ;;
+    child)
+      case "$role" in
+        builder|coder|contract-tester|none|unknown) [ "$kind" = product ] && { echo 0; return; } ;;
+      esac
+      echo 2 ;;
+  esac
+}
+
+dirty_for() {
+  local root_dir="$1" kind="$2" dir
+  case "$kind" in
+    product) printf 'echo modified\n' >"$root_dir/agent-agnostic/hooks/some-file.sh" ;;
+    plans) dir=$(resolved_plans_dir "$root_dir") ;;
+    docs) dir=$(resolved_docs_dir "$root_dir") ;;
+  esac
+  if [ "$kind" != product ]; then
+    mkdir -p "$dir"
+    printf 'keep\n' >"$dir/.keep"
+    commit_all "$root_dir" "seed $kind dir"
+    printf '# n\n' >"$dir/notes.md"
+  fi
+}
+
+case62() {
+  local role root kind want agent root_dir pair stdin_json bad=0 n=0
+  for role in planner builder coder contract-tester documenter committee none unknown; do
+    for root in parent child main; do
+      for kind in product plans docs; do
+        case "$root" in
+          parent) root_dir=$(new_parent_worktree_linked_with_role orchestrator) ;;
+          child) pair=$(new_lane_root_pair); root_dir="${pair#* }" ;;
+          main) root_dir=$(new_parent_worktree) ;;
+        esac
+        dirty_for "$root_dir" "$kind"
+        agent="$role"
+        [ "$role" = none ] && agent=""
+        [ "$role" = unknown ] && agent="no-such-agent-type"
+        if [ -n "$agent" ]; then
+          stdin_json=$(printf '{"cwd": "%s", "tool_name": "Bash", "agent_type": "%s"}' "$root_dir" "$agent")
+        else
+          stdin_json=$(printf '{"cwd": "%s", "tool_name": "Bash"}' "$root_dir")
+        fi
+        want=$(role_expect "$role" "$root" "$kind")
+        case "$root:$role" in
+          child:planner|child:documenter|child:committee) [ "$kind" = product ] || continue; want=2 ;;
+        esac
+        n=$((n + 1))
+        run_guard "$root_dir" "$stdin_json"
+        if [ "$CODE" -ne "$want" ]; then
+          fail "62: role=$role root=$root kind=$kind" "want=$want code=$CODE err=[$ERR]"
+          bad=1
+        fi
+      done
+    done
+  done
+  [ "$n" -gt 40 ] || { fail "62: matrix ran enough cells" "n=$n"; return; }
+  [ "$bad" -eq 0 ] && pass "62: agent_type x root x path matrix ($n cells)"
+}
+case62
+
+case63() {
+  local label="63: main checkout with a stale dae-role=builder file and no agent_type grants no builder rights (scratch) -> product change exit 2"
+  local wt
+  wt=$(new_parent_worktree)
+  printf 'builder' >"$wt/.artifacts/dae-role"
+  printf 'echo modified\n' >"$wt/agent-agnostic/hooks/some-file.sh"
+  run_guard "$wt"
+  [ "$CODE" -eq 2 ] || { fail "$label" "code=$CODE err=[$ERR]"; return; }
+  printf '%s\n' "$ERR" | grep -qF "agent-agnostic/hooks/some-file.sh" || { fail "$label -> names path" "err=[$ERR]"; return; }
+  pass "$label"
+}
+case63
+
+case64() {
+  local label="64: planner payload with a stale dae-role=builder file cannot leave a product change -> exit 2"
+  local wt
+  wt=$(new_parent_worktree_linked_with_role planner)
+  printf 'builder' >"$wt/.artifacts/dae-role"
+  printf 'echo modified\n' >"$wt/agent-agnostic/hooks/some-file.sh"
+  run_guard "$wt"
+  [ "$CODE" -eq 2 ] || { fail "$label" "code=$CODE err=[$ERR]"; return; }
+  pass "$label"
+}
+case64
+
+case65() {
+  local label="65: coder payload, product change in the linked run parent -> exit 2"
+  local wt
+  wt=$(new_parent_worktree_linked_with_role coder)
+  printf 'echo modified\n' >"$wt/agent-agnostic/hooks/some-file.sh"
+  run_guard "$wt"
+  [ "$CODE" -eq 2 ] || { fail "$label" "code=$CODE err=[$ERR]"; return; }
+  pass "$label"
+}
+case65
+
+case66() {
+  local label="66: bound builder Write of its own contracts/l1.md and reports/l1-exit.md in the parent run dir -> exit 0"
+  local wt f
+  wt=$(new_parent_worktree_linked_with_role orchestrator)
+  mkdir -p "$wt/.artifacts/contracts" "$wt/.artifacts/reports" "$wt/.artifacts/lanes"
+  printf 'a1' >"$wt/.artifacts/lanes/l1.agent"
+  for f in contracts/l1.md reports/l1-exit.md; do
+    printf 'x\n' >"$wt/.artifacts/$f"
+    run_guard "$wt" "$(write_payload "$wt" builder "$wt/.artifacts/$f")"
+    [ "$CODE" -eq 0 ] || { fail "$label ($f)" "code=$CODE err=[$ERR]"; return; }
+  done
+  pass "$label"
+}
+case66
+
+case67() {
+  local label_a="67a: progress-log.md deleted from a linked run parent -> product change still exit 2"
+  local label_b="67b: progress-log.md deleted from the parent of a lane child -> child plans-dir change still exit 2"
+  local wt pair parent child plans
+  wt=$(new_parent_worktree_linked_with_role orchestrator)
+  rm -f "$wt/.artifacts/progress-log.md"
+  printf 'echo modified\n' >"$wt/agent-agnostic/hooks/some-file.sh"
+  run_guard "$wt"
+  [ "$CODE" -eq 2 ] && pass "$label_a" || fail "$label_a" "code=$CODE err=[$ERR]"
+
+  pair=$(new_lane_root_pair)
+  parent="${pair% *}"
+  child="${pair#* }"
+  rm -f "$parent/.artifacts/progress-log.md"
+  plans=$(resolved_plans_dir "$child")
+  mkdir -p "$plans"
+  printf 'keep\n' >"$plans/.keep"
+  commit_all "$child" "seed plans dir"
+  printf '# plan\n' >"$plans/case67-plan.md"
+  run_guard "$child"
+  [ "$CODE" -eq 2 ] && pass "$label_b" || fail "$label_b" "code=$CODE err=[$ERR]"
+}
+case67
+
+case68() {
+  local label_a="68a: ordinary linked worktree outside the workflows dir (branch feature/x) -> exit 0 despite a product change"
+  local label_b="68b: linked worktree under .workflows on a non-matching branch -> exit 0 despite a product change"
+  local container target
+  container=$(new_container)
+  target="$(new_scratch)/elsewhere"
+  git -C "$container" worktree add -q -b "feature/x" "$target" >/dev/null 2>&1
+  printf 'echo modified\n' >"$target/agent-agnostic/hooks/some-file.sh"
+  run_guard "$target"
+  [ "$CODE" -eq 0 ] && pass "$label_a" || fail "$label_a" "code=$CODE err=[$ERR]"
+
+  container=$(new_container)
+  target="$container/.workflows/plain"
+  git -C "$container" worktree add -q -b "wip/plain" "$target" >/dev/null 2>&1
+  printf 'echo modified\n' >"$target/agent-agnostic/hooks/some-file.sh"
+  run_guard "$target"
+  [ "$CODE" -eq 0 ] && pass "$label_b" || fail "$label_b" "code=$CODE err=[$ERR]"
+}
+case68
 
 # ---------------------------------------------------------------------------
 # Summary

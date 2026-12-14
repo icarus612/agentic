@@ -7,7 +7,11 @@ PASS=0; FAIL=0
 pass() { echo "PASS: $1"; PASS=$((PASS + 1)); }
 fail() { echo "FAIL: $1 ($2)"; FAIL=$((FAIL + 1)); }
 BASE=$(mktemp -d); trap 'rm -rf "$BASE"' EXIT
-RUN="$BASE/run"; mkdir -p "$RUN/.artifacts"; echo x >"$RUN/.artifacts/progress-log.md"
+export HOME="$BASE/home"; mkdir -p "$HOME"
+MAIN="$BASE/main"; git init -q -b main "$MAIN"
+git -C "$MAIN" -c user.email=t@t -c user.name=T commit -q --allow-empty -m init
+git -C "$MAIN" worktree add -q -b feature/run "$MAIN/.workflows/run"
+RUN="$MAIN/.workflows/run"; mkdir -p "$RUN/.artifacts"; echo x >"$RUN/.artifacts/progress-log.md"
 ID=ab0dc0b94f1af8740
 
 launch=$(python3 -c '
