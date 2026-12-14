@@ -96,8 +96,8 @@ case "$file" in
       note "edited the INSTALL, which sync-install.sh will overwrite" \
         "install: $file" \
         "source:  $src" \
-        "Port the change to the source, then re-sync:" \
-        "  cp '$file' '$src' && (cd '$AGENTIC_REPO' && git add -A && git commit && git push)"
+        "Port the change to the source on a workflow branch, then open a PR:" \
+        "  cp '$file' '$src' (in a workflow worktree), commit specific paths, push-pr"
     fi
     exit 0 ;;
 esac

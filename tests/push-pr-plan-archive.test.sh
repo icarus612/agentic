@@ -144,21 +144,32 @@ else
     "rc=$SB_RC status=[$(git -C "$SCRATCH/real" status --porcelain)] out=[$SB_OUT]"
 fi
 
-MUTANT=$(mktemp)
-sed 's|completed/\$PLAN_SLUG"\.\*|completed/$PLAN_SLUG.md"|g' "$BLOCK" >"$MUTANT"
-spec_fixture mutant
-run_spec_block mutant "$MUTANT"
-mutant_status=$(git -C "$SCRATCH/mutant" status --porcelain -- project-plans)
-if cmp -s "$BLOCK" "$MUTANT"; then
-  fail "07: mutation control leaves spec.md uncommitted" "mutation did not change the block (glob not found)"
-elif spec_ok mutant; then
-  fail "07: mutation control leaves spec.md uncommitted" "full assertion set still passed on the mutant"
-elif [ -n "$mutant_status" ]; then
-  pass "07: mutation control (spec pathspec removed) leaves completed/<id>.spec.md uncommitted and fails the assertion set"
+lines=$(grep -c . "$BLOCK")
+only=$(grep . "$BLOCK" | head -1)
+if [ "$lines" -eq 1 ] && [ "$only" = 'plan-lifecycle.sh archive "$PLAN_DIR" --commit' ]; then
+  pass "07: archive block is exactly the one-line plan-lifecycle.sh archive --commit call"
 else
-  fail "07: mutation control leaves spec.md uncommitted" "mutant failed but porcelain clean rc=$SB_RC out=[$SB_OUT]"
+  fail "07: archive block is exactly the one-line plan-lifecycle.sh archive --commit call" "lines=$lines first=[$only]"
 fi
-rm -f "$MUTANT"
+
+if grep -qE 'git( |$)' "$BLOCK"; then
+  fail "08: archive block has no chained git command" "block=[$(cat "$BLOCK")]"
+else
+  pass "08: archive block has no chained git command"
+fi
+
+spec_fixture nospec
+git -C "$SCRATCH/nospec" rm -q --cached project-plans/$slug/spec.md
+rm -f "$SCRATCH/nospec/project-plans/$slug/spec.md"
+git -C "$SCRATCH/nospec" -c user.name=t -c user.email=t@t commit -q -m "drop spec"
+run_spec_block nospec "$BLOCK"
+if [ "$SB_RC" -eq 0 ] && [ -z "$(git -C "$SCRATCH/nospec" status --porcelain)" ] \
+   && git -C "$SCRATCH/nospec" cat-file -e "HEAD:project-plans/completed/$slug.md" 2>/dev/null; then
+  pass "09: archive without spec.md leaves a clean tree with the plan in completed/"
+else
+  fail "09: archive without spec.md leaves a clean tree with the plan in completed/" \
+    "rc=$SB_RC status=[$(git -C "$SCRATCH/nospec" status --porcelain)] out=[$SB_OUT]"
+fi
 
 echo "$TOTAL_PASS passed, $TOTAL_FAIL failed"
 [ "$TOTAL_FAIL" -eq 0 ]

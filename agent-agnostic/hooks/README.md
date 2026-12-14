@@ -161,6 +161,32 @@ Config keys, resolved through `resolve-config.sh` from the worktree's main check
 
 Rationale and known limits: [`docs/workflow-dev-server.md`](../../docs/workflow-dev-server.md).
 
+### `guard-run.sh`
+Wrapper for every `PreToolUse` guard: `guard-run.sh <guard> [args...]` runs the guard with the tool-call payload on stdin and passes its stdout, stderr, and exit code through unchanged.
+- When the payload carries a `tool_use_id`, it appends a `begin` line (guard name plus a 200-character summary of the command or file path) before the guard runs and an `end` line with the exit code after, to `${XDG_RUNTIME_DIR:-/tmp}/claude-guard-audit/<session_id>/<tool_use_id>`.
+- Without a `tool_use_id` it just runs the guard, with no records.
+- Prunes audit files older than a day on each run.
+- On `TERM` or `INT` it kills the guard and exits 143, leaving the `begin` line without an `end`.
+
+### `guard-audit.sh`
+Reports a guard killed by its hook timeout (which fails open). Wired on `PostToolUse` and `Stop`; reads the markers `guard-run.sh` wrote.
+- For the payload's `tool_use_id` (or every entry of the session when there is none), finds `begin` lines with no matching `end`.
+- For each, prints a `systemMessage` JSON line and a `GUARD TIMED OUT: <guard> did not finish for command: <command> (guard failed open)` line on stderr, appends the event to `timeouts.log` in the session's audit dir, and marks the entry reported so it is not reported twice.
+- Exits 2 when it reported anything, else 0. A session with no audit dir exits 0.
+
+### `plan-gate-warning.sh`
+`PreToolUse` hook on `AskUserQuestion`. Never blocks: always exits 0.
+- Looks for a `[plan-gate plan=<absolute path>]` tag in the question text. With no tag, or a path that is not an existing absolute file, it does nothing.
+- Reads the plan's leading `> [!WARNING]` blockquote (the part before `## Phase syllabus`) and collects the `N.M` subphase ids named in it.
+- If any are found, prints a `systemMessage` banner, `GUARD-HOOK EDITS NEED AUTHORIZATION: subphases <ids>`, in bold yellow unless `NO_COLOR` is set, so the user sees that the plan edits guard hooks before approving it.
+- Requires `python3`; any parse failure is silent.
+
+### `dae-run-detect.sh`
+Sourced helper, not wired and not executable on its own. A dae run is a linked worktree under the workflows dir on a `<type>/<name>` (parent) or `<type>/<name>-l<n>` (lane) branch, where `<type>` is `feature|bug|hotfix|docs|sync`.
+- `dae_workflows_dir <main-root>` resolves `CLAUDE_WORKFLOWS_DIR` through `resolve-config.sh` (default `.workflows`) to an absolute path.
+- `dae_worktree_kind <dir>` prints `lane` or `parent` for such a worktree; returns non-zero otherwise.
+- `dae_main_marker <dir>` succeeds when `<dir>` is a main checkout (git dir equals common dir) holding `.artifacts/progress-log.md`.
+
 ### `statusline.py`
 Shared CLI footer script for Claude Code (`statusLine` in `settings.json`) and Antigravity CLI (`/statusline ~/.gemini/config/hooks/statusline.py`). Renders model, branch/dir, context usage, and 5-hour / 1-week quota levels (reading Claude's native `rate_limits` from `stdin` and asynchronously caching `agy usage --json` for Antigravity). Details: [`docs/statusline.md`](../../docs/statusline.md).
 

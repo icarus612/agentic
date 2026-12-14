@@ -7,15 +7,16 @@
 #       remotely, always squash-merged.
 #     - main is off-limits: never branch FROM main, never `git merge` INTO
 #       main, never commit (or write-tool edit) directly on main, never
-#       `git push` main — UNLESS CLAUDE_HOTFIX_MAIN_AUTHORIZED is set (see
+#       commit on main — UNLESS CLAUDE_HOTFIX_MAIN_AUTHORIZED is set (see
 #       below), an explicit, deliberate, per-hotfix opt-in, never implied.
-#   MODE B — the repo has no 'dev' branch (this repo, daedalus-mono,
-#     personal repos generally):
-#     - main IS the integration branch: branch from main, squash-merge
-#       locally, push main up. This is the original, simpler policy this
-#       hook started as; it still applies verbatim when there is no dev.
+#   MODE B — the repo has no 'dev' branch (personal repos generally):
+#     - main IS the integration branch: branch from main, open a PR into
+#       it, squash-merge.
 #
 #   Universal in BOTH modes, no exception, ever:
+#     - never `git push` the integration branch, main, or dev — by explicit
+#       refspec target or, with no refspec, from the current branch; the
+#       hotfix escape does not lift this
 #     - never commit, or write-tool edit, directly on the integration
 #       branch (dev in mode A, main in mode B)
 #     - `git merge` into the integration branch, or an authorized hotfix
@@ -54,9 +55,9 @@
 #   env block for the duration of an authorized hotfix, then unset it — it
 #   is deliberately a manual, visible, easy-to-forget-to-set toggle rather
 #   than a standing permission, matching "the user explicitly authorized
-#   it." When set, it lifts ONLY the four Mode-A main-specific prohibitions
-#   (branch-from-main, merge-into-main, commit-on-main, push-main); it does
-#   NOT lift force-push denial or the squash-required rule — an authorized
+#   it." When set, it lifts ONLY the three Mode-A main-specific prohibitions
+#   (branch-from-main, merge-into-main, commit-on-main); it does NOT lift
+#   the push ban, force-push denial, or the squash-required rule — an authorized
 #   hotfix merge into main must still be --squash.
 #
 # DESCRIPTION
@@ -344,26 +345,29 @@ for raw in "${segments[@]}"; do
       esac
     done
 
-    # Mode A: pushing main specifically is off-limits unless hotfix-authorized
-    if [ "$mode_a" = 1 ] && [ "$hotfix" != 1 ]; then
-      nonflag=()
-      for t in "${toks[@]:2}"; do
-        case "$t" in -*) : ;; *) nonflag+=("$t") ;; esac
+    # Both modes: pushing the integration branch, main, or dev is denied —
+    # those land through a PR. The hotfix escape does not lift this.
+    nonflag=()
+    for t in "${toks[@]:2}"; do
+      case "$t" in -*) : ;; *) nonflag+=("$t") ;; esac
+    done
+    dests=()
+    if [ "${#nonflag[@]}" -le 1 ]; then
+      dests+=("$branch")
+    else
+      for t in "${nonflag[@]:1}"; do
+        d="${t##*:}"
+        d="${d#+}"
+        d="${d#refs/heads/}"
+        [ "$d" = "HEAD" ] && d="$branch"
+        dests+=("$d")
       done
-      push_touches_main=0
-      if [ "${#nonflag[@]}" -le 1 ]; then
-        [ "$branch" = "main" ] && push_touches_main=1
-      else
-        for t in "${nonflag[@]:1}"; do
-          case "$t" in
-            main | *:main) push_touches_main=1 ;;
-          esac
-        done
-      fi
-      if [ "$push_touches_main" = 1 ]; then
-        deny "git push touching 'main' — this repo's integration branch is '$base', and main is off-limits unless an authorized hotfix (set CLAUDE_HOTFIX_MAIN_AUTHORIZED=1 to proceed) ('${toks[*]}')."
-      fi
     fi
+    for d in "${dests[@]}"; do
+      if [ "$d" = "$base" ] || [ "$d" = "main" ] || [ "$d" = "dev" ]; then
+        deny "git push to '$d' ('${toks[*]}') — '$base', main and dev are never pushed directly; push a feature branch and open a PR."
+      fi
+    done
   fi
 
   # Mode A: branching FROM main is off-limits unless hotfix-authorized —

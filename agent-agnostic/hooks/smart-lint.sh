@@ -204,7 +204,7 @@ should_skip_file() {
 # before any linter runs.
 target_lintable_ext() {
     case "${1##*.}" in
-        py|go|js|jsx|ts|tsx|rs|nix) return 0 ;;
+        py|go|js|jsx|ts|tsx|rs|nix|sh) return 0 ;;
         # Svelte/Vue single-file components are lintable and Prettier-formatted
         # like any other source file. They were absent here, so every .svelte
         # edit skipped the hook entirely and formatting drift went uncaught
@@ -312,6 +312,7 @@ load_config() {
     export CLAUDE_HOOKS_JS_ENABLED="${CLAUDE_HOOKS_JS_ENABLED:-true}"
     export CLAUDE_HOOKS_RUST_ENABLED="${CLAUDE_HOOKS_RUST_ENABLED:-true}"
     export CLAUDE_HOOKS_NIX_ENABLED="${CLAUDE_HOOKS_NIX_ENABLED:-true}"
+    export CLAUDE_HOOKS_SHELL_ENABLED="${CLAUDE_HOOKS_SHELL_ENABLED:-true}"
     
     # Project-specific overrides
     if [[ -f ".claude-hooks-config.sh" ]]; then
@@ -552,6 +553,29 @@ lint_python_scoped() {
             add_error "Flake8 found issues ($file)"
             echo "$flake8_output" >&2
         fi
+    fi
+
+    return 0
+}
+
+lint_shell_scoped() {
+    local file="$1"
+
+    if [[ "${CLAUDE_HOOKS_SHELL_ENABLED:-true}" != "true" ]]; then
+        log_debug "Shell linting disabled"
+        return 0
+    fi
+
+    if ! command_exists shellcheck; then
+        log_info "shellcheck not found; install it (e.g. apt install shellcheck or brew install shellcheck) to lint shell files"
+        return 0
+    fi
+
+    log_info "Running shellcheck (scoped to $file)..."
+    local shellcheck_output
+    if ! shellcheck_output=$(shellcheck -S "${CLAUDE_HOOKS_SHELLCHECK_SEVERITY:-error}" "$file" 2>&1); then
+        add_error "shellcheck found issues ($file)"
+        echo "$shellcheck_output" >&2
     fi
 
     return 0
@@ -1021,6 +1045,7 @@ main() {
                             lint_javascript_scoped "$TARGET_FILE" ;;
             rs)             lint_rust_scoped "$TARGET_FILE" ;;
             nix)            lint_nix_scoped "$TARGET_FILE" ;;
+            sh)             lint_shell_scoped "$TARGET_FILE" ;;
         esac
     else
         # CLI mode: unchanged repo-wide sweep.

@@ -20,44 +20,55 @@ POST_WRITE="PostToolUse${T}Write|Edit|MultiEdit"
 POST_BASH="PostToolUse${T}Bash"
 POST_AGENT="PostToolUse${T}Agent"
 PRE_AGENT="PreToolUse${T}Agent"
+PRE_ASK="PreToolUse${T}AskUserQuestion"
 POST_ASK="PostToolUse${T}AskUserQuestion"
+POST_FAIL="PostToolUseFailure${T}Bash"
 STOP="Stop${T}-"
 H="~/.claude/hooks"
+W="$H/guard-run.sh"
 
 # group<TAB>command<TAB>timeout
 TABLE="\
-${PRE_BASH}${T}${H}/no-attribution-guard.sh${T}30
-${PRE_BASH}${T}${H}/pr-ready-hygiene-guard.sh${T}120
-${PRE_BASH}${T}${H}/allow-workflow-cleanup.sh${T}30
-${PRE_BASH}${T}${H}/branch-squash-guard.sh${T}30
-${PRE_BASH}${T}${H}/lane-artifact-shell-guard.sh${T}30
-${PRE_BASH}${T}${H}/workflow-dev-server.sh --hook-pre-remove${T}30
-${PRE_WRITE}${T}${H}/branch-squash-guard.sh${T}30
-${PRE_WRITE}${T}${H}/scope-writes.sh${T}30
-${PRE_AGENT}${T}${H}/builder-launch-guard.sh${T}30
+${PRE_BASH}${T}${W} ${H}/no-attribution-guard.sh${T}30
+${PRE_BASH}${T}${W} ${H}/pr-ready-hygiene-guard.sh${T}120
+${PRE_BASH}${T}${W} ${H}/allow-workflow-cleanup.sh${T}30
+${PRE_BASH}${T}${W} ${H}/branch-squash-guard.sh${T}30
+${PRE_BASH}${T}${W} ${H}/lane-artifact-shell-guard.sh${T}30
+${PRE_BASH}${T}${W} ${H}/workflow-dev-server.sh --hook-pre-remove${T}30
+${PRE_WRITE}${T}${W} ${H}/branch-squash-guard.sh${T}30
+${PRE_WRITE}${T}${W} ${H}/scope-writes.sh${T}30
+${PRE_AGENT}${T}${W} ${H}/builder-launch-guard.sh${T}30
+${PRE_ASK}${T}${H}/plan-gate-warning.sh${T}30
 ${POST_WRITE}${T}${H}/smart-lint.sh${T}300
 ${POST_WRITE}${T}${H}/smart-test.sh${T}660
 ${POST_WRITE}${T}${H}/claude-install-drift.sh${T}30
 ${POST_WRITE}${T}${H}/parent-tree-guard.sh${T}60
+${POST_WRITE}${T}${H}/guard-audit.sh${T}30
 ${POST_BASH}${T}${H}/parent-tree-guard.sh${T}60
 ${POST_BASH}${T}${H}/workflow-dev-server.sh${T}90
+${POST_BASH}${T}${H}/guard-audit.sh${T}30
 ${POST_AGENT}${T}${H}/lane-bind-on-launch.sh${T}30
+${POST_AGENT}${T}${H}/guard-audit.sh${T}30
 ${POST_ASK}${T}${H}/confirm-record.sh${T}30
+${POST_FAIL}${T}${H}/workflow-dev-server.sh --hook-post-failure${T}90
 ${STOP}${T}${H}/ntfy-notifier.sh notification${T}30
 ${STOP}${T}${H}/parent-tree-guard.sh${T}60
 ${STOP}${T}${H}/workflow-diff-check.sh${T}600
-${STOP}${T}${H}/prose-question-guard.sh${T}30"
+${STOP}${T}${H}/prose-question-guard.sh${T}30
+${STOP}${T}${H}/guard-audit.sh${T}30"
 
 # group<TAB>expected handler count
 COUNTS="\
 ${PRE_BASH}${T}7
 ${PRE_WRITE}${T}2
 ${PRE_AGENT}${T}1
-${POST_WRITE}${T}4
-${POST_BASH}${T}2
-${POST_AGENT}${T}1
+${PRE_ASK}${T}1
+${POST_WRITE}${T}5
+${POST_BASH}${T}3
+${POST_AGENT}${T}2
 ${POST_ASK}${T}1
-${STOP}${T}4"
+${STOP}${T}5
+${POST_FAIL}${T}1"
 
 echo "hook registrations contract"
 
@@ -79,7 +90,7 @@ fi
 # event, matcher, command, timeout-kind, timeout, has-if, if
 HANDLERS=$(jq -r '
   .hooks | to_entries[]
-  | select(.key | IN("PreToolUse","PostToolUse","Stop"))
+  | select(.key | IN("PreToolUse","PostToolUse","PostToolUseFailure","Stop"))
   | .key as $e | .value[] | (if (.matcher // "") == "" then "-" else .matcher end) as $m | .hooks[]
   | [ $e, $m, (.command // "-"),
       (if (.timeout|type) == "number" and (.timeout == (.timeout|floor)) then "int" else "notint" end),
@@ -141,27 +152,33 @@ unscoped() {
   if [ "$n" = "1" ] && [ "$noif" = "1" ]; then ok "5 unscoped [$ev/$mt] $cmd"
   else bad "5 unscoped [$ev/$mt] $cmd" "handlers=$n without-if=$noif"; fi
 }
-unscoped PreToolUse Bash "$H/no-attribution-guard.sh"
-unscoped PreToolUse Bash "$H/pr-ready-hygiene-guard.sh"
-unscoped PreToolUse Bash "$H/branch-squash-guard.sh"
-unscoped PreToolUse Bash "$H/lane-artifact-shell-guard.sh"
-unscoped PreToolUse Bash "$H/workflow-dev-server.sh --hook-pre-remove"
+unscoped PreToolUse Bash "$W $H/no-attribution-guard.sh"
+unscoped PreToolUse Bash "$W $H/pr-ready-hygiene-guard.sh"
+unscoped PreToolUse Bash "$W $H/branch-squash-guard.sh"
+unscoped PreToolUse Bash "$W $H/lane-artifact-shell-guard.sh"
+unscoped PreToolUse Bash "$W $H/workflow-dev-server.sh --hook-pre-remove"
 unscoped PostToolUse Bash "$H/workflow-dev-server.sh"
-unscoped PreToolUse "Write|Edit|MultiEdit|NotebookEdit" "$H/scope-writes.sh"
-unscoped PreToolUse "Write|Edit|MultiEdit|NotebookEdit" "$H/branch-squash-guard.sh"
+unscoped PostToolUseFailure Bash "$H/workflow-dev-server.sh --hook-post-failure"
+unscoped PreToolUse "Write|Edit|MultiEdit|NotebookEdit" "$W $H/scope-writes.sh"
+unscoped PreToolUse "Write|Edit|MultiEdit|NotebookEdit" "$W $H/branch-squash-guard.sh"
 unscoped PostToolUse "Write|Edit|MultiEdit" "$H/smart-lint.sh"
 unscoped PostToolUse "Write|Edit|MultiEdit" "$H/smart-test.sh"
 unscoped PostToolUse "Write|Edit|MultiEdit" "$H/claude-install-drift.sh"
 unscoped PostToolUse "Write|Edit|MultiEdit" "$H/parent-tree-guard.sh"
+unscoped PostToolUse "Write|Edit|MultiEdit" "$H/guard-audit.sh"
 unscoped PostToolUse Bash "$H/parent-tree-guard.sh"
+unscoped PostToolUse Bash "$H/guard-audit.sh"
 unscoped Stop - "$H/parent-tree-guard.sh"
 unscoped Stop - "$H/prose-question-guard.sh"
+unscoped Stop - "$H/guard-audit.sh"
 unscoped PostToolUse Agent "$H/lane-bind-on-launch.sh"
-unscoped PreToolUse Agent "$H/builder-launch-guard.sh"
+unscoped PostToolUse Agent "$H/guard-audit.sh"
+unscoped PreToolUse Agent "$W $H/builder-launch-guard.sh"
+unscoped PreToolUse AskUserQuestion "$H/plan-gate-warning.sh"
 unscoped PostToolUse AskUserQuestion "$H/confirm-record.sh"
 
 # --- 6: allow-workflow-cleanup keeps exactly its two if values ---------------
-cleanup_rows=$(sel PreToolUse Bash "$H/allow-workflow-cleanup.sh")
+cleanup_rows=$(sel PreToolUse Bash "$W $H/allow-workflow-cleanup.sh")
 check "6 allow-workflow-cleanup handler count" "$(count_lines "$cleanup_rows")" "2"
 check "6 allow-workflow-cleanup if values" \
       "$(printf '%s\n' "$cleanup_rows" | cut -f7 | sort | tr '\n' '|')" \
@@ -175,13 +192,48 @@ bad_paths=$(awk -F'\t' '$6=="true" && $7 ~ /^Edit\(/ && $7 !~ /^Edit\((\/\/|~\/)
 check "7 any Edit( path rule starts with // or ~/" "$bad_paths" ""
 
 # --- 8: every referenced hook script exists and parses -----------------------
-scripts=$(awk -F'\t' '{print $3}' <<<"$HANDLERS" | awk '{print $1}' | sort -u)
+scripts=$(awk -F'\t' '{
+  split($3, w, " ")
+  s = w[1]
+  if (s ~ /guard-run\.sh$/) s = w[2]
+  print s
+  if (w[1] ~ /guard-run\.sh$/) print w[1]
+}' <<<"$HANDLERS" | sort -u)
 for s in $scripts; do
   rel="${s#"~/.claude/hooks/"}"
   f="$HOOKS_DIR/$rel"
   if [ ! -f "$f" ]; then bad "8 hook script exists: $rel" "missing: $f"; continue; fi
   ok "8 hook script exists: $rel"
   if err=$(bash -n "$f" 2>&1); then ok "8 bash -n: $rel"; else bad "8 bash -n: $rel" "$err"; fi
+done
+
+# --- 9: permissions ----------------------------------------------------------
+ALLOW=$(jq -r '.permissions.allow[]' "$SETTINGS")
+ASK=$(jq -r '.permissions.ask[]' "$SETTINGS")
+DENY=$(jq -r '.permissions.deny[]' "$SETTINGS")
+count_exact() { printf '%s\n' "$1" | grep -Fxc -- "$2"; }
+
+for e in \
+  'Bash(godot4 --headless:*)' \
+  'Bash(godot4 --version)' \
+  'Bash(GODOT_BIN=godot4 libs/scripts/run_tests.sh:*)' \
+  'Bash(python3 -m pytest:*)' \
+  'Bash(~/.claude/hooks/workflow-setup.sh:*)' \
+  'Bash(~/.claude/hooks/validate-report.sh:*)' \
+  'Bash(~/.claude/hooks/verify-scope.sh:*)' \
+  'Bash(~/.claude/hooks/verify-run-scope.sh:*)' \
+  'Bash(~/.claude/hooks/check-diff-hygiene.sh:*)' \
+  'Bash(~/.claude/hooks/progress-log.sh:*)'; do
+  check "9 allow has exactly once: $e" "$(count_exact "$ALLOW" "$e")" "1"
+done
+
+for p in \
+  'Bash(git push origin --delete:*)' \
+  'Bash(git push origin -d:*)' \
+  'Bash(git push --delete:*)' \
+  'Bash(git push -d:*)'; do
+  check "9 ask has: $p" "$(count_exact "$ASK" "$p")" "1"
+  check "9 deny lacks: $p" "$(count_exact "$DENY" "$p")" "0"
 done
 
 echo

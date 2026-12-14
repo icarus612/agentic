@@ -31,6 +31,7 @@
 #     --root <path>       repo root (default: `git rev-parse --show-toplevel`,
 #                          else $PWD)
 #     --dry-run           print what would happen; make zero mutations
+#     --commit            promote|archive|supersede: commit the moved paths
 #     --by <successor>    supersede only
 #     --force-incomplete <reason>
 #                         archive only; bypasses the completeness guard
@@ -46,9 +47,11 @@
 #   Every destructive operation (git rm, plain rm, rmdir) refuses unless its
 #   target resolves to the plans dir itself or a path under it. Moves and
 #   removes prefer `git mv`/`git rm` when the path is tracked, falling back
-#   to plain `mv`/`rm` otherwise. Nothing here ever runs `git commit`,
-#   `git push`, or passes `--force`/`-f` to `git`/`rm` — this script mutates,
-#   callers commit.
+#   to plain `mv`/`rm` otherwise. Nothing here ever runs `git push` or passes
+#   `--force`/`-f` to `git`/`rm`. It commits only with `--commit`
+#   (promote|archive|supersede): one commit of exactly the moved paths,
+#   refused when the index holds other staged changes; no commit on --dry-run.
+#   Every value flag exits 1 with a usage error when no value follows.
 #
 # EXIT CODES
 #   0 - success (or, for `check`, zero layout violations)
@@ -56,6 +59,10 @@
 set -uo pipefail
 
 err() { echo "plan-lifecycle: $*" >&2; exit 1; }
+
+need_value() { # <flag> <argc>
+  [ "$2" -ge 2 ] || err "flag $1 requires a value"
+}
 
 hookdir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
@@ -118,6 +125,8 @@ positional=()
 plans_dir_override=""
 root_override=""
 dry_run=0
+commit=0
+touched=()
 by=""
 force_incomplete_set=0
 force_incomplete_reason=""
@@ -131,17 +140,18 @@ anchors_flag_values=()
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --plans-dir) plans_dir_override="${2:-}"; shift 2 ;;
-    --root) root_override="${2:-}"; shift 2 ;;
+    --plans-dir) need_value --plans-dir $#; plans_dir_override="${2:-}"; shift 2 ;;
+    --root) need_value --root $#; root_override="${2:-}"; shift 2 ;;
     --dry-run) dry_run=1; shift ;;
-    --by) by="${2:-}"; shift 2 ;;
-    --force-incomplete) force_incomplete_set=1; force_incomplete_reason="${2:-}"; shift 2 ;;
-    --run-dir) run_dir="${2:-}"; shift 2 ;;
-    --as) as_plan_id="${2:-}"; shift 2 ;;
-    --gate-record) gate_record_path="${2:-}"; shift 2 ;;
-    --assume-gated) assume_gated_set=1; assume_gated_reason="${2:-}"; shift 2 ;;
-    --explored-at) explored_at_override="${2:-}"; shift 2 ;;
-    --anchors) anchors_flag_values+=("${2:-}"); shift 2 ;;
+    --commit) commit=1; shift ;;
+    --by) need_value --by $#; by="${2:-}"; shift 2 ;;
+    --force-incomplete) need_value --force-incomplete $#; force_incomplete_set=1; force_incomplete_reason="${2:-}"; shift 2 ;;
+    --run-dir) need_value --run-dir $#; run_dir="${2:-}"; shift 2 ;;
+    --as) need_value --as $#; as_plan_id="${2:-}"; shift 2 ;;
+    --gate-record) need_value --gate-record $#; gate_record_path="${2:-}"; shift 2 ;;
+    --assume-gated) need_value --assume-gated $#; assume_gated_set=1; assume_gated_reason="${2:-}"; shift 2 ;;
+    --explored-at) need_value --explored-at $#; explored_at_override="${2:-}"; shift 2 ;;
+    --anchors) need_value --anchors $#; anchors_flag_values+=("${2:-}"); shift 2 ;;
     -*) err "unknown flag: $1" ;;
     *)
       if [ -z "$subcommand" ]; then subcommand="$1"; else positional+=("$1"); fi
@@ -190,6 +200,7 @@ ensure_dir() { # <dir>
 
 git_aware_mv() { # <src> <dst>
   if [ "$dry_run" = 1 ]; then echo "DRY-RUN: mv $1 -> $2"; return 0; fi
+  touched+=("$1" "$2")
   if is_tracked "$1"; then
     git -C "$root" mv -- "$1" "$2" || err "git mv failed: $1 -> $2"
   else
@@ -200,6 +211,7 @@ git_aware_mv() { # <src> <dst>
 git_aware_rm() { # <path> — single file
   require_under_plans_dir "$1"
   if [ "$dry_run" = 1 ]; then echo "DRY-RUN: rm $1"; return 0; fi
+  touched+=("$1")
   if is_tracked "$1"; then
     git -C "$root" rm -q -- "$1" || err "git rm failed: $1"
   else
@@ -210,6 +222,7 @@ git_aware_rm() { # <path> — single file
 git_aware_rm_dir() { # <dir> — whole tree (supersede only)
   require_under_plans_dir "$1"
   if [ "$dry_run" = 1 ]; then echo "DRY-RUN: rm -r $1"; return 0; fi
+  touched+=("$1")
   local has_tracked
   has_tracked=$(git -C "$root" ls-files -- "$1")
   if [ -n "$has_tracked" ]; then
@@ -231,6 +244,33 @@ insert_incomplete_note() { # <file> <reason> — insert after line 1
   tmp=$(mktemp)
   { head -n1 "$file"; printf '> Archived incomplete: %s\n' "$reason"; tail -n +2 "$file"; } > "$tmp" \
     && mv -- "$tmp" "$file" || { [ -e "$tmp" ] && rm -- "$tmp"; err "failed to insert archived-incomplete note into $file"; }
+}
+
+commit_touched() { # <subcommand> <plan-id>
+  [ "$commit" = 1 ] && [ "$dry_run" != 1 ] || return 0
+  local top p abs rel staged name known paths=() abs_touched=()
+  top=$(git -C "$root" rev-parse --show-toplevel 2>/dev/null) || err "--commit requires a git repository"
+  top=$(realpath -m -- "$top")
+  for p in "${touched[@]}"; do
+    case "$p" in /*) abs=$(realpath -m -- "$p") ;; *) abs=$(realpath -m -- "$PWD/$p") ;; esac
+    abs_touched+=("$abs")
+  done
+  while IFS= read -r name; do
+    [ -n "$name" ] || continue
+    known=0
+    for abs in "${abs_touched[@]}"; do
+      case "$top/$name" in "$abs"|"$abs"/*) known=1; break ;; esac
+    done
+    [ "$known" = 1 ] || err "--commit refused: index has staged changes outside the moved paths ($name)"
+  done < <(git -C "$root" diff --cached --name-only)
+  for abs in "${abs_touched[@]}"; do
+    [ -e "$abs" ] && paths+=("${abs#"$top"/}")
+  done
+  if [ ${#paths[@]} -gt 0 ]; then
+    git -C "$top" add -A -- "${paths[@]}" || err "git add failed"
+  fi
+  [ -n "$(git -C "$top" diff --cached --name-only)" ] || err "--commit: nothing to commit"
+  git -C "$top" commit -q -m "chore(plans): $1 $2" || err "git commit failed"
 }
 
 # --- locate ------------------------------------------------------------------
@@ -303,6 +343,7 @@ cmd_promote() {
     esac
   done
 
+  commit_touched promote "$plan_id"
   [ "$dry_run" = 1 ] || echo "$dest_dir/plan.md"
 }
 
@@ -396,6 +437,7 @@ cmd_archive() {
   done
 
   remove_empty_dir "$plan_dir"
+  commit_touched archive "$plan_id"
 
   if [ "$dry_run" != 1 ]; then
     echo "archived: $plan_dir/plan.md -> $dest"
@@ -437,10 +479,13 @@ cmd_supersede() {
     git_aware_rm_dir "$target"
   else
     git_aware_rm "$target"
-    local spec_sib
-    spec_sib="$(dirname -- "$target")/$plan_id.spec.md"
-    [ -f "$spec_sib" ] && git_aware_rm "$spec_sib"
+    local sib_suffix sib
+    for sib_suffix in spec plan-review story; do
+      sib="$(dirname -- "$target")/$plan_id.$sib_suffix.md"
+      [ -f "$sib" ] && git_aware_rm "$sib"
+    done
   fi
+  commit_touched supersede "$plan_id"
 
   [ "$dry_run" = 1 ] || echo "deleted: $target (superseded by $by)"
 }

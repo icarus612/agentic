@@ -48,6 +48,7 @@ claims_from_report() {
   resolved_root=$(realpath -m -- "$root" 2>/dev/null || printf '%s' "$root")
   awk '/^## Files touched/{f=1;next} /^## /{f=0} f' "$report" \
     | grep -E '^[[:space:]]*[-*][[:space:]]+\S' \
+    | grep -vE '^[[:space:]]*[-*][[:space:]]+none[[:space:]]*$' \
     | while IFS= read -r line; do
         remainder=$(printf '%s' "$line" | sed -E 's/^[[:space:]]*[-*][[:space:]]+//')
         backticks=$(printf '%s' "$remainder" | grep -oE '`[^`]+`')

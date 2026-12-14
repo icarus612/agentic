@@ -7,3 +7,5 @@ Type-specific guidance only; every invariant lives in the planner definition.
 - **Test oracle:** the 1.1 regression test plus `existing suite` — the fix is done when 1.1 goes green and nothing else goes red. Fix subphases normally need no new contract tests beyond 1.1; declare more only when the fix adds behavior.
 - **Minimal scope.** Fix the defect, not the neighborhood; refactors the fix exposes go to the decision-points section as follow-up candidates. Under `--type hotfix` this is a hard constraint: the absolute minimum diff that makes 1.1 pass, single lane, no opportunistic cleanup.
 - **Lane shape.** Usually one lane (1.1 → fix → verify). Multiple lanes only for genuinely independent defects sharing a ticket.
+
+- **Hook warning and post-landing checks.** Apply the planner's guard-hook `[!WARNING]` invariant and its `## Post-landing checks` invariant.

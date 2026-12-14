@@ -66,7 +66,17 @@
       "Bash(gh search:*)",
       "Bash(gh auth status:*)",
       "Bash(gh pr create:*)",
-      "Bash(git push:*)"
+      "Bash(git push:*)",
+      "Bash(godot4 --headless:*)",
+      "Bash(godot4 --version)",
+      "Bash(GODOT_BIN=godot4 libs/scripts/run_tests.sh:*)",
+      "Bash(python3 -m pytest:*)",
+      "Bash(~/.claude/hooks/workflow-setup.sh:*)",
+      "Bash(~/.claude/hooks/validate-report.sh:*)",
+      "Bash(~/.claude/hooks/verify-scope.sh:*)",
+      "Bash(~/.claude/hooks/verify-run-scope.sh:*)",
+      "Bash(~/.claude/hooks/check-diff-hygiene.sh:*)",
+      "Bash(~/.claude/hooks/progress-log.sh:*)"
     ],
     "deny": [
       "Bash(git clean -f:*)",
@@ -83,10 +93,6 @@
       "Bash(git reflog expire:*)",
       "Bash(git gc --prune:*)",
       "Bash(git filter-branch:*)",
-      "Bash(git push origin --delete:*)",
-      "Bash(git push origin -d:*)",
-      "Bash(git push --delete:*)",
-      "Bash(git push -d:*)",
       "Bash(git reset --mixed HEAD~:*)",
       "Bash(git reset --soft HEAD~:*)",
       "Bash(git submodule deinit:*)",
@@ -99,7 +105,11 @@
       "Bash(sed --in-place:*)",
       "Bash(awk -i:*)",
       "Bash(awk --in-place:*)",
-      "Bash(git worktree remove:*)"
+      "Bash(git worktree remove:*)",
+      "Bash(git push origin --delete:*)",
+      "Bash(git push origin -d:*)",
+      "Bash(git push --delete:*)",
+      "Bash(git push -d:*)"
     ],
     "additionalDirectories": [
       "~/.claude/skills",
@@ -130,39 +140,39 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.claude/hooks/no-attribution-guard.sh",
+            "command": "~/.claude/hooks/guard-run.sh ~/.claude/hooks/no-attribution-guard.sh",
             "timeout": 30
           },
           {
             "type": "command",
-            "command": "~/.claude/hooks/pr-ready-hygiene-guard.sh",
+            "command": "~/.claude/hooks/guard-run.sh ~/.claude/hooks/pr-ready-hygiene-guard.sh",
             "timeout": 120
           },
           {
             "type": "command",
-            "command": "~/.claude/hooks/allow-workflow-cleanup.sh",
+            "command": "~/.claude/hooks/guard-run.sh ~/.claude/hooks/allow-workflow-cleanup.sh",
             "if": "Bash(git branch:*)",
             "timeout": 30
           },
           {
             "type": "command",
-            "command": "~/.claude/hooks/allow-workflow-cleanup.sh",
+            "command": "~/.claude/hooks/guard-run.sh ~/.claude/hooks/allow-workflow-cleanup.sh",
             "if": "Bash(git worktree remove:*)",
             "timeout": 30
           },
           {
             "type": "command",
-            "command": "~/.claude/hooks/branch-squash-guard.sh",
+            "command": "~/.claude/hooks/guard-run.sh ~/.claude/hooks/branch-squash-guard.sh",
             "timeout": 30
           },
           {
             "type": "command",
-            "command": "~/.claude/hooks/lane-artifact-shell-guard.sh",
+            "command": "~/.claude/hooks/guard-run.sh ~/.claude/hooks/lane-artifact-shell-guard.sh",
             "timeout": 30
           },
           {
             "type": "command",
-            "command": "~/.claude/hooks/workflow-dev-server.sh --hook-pre-remove",
+            "command": "~/.claude/hooks/guard-run.sh ~/.claude/hooks/workflow-dev-server.sh --hook-pre-remove",
             "timeout": 30
           }
         ]
@@ -172,12 +182,12 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.claude/hooks/branch-squash-guard.sh",
+            "command": "~/.claude/hooks/guard-run.sh ~/.claude/hooks/branch-squash-guard.sh",
             "timeout": 30
           },
           {
             "type": "command",
-            "command": "~/.claude/hooks/scope-writes.sh",
+            "command": "~/.claude/hooks/guard-run.sh ~/.claude/hooks/scope-writes.sh",
             "timeout": 30
           }
         ]
@@ -187,7 +197,17 @@
         "hooks": [
           {
             "type": "command",
-            "command": "~/.claude/hooks/builder-launch-guard.sh",
+            "command": "~/.claude/hooks/guard-run.sh ~/.claude/hooks/builder-launch-guard.sh",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "AskUserQuestion",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/plan-gate-warning.sh",
             "timeout": 30
           }
         ]
@@ -216,6 +236,11 @@
             "type": "command",
             "command": "~/.claude/hooks/parent-tree-guard.sh",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/guard-audit.sh",
+            "timeout": 30
           }
         ]
       },
@@ -231,6 +256,11 @@
             "type": "command",
             "command": "~/.claude/hooks/workflow-dev-server.sh",
             "timeout": 90
+          },
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/guard-audit.sh",
+            "timeout": 30
           }
         ]
       },
@@ -240,6 +270,11 @@
           {
             "type": "command",
             "command": "~/.claude/hooks/lane-bind-on-launch.sh",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/guard-audit.sh",
             "timeout": 30
           }
         ]
@@ -278,6 +313,23 @@
             "type": "command",
             "command": "~/.claude/hooks/prose-question-guard.sh",
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/guard-audit.sh",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUseFailure": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/workflow-dev-server.sh --hook-post-failure",
+            "timeout": 90
           }
         ]
       }

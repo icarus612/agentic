@@ -54,6 +54,8 @@ agentic/
 │   │                          #   resolve-anchor.sh, sync-install.sh, scope-writes.sh,
 │   │                          #   lane-bind.sh, lane-bind-on-launch.sh, lane-artifact-shell-guard.sh,
 │   │                          #   builder-launch-guard.sh, confirm-record.sh, confirm-check.sh,
+│   │                          #   guard-run.sh, guard-audit.sh, plan-gate-warning.sh,
+│   │                          #   dae-run-detect.sh (sourced),
 │   │                          #   mark-syllabus.sh, mark-spec.sh, verify-scope.sh, plan-lifecycle.sh, …
 │   ├── agents/                #   planner.md (+ planner/plan-*.md), builder.md, coder.md,
 │   │                          #   contract-tester.md, committee.md

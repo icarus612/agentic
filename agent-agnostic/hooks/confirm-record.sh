@@ -19,9 +19,6 @@ except Exception:
     sys.exit(0)
 if not isinstance(d, dict) or "agent_id" in d or d.get("tool_name") != "AskUserQuestion":
     sys.exit(0)
-ti = d.get("tool_input")
-if isinstance(ti, dict) and "answers" in ti:
-    sys.exit(0)
 resp = d.get("tool_response")
 if not isinstance(resp, dict) or "questions" not in resp or not isinstance(resp.get("answers"), dict):
     sys.exit(0)

@@ -29,13 +29,19 @@ per-project hook copy; each project opts in through `env` config.
    `additionalContext` tells the agent the URL, port, pid and log, and to watch the
    log before claiming a change works.
 4. **Tab.** One browser tab per worktree, tracked by the `opened` marker, which is
-   written only after the opener launched successfully. `--reopen` forces another;
+   written only after the opener launched successfully and was still alive at the end
+   of the 0.2s check window. `--reopen` forces another;
    `CLAUDE_DEV_SERVER_BROWSER=none` or no display disables it.
 5. **Remove.** The `PreToolUse` (`--hook-pre-remove`) branch parses the removal
-   command and stops that worktree's server before the removal runs.
+   command and stops that worktree's server before the removal runs. The parser reads
+   quoted paths (including paths with spaces) and `bash -c "…"` wrappers.
 6. **Sweep.** On every `PostToolUse` the hook also checks the registry and stops any
    server whose worktree no longer exists. This catches removals no command string
-   shows (a script, a manual `rm -rf`, a path the parser declines).
+   shows (a script, a manual `rm -rf`, a path the parser declines). Each server the
+   sweep stops is reported in one output line. The same sweep runs on
+   `PostToolUseFailure` for Bash (`--hook-post-failure`), so a failing Bash call no
+   longer waits for the next successful one; that event was confirmed from the Claude
+   Code hooks documentation, and a live session has not yet confirmed it fires.
 
 ## Config
 
@@ -101,7 +107,9 @@ The hook needs values containing `{port}`. `resolve-config.sh` used to cut the `
 block at the first `}`, so such a value, and every later key in the block, failed to
 resolve. `env_value_from` is now a string- and brace-aware POSIX-awk scanner (no jq,
 mawk-safe), reading only the top-level `env` object. It unescapes `\"`, `\\`, `\/`,
-`\n`, `\t`; other escapes pass through verbatim. Regression cases are in
+`\n`, `\t`, and `\uXXXX` (hex of either case, including surrogate pairs); a malformed
+`\u` sequence and other escapes pass through verbatim. The decoding is verified under
+mawk only, and the script pins `LC_ALL=C`. Regression cases are in
 `tests/resolve-config-precedence.test.sh`.
 
 ## Coexistence and follow-up
@@ -116,7 +124,13 @@ orphaning on sync.
 `workflow-dev-server` rule to the project-specific residue, all in one commit so the
 two hooks never race to start a server.
 
-Not done here: Antigravity wiring (F2), the mythic-made admin URL probe (dropped), a
-new always-on rule (the hook's `additionalContext` carries the guidance).
+**F2 (done in `backlog-triage-12-14-26`):** `agent-specific/antigravity/hooks.json` wires
+the hook through `agy-hook-adapter.sh` for `run_command` (`--hook-pre-remove` before,
+the `PostToolUse` mode after); the adapter now forwards extra arguments and emits
+`tool_input.command` and `cwd`, so an Antigravity payload reaches the hook's command
+parsing.
+
+Not done here: the mythic-made admin URL probe (dropped), a new always-on rule (the
+hook's `additionalContext` carries the guidance).
 
 Limits are tracked in [`known-issues.md`](known-issues.md).

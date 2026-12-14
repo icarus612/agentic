@@ -3,7 +3,6 @@
 #
 # SYNOPSIS
 #   workflow-setup.sh [--name <name>] [--base <branch>] [--type <type>] [--parent <branch>] [--reuse]
-#   workflow-setup.sh --set-role <orchestrator|planner|builder> [--root <path>]
 #
 # DESCRIPTION
 #   Invoked by orchestrator skills (the dae orchestrator and its workflows),
@@ -16,16 +15,13 @@
 #   <type>/<name> off the base branch, where <type> is one of feature
 #   (default), bug, hotfix, docs, or sync.
 #   For a PARENT worktree it also creates the run dir <worktree>/.artifacts/
-#   (with contracts/ and reports/), seeds <run dir>/progress-log.md and
-#   <run dir>/dae-role (= "orchestrator") when they do not already exist
-#   (idempotent under --reuse — an existing marker is NEVER overwritten), and
+#   (with contracts/ and reports/), seeds <run dir>/progress-log.md when it
+#   does not already exist (idempotent under --reuse — never overwritten), and
 #   makes sure .gitignore carries an .artifacts/ entry so it never reaches the
 #   product branch — see run-artifacts. That entry must be COMMITTED to take
 #   effect inside a worktree; if it is not yet committed on the start-point
 #   branch, a warning says so. Child worktrees (--parent) get no run dir and
 #   no markers; they use the parent's.
-#   A separate --set-role mode (see SYNOPSIS) flips an existing parent
-#   worktree's dae-role marker without touching any worktree.
 #   With --parent <branch>, the worktree is cut off that branch instead of
 #   the base branch — the parent/child scheme: an orchestrator's run
 #   worktree sits on <type>/<name> off base, and each builder lane's child
@@ -54,54 +50,20 @@
 set -uo pipefail
 
 err() { echo "workflow-setup: $*" >&2; exit 1; }
-
-# --- --set-role mode: flip an existing parent worktree's role marker -------
-# A second, mutually-exclusive top-level mode, detected FIRST — before any of
-# the worktree-creation arg parsing below — so it never interferes with
-# normal creation. Lets the router (build.md/live.md/diagnose.md) flip the
-# ALREADY-CREATED parent worktree's role marker when it spawns/returns from
-# the planner. This is a pure marker flip: it never creates, adopts, or
-# touches a worktree, and it does not print the WORKTREE/BRANCH/BASE/REUSED
-# stdout contract used by worktree creation.
-#
-#   workflow-setup.sh --set-role <orchestrator|planner|builder> [--root <path>]
-if [ "${1:-}" = "--set-role" ]; then
-  set_role_token="${2:-}"
-  set_role_root="$PWD"
-  if [ $# -ge 1 ]; then shift; fi
-  if [ $# -ge 1 ]; then shift; fi
-  while [ $# -gt 0 ]; do
-    case "$1" in
-      --root) set_role_root="${2:-}"; shift 2 ;;
-      *) err "unknown argument: $1 (usage: workflow-setup.sh --set-role <orchestrator|planner|builder> [--root <path>])" ;;
-    esac
-  done
-  case "$set_role_token" in
-    orchestrator|planner|builder) : ;;
-    *) err "invalid --set-role token '$set_role_token' (must be one of: orchestrator, planner, builder)" ;;
-  esac
-  [ -f "$set_role_root/.artifacts/progress-log.md" ] \
-    || err "no run dir at $set_role_root — --set-role only applies to an existing parent worktree"
-  # Record the outgoing role's plans-dir writes before the flip re-judges them.
-  guard="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/parent-tree-guard.sh"
-  [ -x "$guard" ] && printf '{"cwd": "%s", "tool_name": "Bash"}' "$set_role_root" | "$guard" >/dev/null 2>&1
-  printf '%s\n' "$set_role_token" > "$set_role_root/.artifacts/dae-role"
-  echo "workflow-setup: role set to '$set_role_token' at $set_role_root/.artifacts/dae-role" >&2
-  exit 0
-fi
+need_value() { [ "$2" -ge 2 ] || err "$1 requires a value"; }
 
 # --- args ------------------------------------------------------------------
 name=""
 base=""
-type="feature"
+type=""
 parent=""
 reuse=0
 while [ $# -gt 0 ]; do
   case "$1" in
-    --name) name="${2:-}"; shift 2 ;;
-    --base) base="${2:-}"; shift 2 ;;
-    --type) type="${2:-}"; shift 2 ;;
-    --parent) parent="${2:-}"; shift 2 ;;
+    --name) need_value "$1" "$#"; name="$2"; shift 2 ;;
+    --base) need_value "$1" "$#"; base="$2"; shift 2 ;;
+    --type) need_value "$1" "$#"; type="$2"; shift 2 ;;
+    --parent) need_value "$1" "$#"; parent="$2"; shift 2 ;;
     --reuse) reuse=1; shift ;;
     *) err "unknown argument: $1 (usage: workflow-setup.sh [--name <name>] [--base <branch>] [--type <feature|bug|hotfix|docs|sync>] [--parent <branch>] [--reuse])" ;;
   esac
@@ -109,6 +71,18 @@ done
 [ -n "$parent" ] && [ -n "$base" ] && err "--parent and --base are mutually exclusive (--parent IS the start point)"
 
 # --- branch type: feature (default) | bug | hotfix | docs | sync -----------
+if [ -n "$parent" ]; then
+  case "$parent" in
+    */*)
+      derived_type="${parent%%/*}"
+      if [ -n "$type" ] && [ "$type" != "$derived_type" ]; then
+        err "--type '$type' conflicts with type '$derived_type' derived from --parent '$parent'"
+      fi
+      type="$derived_type"
+      ;;
+  esac
+fi
+[ -n "$type" ] || type="feature"
 case "$type" in
   feature|bug|hotfix|docs|sync) : ;;
   *) err "invalid --type '$type' (must be one of: feature, bug, hotfix, docs, sync)" ;;
@@ -149,6 +123,20 @@ elif [ -z "$base" ]; then
 fi
 git rev-parse --verify -q "$base" >/dev/null || err "start-point branch '$base' does not exist"
 
+# Without --parent, cut from origin/<base> so a stale local base never leaks in.
+start="$base"
+if [ -z "$parent" ]; then
+  if git remote get-url origin >/dev/null 2>&1; then
+    git fetch -q origin "+refs/heads/$base:refs/remotes/origin/$base" >/dev/null 2>&1 \
+      || echo "workflow-setup: WARNING — fetch of origin/$base failed; using the last known start point" >&2
+  else
+    echo "workflow-setup: WARNING — no remote 'origin'; using the local start point" >&2
+  fi
+  if git rev-parse --verify -q "refs/remotes/origin/$base" >/dev/null; then
+    start="origin/$base"
+  fi
+fi
+
 # --- gitignore the workflows dir --------------------------------------------
 case "$wfdir" in
   "$root"/*)
@@ -177,8 +165,8 @@ fi
 # the run dir will show as untracked inside the new worktree and can be swept
 # into the product branch by a straggler commit. Warn loudly; do not commit to
 # the start-point branch on the user's behalf.
-if ! git show "$base:.gitignore" 2>/dev/null | grep -qxF ".artifacts/"; then
-  echo "workflow-setup: WARNING — '.artifacts/' is not in .gitignore as committed on '$base'." >&2
+if ! git show "$start:.gitignore" 2>/dev/null | grep -qxF ".artifacts/"; then
+  echo "workflow-setup: WARNING — '.artifacts/' is not in .gitignore as committed on '$start'." >&2
   echo "workflow-setup:   The run dir will show as UNTRACKED inside the new worktree until" >&2
   echo "workflow-setup:   you commit it. The line has been added to $root/.gitignore —" >&2
   echo "workflow-setup:   commit that, then future worktrees inherit it automatically." >&2
@@ -224,22 +212,22 @@ fi
 reused=no
 mkdir -p "$wfdir"
 if [ "$adopt_path" = 1 ]; then
-  if ! git -C "$path" merge --no-edit "$base" >/dev/null 2>&1; then
+  if ! git -C "$path" merge --no-edit "$start" >/dev/null 2>&1; then
     git -C "$path" merge --abort >/dev/null 2>&1
-    err "merging '$base' into '$branch' hit conflicts — resolve them manually, then re-run"
+    err "merging '$start' into '$branch' hit conflicts — resolve them manually, then re-run"
   fi
   reused=yes
 elif git rev-parse --verify -q "$branch" >/dev/null; then
   [ "$reuse" = 1 ] || err "branch already exists: $branch (pick another --name, or pass --reuse to update it from the base branch)"
   git worktree add "$path" "$branch" >/dev/null || err "git worktree add failed (is '$branch' checked out elsewhere?)"
-  if ! git -C "$path" merge --no-edit "$base" >/dev/null 2>&1; then
+  if ! git -C "$path" merge --no-edit "$start" >/dev/null 2>&1; then
     git -C "$path" merge --abort >/dev/null 2>&1
     git worktree remove "$path" >/dev/null 2>&1
-    err "merging '$base' into '$branch' hit conflicts — resolve them manually, then re-run"
+    err "merging '$start' into '$branch' hit conflicts — resolve them manually, then re-run"
   fi
   reused=yes
 else
-  git worktree add --no-track "$path" -b "$branch" "$base" >/dev/null || err "git worktree add failed"
+  git worktree add --no-track "$path" -b "$branch" "$start" >/dev/null || err "git worktree add failed"
 fi
 
 # --- create the run dir (parent worktrees only) ------------------------------
@@ -250,9 +238,8 @@ rundir=""
 if [ -z "$parent" ]; then
   rundir="$path/.artifacts"
   mkdir -p "$rundir/contracts" "$rundir/reports"
-  # Idempotent under --reuse: an existing progress-log.md/dae-role is NEVER
-  # overwritten (byte-for-byte preserved) — an in-flight run's current role
-  # (e.g. mid-planner-spawn) must survive a crash-resume unchanged.
+  # Idempotent under --reuse: an existing progress-log.md is NEVER
+  # overwritten (byte-for-byte preserved).
   if [ ! -f "$rundir/progress-log.md" ]; then
     {
       echo "# Run: $name"
@@ -265,9 +252,6 @@ if [ -z "$parent" ]; then
       echo ""
       echo "(not yet started)"
     } > "$rundir/progress-log.md"
-  fi
-  if [ ! -f "$rundir/dae-role" ]; then
-    printf '%s\n' "orchestrator" > "$rundir/dae-role"
   fi
 fi
 

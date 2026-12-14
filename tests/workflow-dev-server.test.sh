@@ -162,7 +162,7 @@ run_hook() {
   OUT="$(<"$SCRATCH/out")"
   ERR="$(<"$SCRATCH/err")"
   case "${1:-}" in
-    '' | --hook-pre-remove | --sweep)
+    '' | --hook-pre-remove | --hook-post-failure | --sweep)
       if [ "$RC" -ne 0 ]; then
         MODE_FAILS=$((MODE_FAILS + 1))
         echo "  note: hook mode rc=$RC args=$*"
@@ -874,6 +874,175 @@ wait_file "$CWT/.artifacts/dev-server.pid"
 load_server
 wait_port "$SPORT"
 eq "2.6g long-lived opener: second start does not call it" 1 "$(wc -l <"$OPLOG")"
+
+echo "== 8.1a.1 quoted and wrapped removal targets =="
+
+QROWS=(
+  "double-quoted spaced path|1|git worktree remove \"@WT@\""
+  "single-quoted spaced path|1|git worktree remove '@WT@'"
+  "bash -c double wrapper|0|bash -c \"git worktree remove @WT@\""
+  "sh -c single wrapper|0|sh -c 'git worktree remove @WT@'"
+  "bash -c with inner quoted spaced path|1|bash -c \"git worktree remove '@WT@'\""
+)
+QI=0
+for row in "${QROWS[@]}"; do
+  QI=$((QI + 1))
+  IFS='|' read -r label spaced tmpl <<<"$row"
+  new_case "qr$QI" "${K}CMD=$SERVER_CMD"
+  if [ "$spaced" = 1 ]; then
+    git -C "$CREPO" worktree remove --force "$CWT"
+    CWT="$CREPO/.workflows/a b"
+    CNAME="qs$QI"
+    git -C "$CREPO" worktree add -q -b "feature/$CNAME" "$CWT" >/dev/null 2>&1
+  fi
+  run_hook "" --start "$CWT" --no-open
+  wait_file "$CWT/.artifacts/dev-server.pid"
+  load_server
+  wait_port "$SPORT"
+  PG="$SPID"
+  run_hook "$(remove_payload "$CREPO" "${tmpl//@WT@/$CWT}")" --hook-pre-remove
+  yes "8.1a.1 [$label] server group stopped" wait_dead "$PG"
+  no "8.1a.1 [$label] registry entry removed" reg_file_for "$CWT" server
+  has "8.1a.1 [$label] cleanup message" "$OUT" "dev-server cleanup"
+done
+
+echo "== 8.1a.2 --hook-post-failure sweeps =="
+
+new_case pf1 "${K}CMD=$SERVER_CMD"
+start_srv
+PG="$SPID"
+RF="$(reg_file_for "$CWT" server)"
+rm -rf "$CWT"
+run_hook "$(idle_payload "$CREPO")" --hook-post-failure
+eq "8.1a.2 post-failure exit 0" 0 "$RC"
+yes "8.1a.2 post-failure sweeps dead-worktree server" wait_dead "$PG"
+no "8.1a.2 post-failure removes registry entry" test -e "$RF"
+
+new_case pf2 "${K}CMD=$SERVER_CMD" "${K}READY_PATHS=ready.flag"
+run_hook "$(setup_payload "$CWT" "feature/$CNAME")"
+PEND="$(reg_file_for "$CWT" pending)"
+yes "8.1a.2 pending queued" test -n "$PEND"
+touch "$CWT/ready.flag"
+run_hook "$(idle_payload "$CREPO")" --hook-post-failure
+wait_file "$CWT/.artifacts/dev-server.pid"
+load_server
+yes "8.1a.2 post-failure starts ripe pending server" test -n "$SPID"
+no "8.1a.2 post-failure pending removed" test -e "$PEND"
+
+run_hook 'not json at all' --hook-post-failure
+eq "8.1a.2 post-failure garbage stdin exit 0" 0 "$RC"
+run_hook '' --hook-post-failure
+eq "8.1a.2 post-failure empty stdin exit 0" 0 "$RC"
+
+echo "== 8.1a.3 sweep output lines =="
+
+new_case sw1 "${K}CMD=$SERVER_CMD"
+start_srv
+PG="$SPID"
+SW_WT="$CWT"
+rm -rf "$CWT"
+run_hook "" --sweep
+eq "8.1a.3 --sweep exit 0" 0 "$RC"
+has "8.1a.3 --sweep stdout stopped line" "$OUT" "dev-server sweep: stopped pid $PG for $SW_WT"
+yes "8.1a.3 --sweep killed group" wait_dead "$PG"
+
+new_case sw2 "${K}CMD=$SERVER_CMD"
+start_srv
+PG="$SPID"
+SW_WT="$CWT"
+rm -rf "$CWT"
+run_hook "$(idle_payload "$CREPO")"
+eq "8.1a.3 hook path exit 0" 0 "$RC"
+has "8.1a.3 hook path systemMessage has stopped line" "$(json_get systemMessage)" "dev-server sweep: stopped pid $PG for $SW_WT"
+yes "8.1a.3 hook path killed group" wait_dead "$PG"
+
+spawn_sleep "$SCRATCH"
+kill -KILL "$SPID" 2>/dev/null
+wait_dead "$SPID"
+DEADPID="$SPID"
+printf '%s\t%s\t%s\t%s\n' "$DEADPID" "Mon Jan  1 00:00:00 2001" "$SCRATCH/gone-worktree" 45998 >"$FORGED"
+run_hook "" --sweep
+lacks "8.1a.3 dead pid entry prints no stopped line" "$OUT" "stopped pid"
+no "8.1a.3 dead pid entry removed" test -e "$FORGED"
+
+echo "== 8.1a.4 opener confirmed alive at end of check window =="
+
+CASE_N=$((CASE_N + 1))
+mk_opener_rc 'sleep 0.4'
+new_case oc1 "${K}CMD=$SERVER_CMD" "${K}BROWSER=$OPENER"
+DEV_SERVER_OPEN_CHECK=1 run_hook "" --start "$CWT"
+wait_file "$CWT/.artifacts/dev-server.pid"
+load_server
+wait_port "$SPORT"
+eq "8.1a.4 start exit 0" 0 "$RC"
+no "8.1a.4 opener dead before window end: no marker" test -e "$CWT/.artifacts/dev-server.opened"
+hasi "8.1a.4 opener dead before window end: not opened" "$OUT" "not opened"
+run_hook "" --stop "$CWT"
+wait_dead "$SPID"
+
+CASE_N=$((CASE_N + 1))
+mk_opener_rc "printf '%s\\n' \$\$ > $SCRATCH/opener-oc2.pid; exec sleep 300"
+new_case oc2 "${K}CMD=$SERVER_CMD" "${K}BROWSER=$OPENER"
+DEV_SERVER_OPEN_CHECK=0.3 run_hook "" --start "$CWT"
+wait_file "$CWT/.artifacts/dev-server.pid"
+load_server
+wait_port "$SPORT"
+wait_file "$SCRATCH/opener-oc2.pid"
+read -r OPID <"$SCRATCH/opener-oc2.pid"
+KILL_PIDS+=("$OPID")
+yes "8.1a.4 opener alive at window end: marker written" test -e "$CWT/.artifacts/dev-server.opened"
+run_hook "" --stop "$CWT"
+wait_dead "$SPID"
+
+echo "== 8.1a.5 --start honors ready paths =="
+
+new_case rp1 "${K}CMD=$SERVER_CMD" "${K}READY_PATHS=ready.flag"
+run_hook "" --start "$CWT" --no-open
+eq "8.1a.5 --start missing paths exit 0" 0 "$RC"
+hasi "8.1a.5 --start missing paths says queued" "$OUT$ERR" "queued"
+yes "8.1a.5 --start missing paths leaves pending entry" test -n "$(reg_file_for "$CWT" pending)"
+eq "8.1a.5 --start missing paths starts nothing" 0 "$(count_glob "$CWT/.artifacts/dev-server.pid")"
+no "8.1a.5 --start missing paths no server entry" reg_file_for "$CWT" server
+
+echo "== 8.1a.6 no free port and missing setsid =="
+
+new_case np1 "${K}CMD=$SERVER_CMD" "${K}PORT_SPAN=1"
+python3 -I -c 'import socket, sys, time
+held = []
+for p in sys.argv[1:]:
+    s = socket.socket()
+    s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    s.bind(("127.0.0.1", int(p)))
+    s.listen()
+    held.append(s)
+time.sleep(300)' "$CBASE" "$((CBASE + 1))" &
+KILL_PIDS+=("$!")
+wait_port "$CBASE"
+wait_port "$((CBASE + 1))"
+DEV_SERVER_PORT_PROBE_LIMIT=2 run_hook "" --start "$CWT" --no-open
+eq "8.1a.6 no free port exit 1" 1 "$RC"
+has "8.1a.6 no free port message" "$OUT$ERR" "No free port for $CNAME: dev server not started"
+eq "8.1a.6 no free port starts nothing" 0 "$(count_glob "$CWT/.artifacts/dev-server.pid")"
+DEV_SERVER_PORT_PROBE_LIMIT=3 run_hook "" --start "$CWT" --no-open
+wait_file "$CWT/.artifacts/dev-server.pid"
+load_server
+eq "8.1a.6 larger probe limit reaches third port" 0 "$RC"
+eq "8.1a.6 larger probe limit uses base+2" "$((CBASE + 2))" "$SPORT"
+run_hook "" --stop "$CWT"
+wait_dead "$SPID"
+
+NOSETSID="$SCRATCH/nosetsid-bin"
+mkdir -p "$NOSETSID"
+ln -sf /usr/bin/* "$NOSETSID/" 2>/dev/null
+ln -sf /bin/* "$NOSETSID/" 2>/dev/null
+rm -f "$NOSETSID/setsid"
+yes "8.1a.6 positive control: real PATH has setsid" command -v setsid
+no "8.1a.6 shim PATH hides setsid" env PATH="$NOSETSID" bash -c 'command -v setsid'
+new_case ns1 "${K}CMD=$SERVER_CMD"
+PATH="$NOSETSID" run_hook "" --start "$CWT" --no-open
+eq "8.1a.6 missing setsid exit 1" 1 "$RC"
+has "8.1a.6 missing setsid message" "$OUT$ERR" "Dev server for $CNAME not started: setsid is not installed"
+eq "8.1a.6 missing setsid starts nothing" 0 "$(count_glob "$CWT/.artifacts/dev-server.pid")"
 
 echo "== 2.5g every hook mode exits 0 =="
 
