@@ -72,10 +72,11 @@ def collapse(text):
             i += 1
     return "".join(out), inners
 
-def has_flip(text):
+def has_flip(text, strict=False):
     text = re.sub(r"[\"\x27\\\\]", "", text)
     collapsed, inners = collapse(text)
     toks = [t for t in re.split(r"[\s;&|(){}]+", collapsed) if t]
+    sub = (lambda t: False) if strict else wild
     for j, t in enumerate(toks):
         if not (os.path.basename(t) == "gh" or wild(t)):
             continue
@@ -88,13 +89,27 @@ def has_flip(text):
                 k += 1
             else:
                 break
-        if k + 1 < len(toks) and (toks[k] == "pr" or wild(toks[k])) and (toks[k + 1] == "ready" or wild(toks[k + 1])):
+        if k + 1 < len(toks) and (toks[k] == "pr" or sub(toks[k])) and (toks[k + 1] == "ready" or sub(toks[k + 1])):
             return True
-    return any(has_flip(inner) for inner in inners)
+    return any(has_flip(inner, strict) for inner in inners)
+
+def unquote_separators(text):
+    out = []
+    quote = ""
+    for c in text:
+        if quote:
+            if c == quote:
+                quote = ""
+            elif c in ";&|\n()":
+                c = " "
+        elif c in ("\"", "\x27"):
+            quote = c
+        out.append(c)
+    return "".join(out)
 
 def scripts(text):
     found = []
-    for seg in re.split(r"[;&|\n()]+", text):
+    for seg in re.split(r"[;&|\n()]+", unquote_separators(text)):
         words = [w for w in re.sub(r"[\"\x27]", "", seg).split() if w]
         while words and re.match(r"^[A-Za-z_][A-Za-z0-9_]*=", words[0]):
             words.pop(0)
@@ -120,7 +135,7 @@ for path in scripts(cmd):
             body = fh.read()
     except OSError:
         continue
-    if has_flip(body):
+    if has_flip(body, strict=True):
         sys.exit(11)
 sys.exit(20)
 ' 2>/dev/null
