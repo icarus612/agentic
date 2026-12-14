@@ -197,7 +197,9 @@ blocking), `report-verdict.sh` (the ONLY writer of a verdict round — enforces
 `plan-lifecycle.sh` (every plan move: `promote|archive|supersede|reopen|locate|check|adopt`
 — `archive` carries `spec.md` with the plan and refuses a plan that didn't ship), `resolve-scratch.sh` (the
 `ship: chat` scratch-dir resolver; delegates the configured rung to
-`resolve-config.sh`), `install-caveman.sh` (installs the Caveman CLI with pnpm, unwired; run as the last step of `sync-install.sh`, skipped by `--no-caveman`), and `sync-install.sh` (repo→`~/.claude` install sync,
+`resolve-config.sh`), `statusline.py` (CLI footer renderer for Claude Code and
+Antigravity `agy` showing model, branch, context usage, and 5-hour/1-week quota
+levels; see `docs/statusline.md`), `install-caveman.sh` (installs the Caveman CLI with pnpm, unwired; run as the last step of `sync-install.sh`, skipped by `--no-caveman`), and `sync-install.sh` (repo→`~/.claude` install sync,
 deletions included — this repo's `push-main` runs it directly for a full
 sync after every landing; it is also wired via a `SessionStart` hook in
 `settings.json`, which runs it in `--check` mode as a passive drift warning

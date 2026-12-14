@@ -161,6 +161,9 @@ Config keys, resolved through `resolve-config.sh` from the worktree's main check
 
 Rationale and known limits: [`docs/workflow-dev-server.md`](../../docs/workflow-dev-server.md).
 
+### `statusline.py`
+Shared CLI footer script for Claude Code (`statusLine` in `settings.json`) and Antigravity CLI (`/statusline ~/.gemini/config/hooks/statusline.py`). Renders model, branch/dir, context usage, and 5-hour / 1-week quota levels (reading Claude's native `rate_limits` from `stdin` and asynchronously caching `agy usage --json` for Antigravity). Details: [`docs/statusline.md`](../../docs/statusline.md).
+
 ## Installation
 
 Automatically installed by Nix home-manager to `~/.claude/hooks/`
