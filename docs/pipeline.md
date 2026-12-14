@@ -62,7 +62,7 @@ pathspecs, and a newline in a path name fails closed as `ineligible`), then a mo
 whether any incoming symbol or asset is used by the branch's changed code.
 Changelog-only overlap with no use is `clean`: the base-sync lane runs in
 its race variant (file scope narrowed to the changelog paths, verified by
-`base-race-check.sh lane-merge`), the full suite runs in the parent, and the
+`base-race-check.sh lane-merge`), tests run affected-only in the parent over the files the incoming base changed, and the
 run finalizes with no new `review-code` or `review-pr` round. Any hit,
 uncertainty, or `ineligible` result (no passing anchored round, unreadable
 anchor) falls back to the full path. The round is appended to
@@ -131,6 +131,21 @@ PLAN, which catches a wrong contract that propagated into both code and tests.
 Anti-cheating is structural: the coder never sees tests, the tester never sees
 implementation, and the artifacts an agent could cheat off never enter its
 context.
+
+**Test scope.** No dae stage runs the project's full suite; that is CI's job at
+the user's merge into `main` (`test-scope` rule). The dispatcher resolves the
+affected-only test command once per run: the stack rule's native command, else
+a project-provided selector mapping changed files to tests, else one wizard
+question to the user (never a silent fall back to everything), and records it
+in the progress log (`Test command`). Builders, the integration pass (affected
+tests over the whole run diff plus the plan's cross-lane criteria), the
+base-sync and race paths (files the incoming base changed plus conflict
+resolutions) all test affected-only. Each exit report carries a `## Tests`
+section of `ran:` / `skipped:` lines (command, commit sha, result, reason;
+`validate-report.sh --kind exit` rejects a missing, empty or malformed one),
+and the orchestrator logs its own runs in the same shape. `review-code` and
+`review-pr` receive the run dir and cite a recorded green result for a commit
+they review instead of re-running it, testing only files changed since.
 
 Each builder works in its own **child worktree** (`workflow-setup.sh --parent`)
 with its own `init-workspace`; on report, `dae` verifies the lane

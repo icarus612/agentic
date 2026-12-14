@@ -38,18 +38,28 @@ Out of scope: the daedalus-games selector itself (the relaying session runs that
 
 | ID | Spec | Status |
 |----|------|--------|
-| S1 | No dae stage instruction directs running the project's full test suite: not the builder (packets, rework, exit gate), the integration pass (`build`, `diagnose`, `live` middles), `review-code`, `review-pr`, the base-sync lane, or the race path. The full suite is named only as CI's job at the user's merge into `main`. | `open` |
-| S2 | The integration pass runs affected-only tests over the whole run diff (merge-base of base and parent, to the parent head), and still runs the plan's cross-lane acceptance criteria. | `open` |
-| S3 | After a base-sync lane (normal or race variant) merges back, tests run affected-only over the files the incoming base changed plus the files its conflict resolutions touched, never the full suite. | `open` |
-| S4 | `review-code` and `review-pr` never re-run tests already recorded green at the commit they review; they cite the recorded result (exit report or progress log) and run affected-only tests only over files changed since the recorded commit. `review-code` receives the run dir so it can read those records. | `open` |
-| S5 | The affected-only test command is resolved in this order: the stack rule's native affected-only command; else a project-provided selector that maps changed files to tests; else the user is asked once per run through the wizard. No path silently falls back to the full suite. | `open` |
-| S6 | Every changed universal file (`agent-agnostic/`) stays tech-agnostic: no stack-specific test command or runner name appears in it; tech-specific commands live in `tool-based/<tech>/` rules. | `open` |
-| S7 | A Godot stack rule states that gdUnit4 has no import-graph affected mode, names the project-selector fallback, and shows gdUnit4's path-targeted run as the way to run the selected test dirs; the Vitest rule and the Svelte component-testing rule no longer say a dae stage runs the full suite. | `open` |
-| S8 | A builder exit report carries a `## Tests` section listing what ran (command, commit sha, result) and what was skipped (and why); `validate-report.sh --kind exit` fails a report whose `## Tests` section is missing, empty, or has a malformed line. | `open` |
-| S9 | The orchestrator records every test run it performs (integration pass, post-base-sync run, race-path run) and the resolved test command in the progress log, in the same ran/skipped line shape as the exit report. | `open` |
-| S10 | This run's own verification runs affected-only: only the test files that reference a file the run changed, plus the run's new test files, and it records what ran and what was skipped. | `open` |
+| S1 | No dae stage instruction directs running the project's full test suite: not the builder (packets, rework, exit gate), the integration pass (`build`, `diagnose`, `live` middles), `review-code`, `review-pr`, the base-sync lane, or the race path. The full suite is named only as CI's job at the user's merge into `main`. | `met` |
+| S2 | The integration pass runs affected-only tests over the whole run diff (merge-base of base and parent, to the parent head), and still runs the plan's cross-lane acceptance criteria. | `met` |
+| S3 | After a base-sync lane (normal or race variant) merges back, tests run affected-only over the files the incoming base changed plus the files its conflict resolutions touched, never the full suite. | `met` |
+| S4 | `review-code` and `review-pr` never re-run tests already recorded green at the commit they review; they cite the recorded result (exit report or progress log) and run affected-only tests only over files changed since the recorded commit. `review-code` receives the run dir so it can read those records. | `met` |
+| S5 | The affected-only test command is resolved in this order: the stack rule's native affected-only command; else a project-provided selector that maps changed files to tests; else the user is asked once per run through the wizard. No path silently falls back to the full suite. | `met` |
+| S6 | Every changed universal file (`agent-agnostic/`) stays tech-agnostic: no stack-specific test command or runner name appears in it; tech-specific commands live in `tool-based/<tech>/` rules. | `met` |
+| S7 | A Godot stack rule states that gdUnit4 has no import-graph affected mode, names the project-selector fallback, and shows gdUnit4's path-targeted run as the way to run the selected test dirs; the Vitest rule and the Svelte component-testing rule no longer say a dae stage runs the full suite. | `met` |
+| S8 | A builder exit report carries a `## Tests` section listing what ran (command, commit sha, result) and what was skipped (and why); `validate-report.sh --kind exit` fails a report whose `## Tests` section is missing, empty, or has a malformed line. | `met` |
+| S9 | The orchestrator records every test run it performs (integration pass, post-base-sync run, race-path run) and the resolved test command in the progress log, in the same ran/skipped line shape as the exit report. | `met` |
+| S10 | This run's own verification runs affected-only: only the test files that reference a file the run changed, plus the run's new test files, and it records what ran and what was skipped. | `met` |
 
 ## Rounds
 
 | Date | Change | Result |
 |------|--------|--------|
+| 12-14-26 | S1: no dae stage runs the full suite | met: builder.md, build/diagnose/live/SKILL.md, review-code/review-pr, base-sync and race text reviewed; test-scope-wiring 89 passed, 0 failed; the full suite is named only as CI's job at the dev to main merge (code-gate finding 1 fixed in l2 rework, builder.md:11) |
+| 12-14-26 | S2: integration pass affected-only over the run diff | met: build.md/diagnose.md/live.md wiring checked by test-scope-wiring; 4.2 ran 24 of 77 test files at 49b0453, all pass |
+| 12-14-26 | S3: base-sync and race tests affected-only | met: build-dispatch.md changed-file set plus conflict resolutions, checked by test-scope-wiring and build-dispatch-verify-scope (9 passed, 0 failed); a live base-sync run is a post-landing item |
+| 12-14-26 | S4: gates reuse a recorded green result | met: review-code/review-pr reuse rule (merge-base --is-ancestor, git diff --name-only) and run dir input checked by test-scope-wiring and review-gates-spec; code-gate finding 2 kept per user (Keep it); a live gate run is a post-landing item |
+| 12-14-26 | S5: resolution order, no silent full-suite fallback | met: build-dispatch.md three-step order with once-per-run wizard question, checked by test-scope-wiring and test-scope-rule (38 passed, 0 failed); live wizard behavior is a post-landing item |
+| 12-14-26 | S6: universal files stay tech-agnostic | met: tech-agnostic sweep over changed agent-agnostic files, 0 hits, positive control tool-based/vitest/rules/vitest-changed-tests.md hit |
+| 12-14-26 | S7: Godot, Vitest and Svelte stack rules | met: test-scope-stack-rules 39 passed, 0 failed with positive controls; gdUnit4 has no affected mode per context7 docs (--help-advanced text unverified) |
+| 12-14-26 | S8: exit report ## Tests section enforced | met: validate-report-exit 26 passed, 0 failed including t01-t16; all four lane exit reports carry a ## Tests section |
+| 12-14-26 | S9: orchestrator records test runs in the progress log | met: build-dispatch.md progress-log.sh Test command and ran/skipped shape checked by test-scope-wiring; this run's progress log Tests section is the worked example |
+| 12-14-26 | S10: this run verified affected-only | met: 4.2 selected 24 of 77 test files at 49b0453, all pass, plus bash -n, check-diff-hygiene and the tech-agnostic sweep; the other 53 skipped and recorded in the progress log Tests section |

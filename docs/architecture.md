@@ -44,7 +44,7 @@ agentic/
 ├── AGENTS.md                  # the index (payload)
 ├── agent-agnostic/             # the global layer                (domain: universal)
 │   ├── AGENTS.md
-│   ├── rules/                 #   the always-on set (16)
+│   ├── rules/                 #   the always-on set (17)
 │   ├── skills/                #   the 9 tech-agnostic forks/gates, plus dae (router +
 │   │                          #   workflows.yaml type table + middle files +
 │   │                          #   report-skeleton.md) and orchestrate; plus pixel-art, a

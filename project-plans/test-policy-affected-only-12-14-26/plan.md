@@ -12,22 +12,22 @@
 ## Phase syllabus
 
 - [ ] Phase 1: Policy contract
-  - [ ] 1.1: Universal rule `test-scope`                                       (lane 1)
-  - [ ] 1.2: `validate-report.sh --kind exit` requires a `## Tests` section    (lane 1)
-  - [ ] 1.3: `run-artifacts` names the `## Tests` section and the progress-log `Tests` record (lane 1)
+  - [x] 1.1: Universal rule `test-scope`                                       (lane 1)
+  - [x] 1.2: `validate-report.sh --kind exit` requires a `## Tests` section    (lane 1)
+  - [x] 1.3: `run-artifacts` names the `## Tests` section and the progress-log `Tests` record (lane 1)
 - [ ] Phase 2: Pipeline wiring
-  - [ ] 2.1: Builder: affected-only gates and the exit-report `## Tests` section (lane 2)
-  - [ ] 2.2: Dispatcher: resolve the test command once, hand it to every lane, base-sync test scope (lane 2, after: 2.1)
-  - [ ] 2.3: Middles: integration pass, base sync and race path go affected-only; gates get the run dir (lane 2, after: 2.2)
-  - [ ] 2.4: Gates: `review-code` and `review-pr` reuse a green result for the same commit (lane 2, after: 2.3)
+  - [x] 2.1: Builder: affected-only gates and the exit-report `## Tests` section (lane 2)
+  - [x] 2.2: Dispatcher: resolve the test command once, hand it to every lane, base-sync test scope (lane 2, after: 2.1)
+  - [x] 2.3: Middles: integration pass, base sync and race path go affected-only; gates get the run dir (lane 2, after: 2.2)
+  - [x] 2.4: Gates: `review-code` and `review-pr` reuse a green result for the same commit (lane 2, after: 2.3)
 - [ ] Phase 3: Stack rules
-  - [ ] 3.1: New Godot rule `godot-affected-tests`                              (lane 3)
-  - [ ] 3.2: Vitest and Svelte rules drop the "full suite at integration" line  (lane 3)
+  - [x] 3.1: New Godot rule `godot-affected-tests`                              (lane 3)
+  - [x] 3.2: Vitest and Svelte rules drop the "full suite at integration" line  (lane 3)
 - [ ] Phase 4: Integration
-  - [ ] 4.1: Indexes: `agent-agnostic/AGENTS.md` and `tool-based/AGENTS.md`      (after: 1.1, 3.1)
-  - [ ] 4.2: Affected-only verification of this run                           (after: 1.3, 2.4, 3.2, 4.1)
+  - [x] 4.1: Indexes: `agent-agnostic/AGENTS.md` and `tool-based/AGENTS.md`      (after: 1.1, 3.1)
+  - [x] 4.2: Affected-only verification of this run                           (after: 1.3, 2.4, 3.2, 4.1)
 - [ ] Phase 5: Record
-  - [ ] 5.1: Docs-root pages and changelog                                     (after: 4.2)
+  - [x] 5.1: Docs-root pages and changelog                                     (after: 4.2)
 
 ## Goal & scope
 
