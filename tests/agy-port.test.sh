@@ -75,7 +75,7 @@ cat > "$ECHO_HOOK" <<'SH'
 #!/usr/bin/env bash
 cat > "$1"
 printf '%s\n' "$PWD" > "$2"
-printf '%s\n' "${3:-}" > "$3.flag" 2>/dev/null || true
+[ -n "${3:-}" ] && printf '%s\n' "$3" > "$3.flag" || true
 exit "${MOCK_RC:-0}"
 SH
 chmod +x "$ECHO_HOOK"
