@@ -1,0 +1,46 @@
+---
+name: antigravity-runtime
+description: Antigravity-only runtime mapping for universal skills, dae worker subagents, worktrees, and push-pr confirmations.
+domain: universal
+---
+
+# Antigravity Runtime Mapping
+
+When executing skills or agents written with Claude Code terminology on Antigravity, apply these mappings automatically:
+
+## Tool & Path Mapping
+
+- `Bash` → `run_command`
+- `Read` → `read_file`
+- `Write` → `write_file`
+- `Edit` / `MultiEdit` → `edit_file`
+- `AskUserQuestion` → `ask_question`
+- `SendMessage` → `send_message`
+- `Agent` → `define_subagent` + `invoke_subagent`
+- `TaskStop` → `manage_subagents` / `manage_task`
+- `Skill` → `read_file` on `~/.gemini/config/skills/<name>/SKILL.md`
+- `~/.claude/hooks/` → `~/.gemini/config/hooks/`
+- `~/.claude/agents/` → `~/.gemini/config/agents/`
+- `~/.claude/skills/` → `~/.gemini/config/skills/`
+- Bare `mark-spec.sh` (e.g. in `pixel-art`) → `~/.gemini/config/hooks/mark-spec.sh`; use `BypassSandbox: true` only for the first-run `go install` of private tools.
+
+## Bootstrapping `dae` Worker Agents
+
+Antigravity does not auto-discover `~/.gemini/config/agents/*.md`. Before invoking any named worker (`planner`, `builder`, `coder`, `contract-tester`, `documenter`, `committee`) in a session:
+
+1. Read `~/.gemini/config/agents/<name>.md` (stripping YAML frontmatter) and call `define_subagent`:
+   - `EnableWriteTools: true` for all six roles
+   - `EnableSubagentTools: true` for `planner`, `builder`, and `committee`
+2. Launch with `invoke_subagent`:
+   - Model mapping: `opus` → `pro`, `sonnet` → `inherit`, `haiku` → `flash_lite`
+   - Always pass `Workspace: "inherit"` — never `"branch"` or `"share"` for `dae` lanes, because ephemeral workspaces are deleted on exit and break `workflow-setup.sh` git merge-back.
+3. Immediately after `invoke_subagent` returns `conversationId`, register the worker so write-scope and parent-tree guards enforce role identity:
+   ```sh
+   ~/.gemini/config/hooks/agy-agent-register.sh --run-dir <abs-run-dir> --id <conversationId> --type <role> [--lane l<n>]
+   ```
+   Pass `--lane l<n>` for every `builder` so `lane-bind.sh` binds `lanes/l<n>.agent`.
+4. For `committee` fan-out or a `builder`'s parallel `coder` ‖ `contract-tester` packet wave, prefer the `agy-parallel-waves` skill (`run_workflow` scripts).
+
+## `push-pr` Confirmation Verification
+
+In `push-pr --stage open-draft` and `--stage finalize`, replace `confirm-check.sh` with `~/.gemini/config/hooks/agy-confirm-check.sh` using the same flags (`--run-dir`, `--action`, `--repo`, `--branch`, `--pr`, `--consume`). It verifies the user's `ask_question` approval directly against Antigravity's `transcript.jsonl`.

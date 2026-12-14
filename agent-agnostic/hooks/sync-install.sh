@@ -17,7 +17,7 @@
 #     agent-agnostic/agents/<dir>/**   -> ~/.claude/agents/<dir>/    (whole directory)
 #     agent-specific/claude/settings.json                      -> ~/.claude/settings.json
 #     agent-specific/antigravity/hooks.json                    -> ~/.gemini/config/hooks.json (if --agy)
-#     agent-specific/antigravity/{rules,skills}/**             -> ~/.gemini/config/... (if --agy; never Claude)
+#     agent-specific/antigravity/{hooks,rules,skills}/**       -> ~/.gemini/config/... (if --agy; never Claude)
 #
 #   settings.json is the one unit the INSTALL side also OWNS in part: Claude
 #   Code writes to the live file during normal use — `/model` persists into
@@ -126,6 +126,7 @@ for TARGET_MODE in "${targets[@]}"; do
     case "$(basename "$p")" in AGENTS.md|.gitkeep) return 0 ;; esac
     case "$p" in
       agent-specific/antigravity/skills/*/*)                      [ "$TARGET_MODE" = "agy" ] && echo "skills/${p#*/skills/}" ;;
+      agent-specific/antigravity/hooks/*)                         [ "$TARGET_MODE" = "agy" ] && echo "hooks/${p#*/hooks/}" ;;
       agent-specific/antigravity/rules/*)                         [ "$TARGET_MODE" = "agy" ] && echo "rules/${p#*/rules/}" ;;
       agent-agnostic/skills/*/*)                   echo "skills/${p#*/skills/}" ;;
       agent-agnostic/hooks/*)                      echo "hooks/${p#*/hooks/}" ;;
@@ -149,7 +150,7 @@ for TARGET_MODE in "${targets[@]}"; do
     local unit="$1" cand
     case "$unit" in
       skills/*) for cand in "agent-agnostic/$unit" $([ "$TARGET_MODE" = "agy" ] && echo "agent-specific/antigravity/$unit"); do [ -e "$cand" ] && { echo "$cand"; return; }; done ;;
-      hooks/*)  for cand in "agent-agnostic/$unit"; do [ -e "$cand" ] && { echo "$cand"; return; }; done ;;
+      hooks/*)  for cand in "agent-agnostic/$unit" $([ "$TARGET_MODE" = "agy" ] && echo "agent-specific/antigravity/$unit"); do [ -e "$cand" ] && { echo "$cand"; return; }; done ;;
       rules/*)  for cand in "agent-agnostic/$unit" $([ "$TARGET_MODE" = "agy" ] && echo "agent-specific/antigravity/$unit"); do [ -e "$cand" ] && { echo "$cand"; return; }; done ;;
       agents/*) cand="agent-agnostic/$unit"; [ -e "$cand" ] && echo "$cand" ;;
       settings.json) cand="agent-specific/claude/settings.json"; [ "$TARGET_MODE" = "claude" ] && [ -e "$cand" ] && echo "$cand" ;;

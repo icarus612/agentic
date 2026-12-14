@@ -1,16 +1,20 @@
 {
-  "claude-compatibility-shim": {
-    "PreInvocation": [
+  "session-start": {
+    "SessionStart": [
       {
         "type": "command",
-        "command": "echo '{\"injectSteps\":[{\"ephemeralMessage\":\"<system_instructions>Agent tool maps to define_subagent/invoke_subagent. Bash maps to run_command.</system_instructions>\"}]}'"
+        "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/worktree-reminder.sh"
+      },
+      {
+        "type": "command",
+        "command": "~/.gemini/config/hooks/agy-session-check.sh"
       }
     ]
   },
   "permissions": {
     "PreToolUse": [
       {
-        "matcher": "run_command|write_to_file|replace_file_content|multi_replace_file_content|invoke_subagent",
+        "matcher": "run_command",
         "hooks": [
           {
             "type": "command",
@@ -20,70 +24,49 @@
       }
     ]
   },
-  "allow-workflow-cleanup": {
+  "bash-guards": {
     "PreToolUse": [
       {
         "matcher": "run_command",
         "hooks": [
           {
             "type": "command",
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/no-attribution-guard.sh"
+          },
+          {
+            "type": "command",
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/pr-ready-hygiene-guard.sh",
+            "timeout": 120
+          },
+          {
+            "type": "command",
             "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/allow-workflow-cleanup.sh"
+          },
+          {
+            "type": "command",
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/branch-squash-guard.sh"
+          },
+          {
+            "type": "command",
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/lane-artifact-shell-guard.sh"
+          },
+          {
+            "type": "command",
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/workflow-dev-server.sh --hook-pre-remove"
           }
         ]
       }
     ]
   },
-  "branch-squash-guard": {
+  "write-guards": {
     "PreToolUse": [
       {
-        "matcher": "run_command|write_to_file|replace_file_content|multi_replace_file_content",
+        "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
         "hooks": [
           {
             "type": "command",
             "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/branch-squash-guard.sh"
-          }
-        ]
-      }
-    ]
-  },
-  "post-tool-checks": {
-    "PostToolUse": [
-      {
-        "matcher": "write_to_file|replace_file_content|multi_replace_file_content",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/smart-lint.sh"
           },
-          {
-            "type": "command",
-            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/smart-test.sh"
-          },
-          {
-            "type": "command",
-            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/claude-install-drift.sh"
-          }
-        ]
-      }
-    ]
-  },
-  "session-start": {
-    "PreInvocation": [
-      {
-        "type": "command",
-        "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/worktree-reminder.sh"
-      },
-      {
-        "type": "command",
-        "command": "~/.gemini/config/hooks/agy-hook-adapter.sh 'cd ~/repos/agentic 2>/dev/null && ~/.gemini/config/hooks/sync-install.sh --check >&2 || true'"
-      }
-    ]
-  },
-  "scope-writes": {
-    "PreToolUse": [
-      {
-        "matcher": "write_to_file|replace_file_content|multi_replace_file_content",
-        "hooks": [
           {
             "type": "command",
             "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/scope-writes.sh"
@@ -92,19 +75,82 @@
       }
     ]
   },
-  "workflow-diff-check": {
-    "Stop": [
+  "agent-guards": {
+    "PreToolUse": [
       {
-        "type": "command",
-        "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/workflow-diff-check.sh"
+        "matcher": "invoke_subagent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/builder-launch-guard.sh"
+          }
+        ]
       }
     ]
   },
-  "stop-notifier": {
+  "post-write-checks": {
+    "PostToolUse": [
+      {
+        "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/smart-lint.sh",
+            "timeout": 300
+          },
+          {
+            "type": "command",
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/smart-test.sh",
+            "timeout": 660
+          },
+          {
+            "type": "command",
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/claude-install-drift.sh",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/parent-tree-guard.sh",
+            "timeout": 60
+          }
+        ]
+      }
+    ]
+  },
+  "post-bash-checks": {
+    "PostToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/parent-tree-guard.sh",
+            "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/workflow-dev-server.sh",
+            "timeout": 90
+          }
+        ]
+      }
+    ]
+  },
+  "stop-checks": {
     "Stop": [
       {
         "type": "command",
         "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/ntfy-notifier.sh notification"
+      },
+      {
+        "type": "command",
+        "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/parent-tree-guard.sh",
+        "timeout": 60
+      },
+      {
+        "type": "command",
+        "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/workflow-diff-check.sh",
+        "timeout": 600
       }
     ]
   }
