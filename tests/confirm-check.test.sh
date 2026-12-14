@@ -104,20 +104,29 @@ print(json.dumps(p))
 ' "$@"
 }
 
-# write_tr <path> <tool_use_id> <question> <label>
+# write_tr <path> <tool_use_id> <question> <label> [clean|prefilled|notooluse]
 write_tr() {
   mkdir -p "$(dirname "$1")"
   python3 -c '
 import json, sys
 path, tuid, q, label = sys.argv[1:5]
+mode = sys.argv[5] if len(sys.argv) > 5 else "clean"
 noise = {"type": "user", "message": {"role": "user", "content": [{"type": "text", "text": "hello"}]}}
+inp = {"questions": [{"question": q, "header": "Confirm", "options": [{"label": "Approve", "description": "go"}], "multiSelect": False}]}
+if mode == "prefilled":
+    inp["answers"] = {q: label}
+use = {
+    "type": "assistant",
+    "message": {"role": "assistant", "content": [{"type": "text", "text": "asking"}, {"type": "tool_use", "id": tuid, "name": "AskUserQuestion", "input": inp}]},
+}
 hit = {
     "type": "user",
     "message": {"role": "user", "content": [{"type": "tool_result", "tool_use_id": tuid, "content": "User has answered"}]},
     "toolUseResult": {"questions": [{"question": q}], "answers": {q: label}},
 }
+lines = [noise] + ([] if mode == "notooluse" else [use]) + [hit]
 with open(path, "w") as f:
-    f.write(json.dumps(noise) + "\n" + json.dumps(hit) + "\n")
+    f.write("".join(json.dumps(l) + "\n" for l in lines))
 ' "$@"
 }
 
@@ -323,8 +332,7 @@ caseR5() {
   setup_case
   before=$(dir_listing "$RUN")
   run_rec "$(payload "$SID" "$TUID" "{\"tool_input.answers\":{\"$Q\":\"Approve\"}}" "$Q" Approve)"
-  rec_inert "R5: tool_input.answers present writes nothing" "$RUN" "$before"
-  rec_control "R5-control: without tool_input.answers writes"
+  rec_control "R5: tool_input.answers present still writes (checker inspects the transcript instead)"
 }
 caseR5
 
@@ -570,7 +578,7 @@ caseK9() {
   record_ok
   write_tr "$HOME/.claude/projects/p/$SID.jsonl" "toolu_different" "$Q" Approve
   chk
-  expect "K9a: transcript lacking the tool_use_id refuses" 1 "not in transcript"
+  expect "K9a: transcript lacking the tool_use_id refuses" 1 "transcript"
 
   setup_case
   record_ok
@@ -648,7 +656,7 @@ caseK13() {
   write_tr "$HOME/.claude/projects/p/$SID.jsonl" "toolu_other" "$Q" Approve
   edit_record "$RECPATH" "{\"transcript_path\": \"$planted\"}"
   chk
-  expect "K13a: record transcript_path is ignored, real transcript lacks the id" 1 "not in transcript"
+  expect "K13a: record transcript_path is ignored, real transcript lacks the id" 1 "transcript"
   write_tr "$HOME/.claude/projects/p/$SID.jsonl" "$TUID" "$Q" Approve
   chk
   expect "K13b: control, real transcript with the id passes despite the extra field" 0
@@ -748,6 +756,69 @@ caseKargs() {
   expect "Kargs-control: complete valid args pass" 0
 }
 caseKargs
+
+# ---- tool_use input check ----
+
+caseT1() {
+  setup_case
+  record_ok
+  chk
+  expect "T1a: tool_use input without answers and matching result passes" 0
+
+  write_tr "$HOME/.claude/projects/p/$SID.jsonl" "$TUID" "$Q" Approve prefilled
+  chk
+  expect "T1b: tool_use input carrying answers refuses" 1 "confirm-check: refused"
+  chk --consume
+  expect "T1c: prefilled refusal also holds with --consume" 1 "confirm-check: refused"
+  if [ -f "$RECPATH" ]; then
+    pass "T1d: refused check does not consume the record"
+  else
+    fail "T1d: refused check does not consume the record" "record deleted"
+  fi
+
+  write_tr "$HOME/.claude/projects/p/$SID.jsonl" "$TUID" "$Q" Approve clean
+  chk
+  expect "T1-control: clean tool_use passes again" 0
+}
+caseT1
+
+caseT2() {
+  setup_case
+  record_ok
+  write_tr "$HOME/.claude/projects/p/$SID.jsonl" "$TUID" "$Q" Approve notooluse
+  chk
+  expect "T2a: no tool_use entry in transcript refuses" 1
+  chk --consume
+  expect "T2b: no tool_use entry refuses with --consume" 1
+  if [ -f "$RECPATH" ]; then
+    pass "T2c: refusal leaves the record in place"
+  else
+    fail "T2c: refusal leaves the record in place" "record deleted"
+  fi
+  write_tr "$HOME/.claude/projects/p/$SID.jsonl" "$TUID" "$Q" Approve clean
+  chk
+  expect "T2-control: with tool_use entry passes" 0
+}
+caseT2
+
+caseT3() {
+  setup_case
+  record_ok
+  python3 -c '
+import json, sys
+path, tuid, q = sys.argv[1:4]
+use = {"type": "assistant", "message": {"role": "assistant", "content": [{"type": "tool_use", "id": "toolu_other", "name": "AskUserQuestion", "input": {"questions": [{"question": q}]}}]}}
+with open(path) as f:
+    lines = [l for l in f.read().splitlines() if l]
+lines = [l for l in lines if "\"type\": \"assistant\"" not in l]
+lines.insert(1, json.dumps(use))
+with open(path, "w") as f:
+    f.write("\n".join(lines) + "\n")
+' "$HOME/.claude/projects/p/$SID.jsonl" "$TUID" "$Q"
+  chk
+  expect "T3: tool_use with a different id does not satisfy the check" 1
+}
+caseT3
 
 echo "$TOTAL_PASS passed, $TOTAL_FAIL failed"
 [ "$TOTAL_FAIL" -eq 0 ] || exit 1

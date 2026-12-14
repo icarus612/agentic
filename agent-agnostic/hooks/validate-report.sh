@@ -137,7 +137,13 @@ exit)
   case "$status" in success|blocked|needs-input|failed) : ;;
     *) say_fail "invalid or missing 'status: $status' (must be: success | blocked | needs-input | failed)" ;; esac
   files=$(awk '/^## Files touched/{f=1;next} /^## /{f=0} f' "$file" | grep -cE '^\s*- \S' || true)
-  [ "$files" -ge 1 ] || say_fail "'## Files touched' section missing or empty"
+  nones=$(awk '/^## Files touched/{f=1;next} /^## /{f=0} f' "$file" | grep -cE '^\s*- none\s*$' || true)
+  if [ "$nones" -ge 1 ]; then
+    [ "$files" -eq 1 ] && [ "$nones" -eq 1 ] || say_fail "'## Files touched': '- none' must be the only bullet"
+    files=0
+  else
+    [ "$files" -ge 1 ] || say_fail "'## Files touched' section missing or empty"
+  fi
   ev=$(awk '/^## Evidence/{f=1;next} /^## /{f=0} f' "$file" | grep -cE '\S' || true)
   [ "$ev" -ge 1 ] || say_fail "'## Evidence' section missing or empty"
   [ "$fail" = 0 ] && echo "OK: exit report valid (status $status, $files files)"
