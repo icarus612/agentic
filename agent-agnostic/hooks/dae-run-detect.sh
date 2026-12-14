@@ -1,16 +1,6 @@
 # shellcheck shell=bash
-# dae-run-detect.sh — sourced helper: the one definition of "inside a dae run".
-#
-# A linked worktree is a dae run when its path is under the resolved
-# CLAUDE_WORKFLOWS_DIR of its main checkout AND its branch is
-# <type>/<name> (a parent) or <type>/<name>-l<n> (a lane child), type in
-# feature|bug|hotfix|docs|sync. No run-dir file is required.
-#
-# Functions:
-#   dae_workflows_dir <main-checkout>   prints the resolved workflows dir
-#   dae_worktree_kind <dir>             prints "parent" or "lane", else returns 1
-#   dae_main_marker <dir>               0 when <dir> is a main checkout carrying
-#                                       .artifacts/progress-log.md (ship: chat)
+# Sourced helper: a dae run is a linked worktree under the workflows dir on a
+# <type>/<name> (parent) or <type>/<name>-l<n> (lane) branch; no run-dir file needed.
 
 _dae_detect_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
