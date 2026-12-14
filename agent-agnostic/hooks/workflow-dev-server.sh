@@ -8,10 +8,16 @@ case "${BASH_SOURCE[0]}" in
 esac
 HOOKDIR=${SELF%/*}
 REG="${XDG_STATE_HOME:-${HOME:-}/.local/state}/dae/dev-servers"
-PORT_PROBE_LIMIT=40
+PORT_PROBE_LIMIT=${DEV_SERVER_PORT_PROBE_LIMIT:-40}
+OPEN_CHECK=${DEV_SERVER_OPEN_CHECK:-0.5}
 KILL_WAIT_TICKS=40
 TICK=0.25
 
+HOOK_EVENT=PostToolUse
+SWEPT=""
+EMITTED=0
+P_CWD=""
+P_TARGETS=()
 SYS=""
 CTX=""
 MAIN=""
@@ -28,8 +34,9 @@ json_escape() {
 }
 
 emit() {
-  printf '{"systemMessage": "%s", "hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": "%s"}}\n' \
-    "$(json_escape "$1")" "$(json_escape "$2")"
+  EMITTED=1
+  printf '{"systemMessage": "%s", "hookSpecificOutput": {"hookEventName": "%s", "additionalContext": "%s"}}\n' \
+    "$(json_escape "${SWEPT:+$SWEPT; }$1")" "$HOOK_EVENT" "$(json_escape "$2")"
 }
 
 trim() {
@@ -44,15 +51,6 @@ norm() {
   out=$(realpath -m -- "$1" 2>/dev/null) || out=$1
   [ "$out" = / ] || out=${out%/}
   printf '%s' "${out:-/}"
-}
-
-unquote() {
-  local s=$1
-  case $s in
-    \"*\") s=${s#\"}; s=${s%\"} ;;
-    \'*\') s=${s#\'}; s=${s%\'} ;;
-  esac
-  printf '%s' "$s"
 }
 
 resolve_in() {
@@ -227,6 +225,7 @@ sweep() {
     [ "$e_start" = - ] && e_start=""
     if [ -n "$e_pid" ] && pid_is_ours "$e_pid" "$e_start" "$e_wt" 1; then
       kill_group "$e_pid"
+      echo "dev-server sweep: stopped pid $e_pid for $e_wt"
     fi
     rm -f "$f"
   done
@@ -257,6 +256,9 @@ open_browser() {
   sleep 0.2
   if ! kill -0 "$opid" 2>/dev/null; then
     wait "$opid" || return 1
+  else
+    sleep "$OPEN_CHECK"
+    kill -0 "$opid" 2>/dev/null || return 1
   fi
   : > "$marker"
   return 0
@@ -446,61 +448,112 @@ json_field() {
   REPLY=$s
 }
 
+process_segment() {
+  local -a tok=("$@")
+  local i=0 j t arg p eff
+  [ "${#tok[@]}" -gt 0 ] || return 0
+  while [[ ${tok[i]:-} =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do i=$((i + 1)); done
+  case ${tok[i]:-} in
+    cd)
+      arg=${tok[i + 1]:-}
+      [ "$arg" = -- ] && arg=${tok[i + 2]:-}
+      [ -z "$arg" ] || P_CWD=$(resolve_in "$P_CWD" "$arg")
+      return 0
+      ;;
+    bash | sh | zsh | dash | */bash | */sh | */zsh | */dash)
+      j=$((i + 1))
+      while [[ ${tok[j]:-} == -* ]]; do
+        if [[ ${tok[j]} =~ ^-[a-zA-Z]*c[a-zA-Z]*$ ]]; then
+          parse_cmd "${tok[j + 1]:-}"
+          return 0
+        fi
+        j=$((j + 1))
+      done
+      return 0
+      ;;
+    git | */git) : ;;
+    *) return 0 ;;
+  esac
+  eff=$P_CWD
+  i=$((i + 1))
+  while :; do
+    t=${tok[i]:-}
+    case $t in
+      -C)
+        eff=$(resolve_in "$eff" "${tok[i + 1]:-}")
+        i=$((i + 2))
+        ;;
+      -c | --git-dir | --work-tree | --namespace | --super-prefix | --config-env) i=$((i + 2)) ;;
+      -*) i=$((i + 1)) ;;
+      *) break ;;
+    esac
+  done
+  [ "${tok[i]:-}" = worktree ] && [ "${tok[i + 1]:-}" = remove ] || return 0
+  i=$((i + 2))
+  while [[ ${tok[i]:-} == -* ]]; do i=$((i + 1)); done
+  p=${tok[i]:-}
+  [ -n "$p" ] || return 0
+  P_TARGETS+=("$(resolve_in "$eff" "$p")")
+}
+
+parse_cmd() {
+  local s=$1$'\n' i=0 ch next cur="" have=0 q="" flushtok flushseg
+  local -a seg=()
+  local n=${#s}
+  while [ "$i" -lt "$n" ]; do
+    ch=${s:i:1}
+    i=$((i + 1))
+    if [ -n "$q" ]; then
+      next=${s:i:1}
+      if [ "$ch" = "$q" ]; then
+        q=""
+      elif [ "$q" = '"' ] && [ "$ch" = '\' ] && [[ $next == [\"\\\$] ]]; then
+        cur+=$next
+        i=$((i + 1))
+      else
+        cur+=$ch
+      fi
+      continue
+    fi
+    flushtok=0
+    flushseg=0
+    case $ch in
+      "'" | '"') q=$ch; have=1 ;;
+      '\')
+        cur+=${s:i:1}
+        i=$((i + 1))
+        have=1
+        ;;
+      $'\n' | ';' | '&' | '|') flushtok=1; flushseg=1 ;;
+      [[:space:]]) flushtok=1 ;;
+      *) cur+=$ch; have=1 ;;
+    esac
+    if [ "$flushtok" = 1 ]; then
+      [ "$have" = 0 ] || seg+=("$cur")
+      cur=""
+      have=0
+    fi
+    if [ "$flushseg" = 1 ]; then
+      process_segment ${seg[@]+"${seg[@]}"}
+      seg=()
+    fi
+  done
+}
+
 hook_pre_remove() {
-  local cmd cwd line eff t arg p i msgs="" target
-  local -a tok=() targets=()
+  local cmd msgs="" target
   case $payload in *worktree*) : ;; *) return 0 ;; esac
   case $payload in *remove*) : ;; *) return 0 ;; esac
   json_field command || return 0
   cmd=$REPLY
   case $cmd in *worktree*remove*) : ;; *) return 0 ;; esac
   json_field cwd
-  cwd=$REPLY
-  [ -n "$cwd" ] || cwd=$PWD
+  P_CWD=$REPLY
+  [ -n "$P_CWD" ] || P_CWD=$PWD
+  P_TARGETS=()
+  parse_cmd "$cmd"
 
-  cmd=${cmd//&&/$'\n'}
-  cmd=${cmd//||/$'\n'}
-  cmd=${cmd//|/$'\n'}
-  cmd=${cmd//;/$'\n'}
-  while IFS= read -r line; do
-    tok=()
-    read -ra tok <<<"$line"
-    i=0
-    while [[ ${tok[i]:-} =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do i=$((i + 1)); done
-    case ${tok[i]:-} in
-      cd)
-        arg=${tok[i + 1]:-}
-        [ "$arg" = -- ] && arg=${tok[i + 2]:-}
-        arg=$(unquote "$arg")
-        [ -n "$arg" ] && cwd=$(resolve_in "$cwd" "$arg")
-        continue
-        ;;
-      git | */git) : ;;
-      *) continue ;;
-    esac
-    eff=$cwd
-    i=$((i + 1))
-    while :; do
-      t=${tok[i]:-}
-      case $t in
-        -C)
-          eff=$(resolve_in "$eff" "$(unquote "${tok[i + 1]:-}")")
-          i=$((i + 2))
-          ;;
-        -c | --git-dir | --work-tree | --namespace | --super-prefix | --config-env) i=$((i + 2)) ;;
-        -*) i=$((i + 1)) ;;
-        *) break ;;
-      esac
-    done
-    [ "${tok[i]:-}" = worktree ] && [ "${tok[i + 1]:-}" = remove ] || continue
-    i=$((i + 2))
-    while [[ ${tok[i]:-} == -* ]]; do i=$((i + 1)); done
-    p=$(unquote "${tok[i]:-}")
-    [ -n "$p" ] || continue
-    targets+=("$(resolve_in "$eff" "$p")")
-  done <<<"$cmd"
-
-  for target in ${targets[@]+"${targets[@]}"}; do
+  for target in ${P_TARGETS[@]+"${P_TARGETS[@]}"}; do
     stop_worktree "$target"
     [ "$STOP_STATE" = none ] && continue
     msgs="${msgs:+$msgs; }$STOP_MSG"
@@ -509,11 +562,25 @@ hook_pre_remove() {
   return 0
 }
 
+hook_post_failure() {
+  HOOK_EVENT=PostToolUseFailure
+  SWEPT=$(sweep)
+  check_pending
+  [ -z "$SWEPT" ] || printf '{"systemMessage": "%s"}\n' "$(json_escape "$SWEPT")"
+  return 0
+}
+
 hook_post_tool() {
+  SWEPT=$(sweep)
+  check_pending
+  post_tool_setup
+  [ "$EMITTED" = 1 ] || [ -z "$SWEPT" ] || printf '{"systemMessage": "%s"}\n' "$(json_escape "$SWEPT")"
+  return 0
+}
+
+post_tool_setup() {
   local branch worktree
   local re_branch='BRANCH: ([^"\\]+)' re_wt='WORKTREE: ([^"\\]+)'
-  sweep
-  check_pending
   case $payload in *workflow-setup.sh*) : ;; *) return 0 ;; esac
   case $payload in *--parent*) return 0 ;; esac
   [[ $payload =~ $re_branch ]] || return 0
@@ -545,7 +612,7 @@ case "${1:-}" in
     [ -n "${2:-}" ] || { echo "usage: $0 --start <worktree> [--no-open|--reopen]" >&2; exit 1; }
     mode=auto
     case "${3:-}" in --no-open) mode=no ;; --reopen) mode=reopen ;; esac
-    start_server "$2" "$mode" skip
+    start_server "$2" "$mode" check
     rc=$?
     if [ "$rc" -eq 4 ]; then
       echo "workflow-dev-server: $2 is not a git worktree root (no .git here, or not inside a git repository)" >&2
@@ -581,6 +648,11 @@ case "${1:-}" in
   --hook-pre-remove)
     IFS= read -r -d '' payload
     hook_pre_remove
+    exit 0
+    ;;
+  --hook-post-failure)
+    IFS= read -r -d '' payload
+    hook_post_failure
     exit 0
     ;;
   *)

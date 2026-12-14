@@ -62,10 +62,13 @@ fi
 translated=$(echo "$input" | jq -c '{
   tool_name: .toolCall.name,
   arguments: .toolCall.arguments
-} + if .invocationNum == 1 then {source: "startup"} else {} end')
+}
++ (if (.toolCall.arguments.CommandLine // "") != "" then {tool_input: {command: .toolCall.arguments.CommandLine}} else {} end)
++ (if (.toolCall.arguments.Cwd // "") != "" then {cwd: .toolCall.arguments.Cwd} else {} end)
++ if .invocationNum == 1 then {source: "startup"} else {} end')
 
-# Execute Claude hook with translated JSON
-out=$(echo "$translated" | "$claude_hook")
+# Execute Claude hook with translated JSON, forwarding extra args
+out=$(echo "$translated" | "$claude_hook" "${@:2}")
 exit_code=$?
 
 # Context-injection hooks (SessionStart etc.) communicate via stdout JSON,

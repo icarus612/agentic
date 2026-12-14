@@ -86,7 +86,7 @@ fi
 env_value_from() { # env_value_from <file> <key>
   local file="$1" key="$2"
   [ -f "$file" ] || return 1
-  K="$key" awk '
+  LC_ALL=C K="$key" awk '
     function skipws(p) { while (p <= n && index(" \t\r\n", substr(s, p, 1))) p++; return p }
     function strend(p,   c) { # p at opening quote; returns index of closing quote
       p++
@@ -98,7 +98,23 @@ env_value_from() { # env_value_from <file> <key>
       }
       return n + 1
     }
-    function unescape(r,   out, i, c, d, m) {
+    function hex4(h,   k, j, x) { # 4 hex digits -> number, or -1
+      if (length(h) != 4) return -1
+      k = 0
+      for (j = 1; j <= 4; j++) {
+        x = index("0123456789abcdef", tolower(substr(h, j, 1)))
+        if (x == 0) return -1
+        k = k * 16 + x - 1
+      }
+      return k
+    }
+    function utf8(cp) {
+      if (cp < 128) return sprintf("%c", cp)
+      if (cp < 2048) return sprintf("%c%c", 192 + int(cp / 64), 128 + cp % 64)
+      if (cp < 65536) return sprintf("%c%c%c", 224 + int(cp / 4096), 128 + int(cp / 64) % 64, 128 + cp % 64)
+      return sprintf("%c%c%c%c", 240 + int(cp / 262144), 128 + int(cp / 4096) % 64, 128 + int(cp / 64) % 64, 128 + cp % 64)
+    }
+    function unescape(r,   out, i, c, d, m, cp, lo) {
       out = ""; m = length(r)
       for (i = 1; i <= m; i++) {
         c = substr(r, i, 1)
@@ -107,6 +123,12 @@ env_value_from() { # env_value_from <file> <key>
         if (d == "\"" || d == "\\" || d == "/") out = out d
         else if (d == "n") out = out "\n"
         else if (d == "t") out = out "\t"
+        else if (d == "u" && (cp = hex4(substr(r, i + 1, 4))) > 0 && (cp < 55296 || cp > 57343)) {
+          out = out utf8(cp); i += 4
+        }
+        else if (d == "u" && cp >= 55296 && cp <= 56319 && substr(r, i + 5, 2) == "\\u" && (lo = hex4(substr(r, i + 7, 4))) >= 56320 && lo <= 57343) {
+          out = out utf8(65536 + (cp - 55296) * 1024 + (lo - 56320)); i += 10
+        }
         else out = out "\\" d
       }
       return out
