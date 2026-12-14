@@ -81,6 +81,32 @@ else
   bad "04b --report mode exit $rc: $(cat "$TMP/report.out")"
 fi
 
+BUILDER="$REPO_ROOT/agent-agnostic/agents/builder.md"
+ln_of() { grep -n -F -- "$2" "$1" | head -n1 | cut -d: -f1; }
+lane_ln="$(ln_of "$DOC" 'lanes/<lane-id>.agent')"
+stop_ln="$(ln_of "$DOC" 'TaskStop')"
+rm_ln="$(ln_of "$DOC" 'git worktree remove')"
+por_ln="$(grep -n -F -- 'status --porcelain' "$DOC" | awk -F: -v r="${rm_ln:-0}" '$1 > r { print $1; exit }')"
+
+if [ -n "$lane_ln" ] && [ -n "$stop_ln" ] && [ -n "$rm_ln" ] \
+  && [ "$lane_ln" -lt "$rm_ln" ] && [ "$stop_ln" -lt "$rm_ln" ]; then
+  ok "05a lane binding and TaskStop precede git worktree remove"
+else
+  bad "05a ordering lane=$lane_ln stop=$stop_ln remove=$rm_ln"
+fi
+
+if [ -n "$rm_ln" ] && [ -n "$por_ln" ] && [ "$rm_ln" -lt "$por_ln" ]; then
+  ok "05b git worktree remove precedes status --porcelain"
+else
+  bad "05b ordering remove=$rm_ln porcelain=$por_ln"
+fi
+
+if grep -qF 'still running' "$BUILDER" 2>/dev/null; then
+  ok "05c builder.md exit report lists agent ids still running"
+else
+  bad "05c builder.md lacks 'still running'"
+fi
+
 echo "$PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ] || exit 1
 exit 0

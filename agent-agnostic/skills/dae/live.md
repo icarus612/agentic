@@ -37,7 +37,7 @@ way. It writes `Phase 1` with `1.1..1.k` subphases annotated `(lane 1)` to
 dir>/scripts/validate-plan.sh`, NOT as an installed hook. Invoke `review-plan` ONLY when
 `RIGOR_PLAN` is `med` or `high`; at `low`, skip straight to the router's shared **Open a proposal
 for human review** step (`SKILL.md`) for the plan gate. Then
-`plan-lifecycle.sh promote`, then the shared **Open the draft PR** step. `init-workspace` runs in
+`plan-lifecycle.sh promote --commit`, then the shared **Open the draft PR** step. `init-workspace` runs in
 parallel, joined before dispatch.
 
 **3. The conversational loop.** Two event sources, interleaved, the router waits on both:
