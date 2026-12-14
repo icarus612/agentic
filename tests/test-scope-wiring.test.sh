@@ -105,6 +105,12 @@ else
   pass "builder: old 'full suite runs exactly once' wording removed"
 fi
 no_fullsuite "builder: no full-suite instruction" "$BUILDER"
+if grep -Eiq -e 'running all tests' "$BUILDER"; then
+  fail "builder: verification duty no longer says 'running all tests'"
+else
+  pass "builder: verification duty no longer says 'running all tests'"
+fi
+has  "builder: verification duty names affected tests" "$BUILDER" 'running the affected tests'
 
 # P2 build-dispatch
 has  "dispatch: names test-scope" "$DISPATCH" 'test-scope'
