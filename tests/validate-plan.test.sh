@@ -435,9 +435,7 @@ P_SYLLABUS='## Phase syllabus
 write_fixture plan-md
 expect_fails "K6: dependency cycle -> FAIL" 1
 
-# ---------------------------------------------------------------------------
-# Check 12: hook-editing plans need a pre-syllabus WARNING block
-# ---------------------------------------------------------------------------
+# Check 12: hook-editing plans need a WARNING block
 HOOK_S11='- **Files:** `agent-agnostic/hooks/foo.sh`
 - **Specs:** S1'
 HOOK_S21='- **Files:** `agent-specific/claude/settings.json`

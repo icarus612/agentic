@@ -18,9 +18,8 @@
 #   9    The plan carries no Ask of record heading (it lives in spec.md).
 #   10   Every detail block has a 'Specs:' line citing existing IDs.
 #   11   Every spec ID is cited by a block or named on a 'Not planned:' line.
-#   12   A detail block whose 'File scope' names a hooks/*.sh|py|json or a
-#        settings(.local).json path requires a pre-syllabus '> [!WARNING]'
-#        block listing that subphase; every listed ID must be in the syllabus.
+#   12   A 'File scope' naming hooks/*.sh|py|json or settings(.local).json needs
+#        a pre-syllabus '> [!WARNING]' block listing it; listed IDs must exist.
 #   Lane scope disjointness and ask/spec/plan faithfulness are the
 #   reviewer's (INFO lines).
 #

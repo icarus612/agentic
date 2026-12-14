@@ -1370,9 +1370,7 @@ else
   fail "67: positive control, --force-incomplete with an open row archives" "code=$CODE out=[$OUT] err=[$ERR]"
 fi
 
-# ---------------------------------------------------------------------------
-# Cases 68-: value flags without a value, and --commit
-# ---------------------------------------------------------------------------
+# Cases 68-77: value flags without a value, and --commit
 missing_value_case() {
   local label="$1" flag="$2"
   shift 2

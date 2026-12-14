@@ -1013,9 +1013,7 @@ advance_origin() {
   return 0
 }
 
-# ---------------------------------------------------------------------------
 # Case 20: value flag given last with no value -> usage error, exit 1, no hang
-# ---------------------------------------------------------------------------
 case20() {
   local repo home flag
   repo=$(new_scratch)
@@ -1041,10 +1039,7 @@ case20() {
 }
 case20
 
-# ---------------------------------------------------------------------------
-# Case 21: origin ahead of local main -> branch cut from origin/main tip,
-# local main unchanged
-# ---------------------------------------------------------------------------
+# Case 21: origin ahead of local main -> cut from origin/main tip
 case21() {
   local label="21: no --parent, origin ahead -> cut from origin/main, local main unchanged"
   local repo home origin main_before tip path
@@ -1093,9 +1088,7 @@ case21() {
 }
 case21
 
-# ---------------------------------------------------------------------------
 # Case 22: no remote -> succeeds, warns on stderr, cut from local base
-# ---------------------------------------------------------------------------
 case22() {
   local label="22: no remote -> exit 0, warning on stderr, cut from local main"
   local repo home main_tip path
@@ -1121,9 +1114,7 @@ case22() {
 }
 case22
 
-# ---------------------------------------------------------------------------
-# Case 23: fetch fails, origin/main present (stale) -> warns, uses origin/main
-# ---------------------------------------------------------------------------
+# Case 23: fetch fails, stale origin/main present -> warns, uses it
 case23() {
   local label="23: fetch failure with origin/main present -> warns, cut from origin/main"
   local repo home origin stale_tip
@@ -1159,9 +1150,7 @@ case23() {
 }
 case23
 
-# ---------------------------------------------------------------------------
-# Case 24: fetch fails, no origin/main ref -> warns, falls back to local main
-# ---------------------------------------------------------------------------
+# Case 24: fetch fails, no origin/main ref -> warns, local main
 case24() {
   local label="24: fetch failure, no origin/main -> warns, cut from local main"
   local repo home main_tip
@@ -1188,9 +1177,7 @@ case24() {
 }
 case24
 
-# ---------------------------------------------------------------------------
-# Case 25: --reuse adoption merges origin/main (same start point), not local
-# ---------------------------------------------------------------------------
+# Case 25: --reuse merges origin/main, not local main
 case25() {
   local label="25: --reuse merges origin/main, local main unchanged"
   local repo home origin path main_before
@@ -1229,9 +1216,7 @@ case25() {
 }
 case25
 
-# ---------------------------------------------------------------------------
 # Case 26: --parent <type>/<n> without --type derives the type
-# ---------------------------------------------------------------------------
 case26() {
   local label="26: --parent bug/x --name x-l1 -> branch bug/x-l1"
   local repo home path branch
@@ -1259,9 +1244,7 @@ case26() {
 }
 case26
 
-# ---------------------------------------------------------------------------
 # Case 27: --parent bug/x --type feature -> usage error
-# ---------------------------------------------------------------------------
 case27() {
   local label="27: --parent bug/x --type feature -> exit 1, nothing created"
   local repo home
