@@ -220,13 +220,97 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   half of the race check, below),
   `resolve-scratch.sh` (the `ship: chat` scratch-dir resolver; delegates the
   configured rung to `resolve-config.sh`),
-  `sync-install.sh` (this repo → `~/.claude`, deletions included;
-  `push-main` invokes it directly for a full sync after every landing — but
-  it is also wired via a `SessionStart` hook in `settings.json`, which runs
-  it in `--check` mode as a passive drift warning on every session start).
-  `push-main` also owns plan lifecycle on this repo: it runs
-  `plan-lifecycle.sh promote` and `archive` as chained commits, leaving a
-  parent-tree-guard-clean tree.
+  `sync-install.sh` (this repo → `~/.claude`, deletions included; run by hand
+  from the main checkout after a PR merges and `cleanup-merged` runs, per the
+  project rule `source-push-sync`, and also wired via a `SessionStart` hook in
+  `settings.json`, which runs it in `--check` mode as a passive drift warning
+  on every session start). This repo lands like every other: a `<type>/<name>`
+  branch, a draft PR from `push-pr`, a user squash merge. The `push-main` skill
+  is gone. `plan-lifecycle.sh promote | archive | supersede` take `--commit`,
+  which commits exactly the paths the subcommand moved or removed in the same
+  call (the commit message is `chore(plans): <subcommand> <id>`, with no
+  trailer), so the tree is parent-tree-guard-clean at once. A refused
+  `--commit` leaves the move staged and uncommitted. `supersede` of a proposal
+  also removes its `.spec.md`, `.plan-review.md` and `.story.md` siblings. The
+  dae promote steps and `push-pr --stage finalize` (archive) use `--commit`.
+  `plan-lifecycle.sh` and `workflow-setup.sh` exit with a usage error when a
+  value-taking flag is the last token, instead of looping.
+- Push policy is driven by the resolved base branch (`CLAUDE_BASE_BRANCH`
+  chain), not by a hard-coded `dev`. `push-policy` names it as the integration
+  branch and PR target, forbids any direct push to `main`, `dev` or the resolved
+  base, and applies the merge-commit rule for a separate `main` only where the
+  resolved base is not `main` and a separate `main` exists.
+  `branch-squash-guard.sh` denies a `git push` to those branches, in a repo with
+  a `dev` branch and one without, and allows any other branch (the
+  `CLAUDE_HOTFIX_MAIN_AUTHORIZED` escape does not lift the push ban).
+  `worktree-reminder.sh` names the resolved base. `workflow-setup.sh` without
+  `--parent` fetches `origin/<base>` and cuts the branch from it, leaving the
+  local base ref alone; with no `origin` or a failed fetch it warns and cuts from
+  the best ref it has. With `--parent <type>/<name>` and no `--type`, the child
+  takes the parent's type, and a differing explicit `--type` is a usage error.
+- `cleanup-merged` never deletes a remote branch itself. It resolves
+  `CLAUDE_GH_AUTO_DELETE` (default `false`) through `resolve-config.sh`: when
+  true it checks with `git ls-remote --heads origin <branch>` that the remote
+  branch is gone and asks nothing; otherwise it returns
+  `remote-delete-pending: <branch>` and the main session asks the user through
+  `AskUserQuestion` before running `git push origin --delete`. Those four delete
+  patterns are on the `ask` list in `settings.json`, not `deny`. After a
+  confirmed merge it lists the merged plan's `## Post-landing checks` to the
+  user.
+- Guard timeouts: every `PreToolUse` guard in `settings.json` runs as
+  `guard-run.sh <guard> [args]`, which stamps a begin and an end file per
+  `tool_use_id` under `${XDG_RUNTIME_DIR:-/tmp}/claude-guard-audit/<session>/` and
+  passes the guard's exit code, stdout and stderr through. `guard-audit.sh`, on
+  `PostToolUse` for Bash, the Write family and Agent, and on `Stop`, reports a
+  guard that began and never ended (killed by its timeout, which fails open) and
+  exits 2 naming the guard and command. A payload with no `tool_use_id` passes
+  through unaudited; stamps are pruned after a day.
+- `dae-run-detect.sh` (sourced, never wired) is the one definition of "this is a
+  dae run": a linked worktree under the resolved `CLAUDE_WORKFLOWS_DIR` of its
+  main checkout, on a `<type>/<name>` or `<type>/<name>-l<n>` branch. The
+  progress log is not needed for detection, so deleting `.artifacts/` does not
+  turn the write guards off, and an ordinary linked worktree outside the
+  workflows dir still gets no opinion. `scope-writes.sh`, `parent-tree-guard.sh`
+  and `workflow-diff-check.sh` source it.
+- Agent identity: the acting role comes from the hook payload's
+  harness-supplied `agent_type` (`planner`, `builder`, `coder`,
+  `contract-tester`, `documenter`, `committee`); no recognized `agent_type` in a
+  linked parent is the orchestrator, and the main checkout is `scratch`. No hook
+  reads `.artifacts/dae-role`, `workflow-setup.sh` has no `--set-role` and seeds
+  no role file, and the dae skill files carry no role flip. Inside a lane child
+  the structural lane scope wins: `documenter`, `planner` and `committee` resolve
+  to builder there (the more restrictive of `agent_type` and the lane derivation
+  wins), and the two `resolve_role` copies in `scope-writes.sh` and
+  `parent-tree-guard.sh` stay byte-identical. A `builder`, `coder` or
+  `contract-tester` Write-family call outside a lane worktree is denied, except
+  the bound builder's own contract and exit report in the parent's run dir. The
+  per-role path rules are unchanged. `--worktree none` no longer exists, and a
+  main-checkout `builder` is no longer accepted; the `ship: chat` scratch dir is
+  unchanged.
+- The plan gate and the guard-hook warning: the planner puts a big heading plus
+  a `> [!WARNING]` alert listing every subphase whose file scope includes a hook
+  script or a settings file before the syllabus. `validate-plan.sh` check 12
+  fails a plan with such a subphase when the warning is missing or names a
+  subphase that does not exist. The dae plan gate shows the warning first and
+  asks for authorization of those edits as its own tagged question
+  (`[plan-gate plan=<path>]`) before `approve`; `plan-gate-warning.sh`
+  (`PreToolUse` on `AskUserQuestion`, unwrapped, never blocks) prints a yellow
+  ANSI warning as a `systemMessage` naming those subphases. `plan-format`
+  defines an optional `## Post-landing checks` section outside the syllabus and
+  Specs table, where any check that can only pass after landing and install is
+  written.
+- `smart-test.sh` classifies an extensionless file by its shebang (python, node,
+  bash/sh) and applies the matching test requirement. `smart-lint.sh` runs
+  `shellcheck` on a written `*.sh` file at `CLAUDE_HOOKS_SHELLCHECK_SEVERITY`
+  (default `error`) when it is on the PATH, and prints one install hint without
+  failing when it is not.
+- `validate-report.sh --kind exit` accepts a `## Files touched` section whose only
+  bullet is `- none`; `verify-scope.sh` and `verify-run-scope.sh` read it as
+  zero claimed files. A missing section still fails.
+- `push-pr` consumes the `open-draft` confirmation only after the push and
+  `gh pr create --draft` succeed, and the `finalize` confirmation only after
+  `gh pr ready` succeeds. `builder.md` tells builders to prove a red run with a
+  temporary WIP commit, never a bare `git stash`.
 - `workflow-dev-server.sh` (`PreToolUse` `--hook-pre-remove` and `PostToolUse`,
   both on Bash, no `if`) starts the project's dev server for a build worktree
   and stops it on removal, with a registry-backed orphan sweep. Inert unless
@@ -283,9 +367,15 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   skipping the PR text.
   Parsing is default-deny. **Detection** runs on a quote-stripped copy of the
   command (backslash-newline joined first, then `"`, `'` and `\` removed): the
-  guard engages only when that copy holds `ready` together with `gh`, `$` or a
-  backtick. A command that triggers is then tokenized and must be exactly one of
-  two shapes:
+  guard engages only when that copy holds, as separate tokens, `gh` (or a `$VAR`
+  or backtick token in that position), then optionally `-R <repo>`/`--repo
+  <repo>`, then `pr`, then `ready`. A command with no such token sequence, such
+  as `echo already done`, `grep -n ready file`, or a heredoc commit message that
+  says "ready for review", exits 0 without parsing. When the command runs a
+  script file by path (`bash f`, `sh f`, `source f`, `./f`) the file's text, up
+  to 1 MiB, gets the same test, and a flip found there blocks with "write the
+  flip plainly". A command that triggers is then tokenized and must be exactly
+  one of two shapes:
   - **Shape 1, scanned.** A plain flip, optionally after a leading
     `cd <dir> &&`, with redirections (which are dropped, so they are never taken
     as the PR selector), chained only to read-only `gh pr view` or to further
@@ -309,8 +399,10 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   - `rg --pre`, and any allowlisted command that runs another program.
   - A file written in one call and run in a later one is invisible to a per-call
     guard.
-  - The wider trigger has a cost: `echo "$X is ready"` and
-    `cd ~/github && grep ready notes` are refused, and must be rewritten.
+  - A flip written with `-R`/`--repo` still reaches the parser and is blocked
+    even on a clean diff (see `known-issues.md`).
+  - A script file over 1 MiB or one that does not exist at the named path is
+    not read.
   - `cd` is followed only as a leading `cd <dir> &&`; `cd -`, `pushd`,
     subshells and `git -C` are not.
   The installed copies under `~/.claude/hooks/` change only when
@@ -338,7 +430,7 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   no `progress-log.md`), `builder-launch-guard.sh` (`PreToolUse` on `Agent`;
   denies such a `builder` launch up front, so the backstop above only matters
   when this guard timed out; a build run is a linked parent worktree holding
-  `.artifacts/progress-log.md`, so `-w none` runs get no guard),
+  `.artifacts/progress-log.md`),
   `confirm-record.sh` (`PostToolUse` on `AskUserQuestion`; writes the user's
   answer to a `[confirm action=… repo=… branch=… pr=… run-dir=…]`-tagged
   question as `<run-dir>/confirmations/<action>.json`, only for a main-session
@@ -346,7 +438,20 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   `confirm-check.sh` (invoked by `push-pr`, never wired; passes once for a
   fresh, matching, approved, unconsumed record whose `tool_use_id` and answer
   appear in the real session transcript it locates by `session_id`; the action
-  is a parameter, so `comment-pr` can adopt it), `lane-artifact-shell-guard.sh` (`PreToolUse` on
+  is a parameter, so `comment-pr` can adopt it; the recorder reads the real
+  answer from the hook payload's `tool_response` dict `{questions, answers}`,
+  and the check refuses a record whose original `tool_use` input already
+  carried `answers`, or whose `tool_use` is missing from the transcript;
+  residual gaps: the record is hard to forge but not fake-proof against an
+  agent with a shell, since one interpreter call can write the record through
+  a built path and append a matching line to the transcript; no harness hook
+  stops an unconfirmed `git push`, `gh pr create` or the draft-to-ready flip,
+  the gate being `push-pr`'s own marked `confirm-check.sh` blocks; the
+  text deny stops harmless commands that merely mention `confirmations`;
+  `finalize` pushes stragglers before it checks the confirmation; a
+  standalone `comment-pr` has no run dir to hold a record, so where one lives
+  there is open),
+  `lane-artifact-shell-guard.sh` (`PreToolUse` on
   `Bash`; denies shell writes to lane contracts/exit reports and, for every
   caller, to a run's `.artifacts/progress-log.md` (and the chat-run marker
   `<repo>/.artifacts/progress-log.md`) — the deny names `progress-log.sh
@@ -357,8 +462,15 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   from variables or expansions (`$R/...`, `~`, `$(...)`, backticks) whose tail
   is a lane-file shape, relative destinations are resolved through a
   tracked in-command cwd (seeded from the payload `cwd`, updated by `cd`/
-  `pushd`, reset by `popd`, `cd -` and `cd ~`, subshell-scoped); interpreter
-  one-liners remain the accepted gap; for every caller it also denies any
+  `pushd`, reset by `popd`, `cd -` and `cd ~`, subshell-scoped); `2>&1`,
+  `>&2`, `1>&2` and a `$VAR` target that does not name a `lanes/` or
+  `confirmations/` path under `.artifacts/` are allowed; an interpreter
+  one-liner (`python3 -c`, `perl -e`, `node -e`, `ruby -e`), a heredoc fed to an
+  interpreter and a script file run by path (`bash f`, `python3 f`, `./f`) are
+  read, and denied when the text names `progress-log.md` or a lane artifact
+  path (a `$VAR` path with no `.artifacts/` that ends in `progress-log.md`,
+  `contracts/l<n>.md` or `reports/l<n>-exit.md` is still denied, see
+  `known-issues.md`); for every caller it also denies any
   command off its read-only allowlist whose text names `confirmations` or
   `confirm-record`; it also denies shell writes by
   `builder`, `coder` and `contract-tester` agents into a marked linked
@@ -371,8 +483,7 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   active when it appears, and that verdict sticks to its content hash in
   `.artifacts/plans-ledger` — so a planner's proposal or a gate report is
   never re-flagged under the next role, and a denied edit is never laundered
-  by a later role; `--set-role` records the outgoing role's writes before it
-  flips; a denial that comes from the ledger says so in its message, naming
+  by a later role; a denial that comes from the ledger says so in its message, naming
   the plans-ledger, rather than blaming the current role; ledger `src` lines
   are role-tagged and inherited under `plans_root`, so a moved plan keeps its
   approval), `allow-workflow-cleanup.sh` (`PreToolUse`; auto-allows the

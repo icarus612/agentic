@@ -31,56 +31,56 @@
 ## Phase syllabus
 
 - [ ] Phase 1: Retire the parked pixel-art-review run
-  - [ ] 1.1: Copy the run's recorded ask and proposal out, then remove its worktree and branch
+  - [x] 1.1: Copy the run's recorded ask and proposal out, then remove its worktree and branch
 - [ ] Phase 2: Landing policy and branch cleanup
-  - [ ] 2.1: push-policy targets the resolved base and forbids direct pushes      (lane 1)
-  - [ ] 2.2: branch-squash-guard denies direct pushes to base, main and dev      (lane 1)
-  - [ ] 2.3: worktree-reminder names the resolved base      (lane 1)
-  - [ ] 2.4: Retire push-main and rewrite source-push-sync for the PR flow      (lane 1, after: 2.1, 2.2)
-  - [ ] 2.5: cleanup-merged hands the remote delete back and lists post-landing checks      (lane 1, after: 2.4, 3.4)
+  - [x] 2.1: push-policy targets the resolved base and forbids direct pushes      (lane 1)
+  - [x] 2.2: branch-squash-guard denies direct pushes to base, main and dev      (lane 1)
+  - [x] 2.3: worktree-reminder names the resolved base      (lane 1)
+  - [x] 2.4: Retire push-main and rewrite source-push-sync for the PR flow      (lane 1, after: 2.1, 2.2)
+  - [x] 2.5: cleanup-merged hands the remote delete back and lists post-landing checks      (lane 1, after: 2.4, 3.4)
 - [ ] Phase 3: Plan and worktree tooling
-  - [ ] 3.1: Value flags never hang in plan-lifecycle and workflow-setup      (lane 2)
-  - [ ] 3.2: plan-lifecycle --commit, and supersede removes record siblings      (lane 2, after: 3.1)
-  - [ ] 3.3: workflow-setup cuts from a fresh origin base and derives the child type      (lane 2, after: 3.1)
-  - [ ] 3.4: plan-format and planner guidance for post-landing checks and the guard-hook warning      (lane 2)
-  - [ ] 3.5: validate-plan checks the guard-hook warning      (lane 2, after: 3.4)
+  - [x] 3.1: Value flags never hang in plan-lifecycle and workflow-setup      (lane 2)
+  - [x] 3.2: plan-lifecycle --commit, and supersede removes record siblings      (lane 2, after: 3.1)
+  - [x] 3.3: workflow-setup cuts from a fresh origin base and derives the child type      (lane 2, after: 3.1)
+  - [x] 3.4: plan-format and planner guidance for post-landing checks and the guard-hook warning      (lane 2)
+  - [x] 3.5: validate-plan checks the guard-hook warning      (lane 2, after: 3.4)
 - [ ] Phase 4: Shell guard false positives and blind spots
-  - [ ] 4.1: lane-artifact-shell-guard stops misreading fd duplication and unrelated $VAR targets      (lane 3)
-  - [ ] 4.2: lane-artifact-shell-guard sees interpreter one-liners, heredoc scripts and executed script files      (lane 3, after: 4.1)
-  - [ ] 4.3: pr-ready-hygiene-guard matches the flip by token sequence and reads executed scripts      (lane 3)
-  - [ ] 4.4: smart-test classifies extensionless files by shebang      (lane 3)
-  - [ ] 4.5: smart-lint runs shellcheck on shell scripts      (lane 3)
+  - [x] 4.1: lane-artifact-shell-guard stops misreading fd duplication and unrelated $VAR targets      (lane 3)
+  - [x] 4.2: lane-artifact-shell-guard sees interpreter one-liners, heredoc scripts and executed script files      (lane 3, after: 4.1)
+  - [x] 4.3: pr-ready-hygiene-guard matches the flip by token sequence and reads executed scripts      (lane 3)
+  - [x] 4.4: smart-test classifies extensionless files by shebang      (lane 3)
+  - [x] 4.5: smart-lint runs shellcheck on shell scripts      (lane 3)
 - [ ] Phase 5: Confirmations and exit reports
-  - [ ] 5.1: Recorder accepts real answers; the check rejects model-filled answers      (lane 4)
-  - [ ] 5.2: push-pr consumes confirmations after success and archives with --commit      (lane 4, after: 5.1, 3.2)
-  - [ ] 5.3: Exit reports may claim no files      (lane 4)
+  - [x] 5.1: Recorder accepts real answers; the check rejects model-filled answers      (lane 4)
+  - [x] 5.2: push-pr consumes confirmations after success and archives with --commit      (lane 4, after: 5.1, 3.2)
+  - [x] 5.3: Exit reports may claim no files      (lane 4)
 - [ ] Phase 6: Agents and dae orchestration text
-  - [ ] 6.1: Builder, coder and contract-tester shell discipline, red-run proof and disjoint packets      (lane 5)
-  - [ ] 6.2: Remove --worktree none from the dae skill files      (lane 5)
-  - [ ] 6.3: dae promote steps use plan-lifecycle --commit      (lane 5, after: 6.2, 3.2)
-  - [ ] 6.4: Plan gate shows the guard-hook warning and asks for authorization      (lane 5, after: 6.3, 3.4)
-  - [ ] 6.5: Merge-back stops the lane's builder before removing its worktree      (lane 5, after: 6.4)
+  - [x] 6.1: Builder, coder and contract-tester shell discipline, red-run proof and disjoint packets      (lane 5)
+  - [x] 6.2: Remove --worktree none from the dae skill files      (lane 5)
+  - [x] 6.3: dae promote steps use plan-lifecycle --commit      (lane 5, after: 6.2, 3.2)
+  - [x] 6.4: Plan gate shows the guard-hook warning and asks for authorization      (lane 5, after: 6.3, 3.4)
+  - [x] 6.5: Merge-back stops the lane's builder before removing its worktree      (lane 5, after: 6.4)
 - [ ] Phase 7: Agent identity replaces the dae-role file
-  - [ ] 7.1: Remove the none-mode branches from the write guards and their tests      (lane 6)
-  - [ ] 7.2: Re-baseline the agent-identity proposal against the current code      (lane 6, after: 7.1)
-  - [ ] 7.3: Identity table in scope-writes and parent-tree-guard, plus the closed-lane write backstop      (lane 6, after: 7.2)
-  - [ ] 7.4: Run detection survives deletion of the run marker      (lane 6, after: 7.3)
-  - [ ] 7.5: smart-test blind roles read agent_type      (lane 6, after: 7.4, 4.4)
-  - [ ] 7.6: workflow-setup drops --set-role and the dae-role seed      (lane 6, after: 7.5, 3.3, 2.4)
-  - [ ] 7.7: dae skill files drop every role flip      (lane 6, after: 7.6, 6.5)
-  - [ ] 7.8: Identity contract tests and the role-escalation end-to-end test      (lane 6, after: 7.7)
+  - [x] 7.1: Remove the none-mode branches from the write guards and their tests      (lane 6)
+  - [x] 7.2: Re-baseline the agent-identity proposal against the current code      (lane 6, after: 7.1)
+  - [x] 7.3: Identity table in scope-writes and parent-tree-guard, plus the closed-lane write backstop      (lane 6, after: 7.2)
+  - [x] 7.4: Run detection survives deletion of the run marker      (lane 6, after: 7.3)
+  - [x] 7.5: smart-test blind roles read agent_type      (lane 6, after: 7.4, 4.4)
+  - [x] 7.6: workflow-setup drops --set-role and the dae-role seed      (lane 6, after: 7.5, 3.3, 2.4)
+  - [x] 7.7: dae skill files drop every role flip      (lane 6, after: 7.6, 6.5)
+  - [x] 7.8: Identity contract tests and the role-escalation end-to-end test      (lane 6, after: 7.7)
 - [ ] Phase 8: Dev server, Antigravity, install checks and the guard audit
-  - [ ] 8.1: workflow-dev-server limits and resolve-config escape decoding      (lane 7)
-  - [ ] 8.2: Antigravity wiring for workflow-dev-server      (lane 7, after: 8.1)
-  - [ ] 8.3: install-caveman real second-run check      (lane 7)
-  - [ ] 8.4: Guard wrapper and timeout audit      (lane 7)
+  - [x] 8.1: workflow-dev-server limits and resolve-config escape decoding      (lane 7)
+  - [x] 8.2: Antigravity wiring for workflow-dev-server      (lane 7, after: 8.1)
+  - [x] 8.3: install-caveman real second-run check      (lane 7)
+  - [x] 8.4: Guard wrapper and timeout audit      (lane 7)
 - [ ] Phase 9: Integrate, retire, record, verify
-  - [ ] 9.1: settings.json wiring, permission lists and the hook-registration test      (after: 2.2, 2.5, 4.5, 5.2, 6.4, 7.8, 8.1, 8.4)
-  - [ ] 9.2: AGENTS indexes and the hooks README      (after: 9.1, 6.5, 7.7, 3.5)
-  - [ ] 9.3: Supersede the three retired proposals      (after: 9.2)
-  - [ ] 9.4: Verify the five fixed-awaiting-removal entries      (after: 9.1)
-  - [ ] 9.5: Record the docs      (after: 9.3, 9.4)
-  - [ ] 9.6: Full suite and hygiene      (after: 9.5)
+  - [x] 9.1: settings.json wiring, permission lists and the hook-registration test      (after: 2.2, 2.5, 4.5, 5.2, 6.4, 7.8, 8.1, 8.4)
+  - [x] 9.2: AGENTS indexes and the hooks README      (after: 9.1, 6.5, 7.7, 3.5)
+  - [x] 9.3: Supersede the three retired proposals      (after: 9.2)
+  - [x] 9.4: Verify the five fixed-awaiting-removal entries      (after: 9.1)
+  - [x] 9.5: Record the docs      (after: 9.3, 9.4)
+  - [x] 9.6: Full suite and hygiene      (after: 9.5)
 
 ## Goal & scope
 
@@ -292,6 +292,7 @@ Items 11, 12, 14, 15, 16. Lane 3.
 - **Change:** skip the target when the operator is `>&`/`<&` and the target matches `^\d+-?$|^-$`; drop a bare fd digit token before a redirect operator. Require `.artifacts/` in `VAR_TARGET` and `VAR_PLOG`.
 - **Acceptance (red first):** from a marked parent worktree as `builder`: `ls 2>&1`, `cmd >&2`, `cmd 1>&2`, `cmd > "$TMP/lanes/x"` allowed. Still denied: `echo x > .artifacts/progress-log.md`, `echo x >> "$RUN/.artifacts/progress-log.md"`, `echo x > "$R/.artifacts/reports/l1-exit.md"` from a non-owning agent (positive controls, existing cases 08f, 11o, 16b-16i stay green).
 - **Test oracle:** new contract tests.
+- **Shipped differently (Record, 12-14-26):** `.artifacts/` is required only for the broad `lanes/` and `confirmations/` `$VAR` forms, not for `VAR_PLOG` or the contracts/reports forms, because the must-stay-green cases 10a-10i, 11c, 11i and 16b-16l require those denies. The fd cases and `$TMP/lanes/x` are fixed. S13's allow clause is therefore partly met; the user decided "Keep as is" at the code gate on 12-14-26 (known issue in `docs/known-issues.md`).
 
 ### 4.2 — lane-artifact-shell-guard sees interpreter one-liners, heredoc scripts and executed script files
 
@@ -437,6 +438,7 @@ Items 20 (hooks) then 19. Lane 6. This phase folds in `agent-identity-write-scop
 - **Task:** for each subphase of the superseded proposal (its syllabus at lines 23-56, read from `git show HEAD:project-plans/proposals/agent-identity-write-scope-09-26-26.md` once 9.3 has deleted it, or from the file before), record whether the defect still exists at HEAD, with file:line evidence. In particular: (a) does a `coder` or `contract-tester` hook payload carry `agent_type`? Evidence sources: existing run dirs' `plans-ledger` and `lanes/` files, `tests/lane-binding-e2e.test.sh` captures, and `agentic-guard-fixes-11-05-26` findings. (b) Is the forgery corpus in `parent-tree-guard.test.sh` cases 21-26 still reachable? (c) Did `agentic-guard-fixes` already land any part (the `agent_type` credit mode, `docs/known-issues.md:94`)? Items from its Phases 3 and 4 (claims parser, gate and explore identity) that are still live defects are listed for 9.5 to record as known issues; this plan does not build them (DP-9).
 - **Acceptance:** one row per superseded subphase: `still-open | already-fixed | moot`, each with evidence.
 - **Test oracle:** existing implementation.
+- **Shipped differently (Record, 12-14-26):** the re-baseline ran and 7.3-7.8 were built from it, but the superseded proposal's Phase 3 and 4 items were not built (DP-9): gate and explore identity, the three `claims_from_report` copies, the docs rewrite and the inventory test. They are recorded in `docs/known-issues.md`.
 
 ### 7.3 — Identity table in scope-writes and parent-tree-guard, plus the closed-lane write backstop
 
@@ -447,6 +449,7 @@ Items 20 (hooks) then 19. Lane 6. This phase folds in `agent-identity-write-scop
 - **Change:** `resolve_role` reads no file. `planner`, `builder`, `coder`, `contract-tester`, `documenter`, `committee` come from `agent_type`; no recognized `agent_type` in a linked parent is `orchestrator`; the main checkout is `scratch`. `agent_type` and the structural lane derivation (`find_lane_root`) must agree or the more restrictive wins. Delete the `dae-role` tamper check in `parent-tree-guard.sh` (it reads a file nothing will write), and reword every comment in both files that names `dae-role` or `--set-role` (at `07195d5`: `scope-writes.sh:167,184,188`, `parent-tree-guard.sh:68,82,167,184,188`, plus any other hit of the grep below) to describe the `agent_type` source. Backstop (item 25): a Write-family call from `builder`/`coder`/`contract-tester` whose target is not under a lane worktree root is denied, with one carve-out: the bound builder's own two run-dir files in the PARENT worktree, `<parent>/.artifacts/contracts/<lane-id>.md` and `<parent>/.artifacts/reports/<lane-id>-exit.md`, stay allowed exactly as today, through the existing lane-binding check (`lanes/<lane-id>.agent`, `scope-writes.sh:282`). Path rules per role are unchanged.
 - **Acceptance (red first):** every `agent_type` × root combination in a table-driven test; a `coder` payload targeting the parent worktree is denied; the bound builder writing its own contract and exit report in the parent's run dir is allowed; a different agent writing that lane's contract is still denied; a planner payload with `dae-role` saying `builder` cannot write product files; case 19 byte-identity passes; `grep -n 'set-role\|dae-role' agent-agnostic/hooks/scope-writes.sh agent-agnostic/hooks/parent-tree-guard.sh` returns nothing (positive control: the lines listed above before the change).
 - **Test oracle:** new contract tests plus existing suite.
+- **Rework (Record, 12-14-26):** the code gate (round 1) found that `documenter`, `planner` and `committee` kept their own role inside a lane child. Lane `l6` was redispatched as an impl-wrong rework (red tests in 764c958, fix in d2ad4ef): in a lane child those roles now resolve to builder in both guards, `resolve_role` copies stay byte-identical, and `parent-tree-guard.test.sh` case 62 flipped from deny to allow-product.
 
 ### 7.4 — Run detection survives deletion of the run marker
 
