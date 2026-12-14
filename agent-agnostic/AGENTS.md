@@ -67,6 +67,7 @@ a rule.
 | `spec-format` | The shared format of a spec of record: the Ask of record block, the Specs table and the Rounds log, and where `spec.md` lives. |
 | `run-artifacts` | Where run files live: committed plan records inside the plan's own dir; the gitignored run dir `<worktree>/.artifacts/` (progress log, contracts, exit reports), which dies with its worktree. Verdict vocabulary script-enforced. |
 | `shell-discipline` | One command per Bash/run_command call — compounds are all-or-nothing at the permission gate; never chain `cd` with git/gh (cwd persists between calls, or `git -C`); prefer already-allowlisted invocation forms. |
+| `test-scope` | Run only the tests a change reaches; the full suite belongs to CI at the merge into `main`, never to a dae stage. Builder exit reports record `ran:`/`skipped:` lines under `## Tests`. |
 | `ask-via-wizard` | Every question to the user goes through `AskUserQuestion`; prose questions are blocked at turn end by `prose-question-guard.sh`, with one re-ask allowed. |
 | `caveman-activate` | Vendored upstream Caveman always-on rule: terse replies every session; `/caveman off` ends it for that session. |
 
@@ -198,7 +199,7 @@ all-or-nothing), `mark-syllabus.sh` (scripted syllabus ticks), `mark-spec.sh` (s
 the union of exit reports at the PR gate — unclaimed product changes are
 blocking), `report-verdict.sh` (the ONLY writer of a verdict round — enforces
 `ready|tentative|rejected` + kickback codes at write time), `validate-report.sh`
-(caller-side report schema check, `--kind exit` for builder exit reports),
+(caller-side report schema check, `--kind exit` for builder exit reports, including the `## Tests` section),
 `plan-lifecycle.sh` (every plan move: `promote|archive|supersede|reopen|locate|check|adopt`
 — `archive` carries `spec.md` with the plan and refuses a plan that didn't ship), `resolve-scratch.sh` (the
 `ship: chat` scratch-dir resolver; delegates the configured rung to
