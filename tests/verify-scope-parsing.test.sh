@@ -668,9 +668,6 @@ else
     "code=$CODE out=[$OUT] err=[$ERR]"
 fi
 
-# ---------------------------------------------------------------------------
-# Case set 10: a "- none" Files-touched report claims zero paths
-# ---------------------------------------------------------------------------
 write_none_report() {
   cat >"$1" <<'EOF'
 # l1 exit report
