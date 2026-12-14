@@ -1911,7 +1911,7 @@ case62() {
         fi
         want=$(role_expect "$role" "$root" "$kind")
         case "$root:$role" in
-          child:planner|child:documenter|child:committee) [ "$kind" = product ] || continue; want=2 ;;
+          child:planner|child:documenter|child:committee) [ "$kind" = product ] || continue; want=0 ;;
         esac
         n=$((n + 1))
         run_guard "$root_dir" "$stdin_json"

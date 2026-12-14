@@ -110,7 +110,13 @@ resolve_role() {
     return 0
   fi
   case "$agent_type" in
-    documenter | planner | committee) printf '%s\n' "$agent_type" ;;
+    documenter | planner | committee)
+      if [ "$is_lane" = 1 ]; then
+        printf '%s\n' "builder"
+      else
+        printf '%s\n' "$agent_type"
+      fi
+      ;;
     builder | coder | contract-tester) printf '%s\n' "builder" ;;
     *)
       if [ "$is_lane" = 1 ]; then
