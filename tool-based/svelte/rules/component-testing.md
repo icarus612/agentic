@@ -16,4 +16,4 @@ Testing is part of the implementation, not a later step. Every new component, st
 - **Mock only at boundaries.** Mock network/API modules and external services — never internal functions. No real network calls in unit tests.
 - **No snapshot-only tests.** Snapshots supplement behavioural assertions, they do not replace them.
 
-A component is not complete until its test exists and the full suite passes.
+A component is not complete until its test exists and its affected tests pass.

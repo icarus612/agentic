@@ -30,7 +30,7 @@ containing only a `_TODO` line):
 | `tailwind` | **real** | `mobile-first`, `animation-performance` | `style-with-tailwind`, `build-responsive-layout` |
 | `typescript` | **real** | `typescript-strict`, `code-quality` | `type-safely` |
 | `django` | **real** | `django-conventions`, `security` | `create-django-resource` |
-| `godot` | **real** | `gdscript-standards` | `generate-hex-neighbors`, `run-godot-test` |
+| `godot` | **real** | `gdscript-standards`, `godot-affected-tests` | `generate-hex-neighbors`, `run-godot-test` |
 | `medusa` | **real** | — | `medusa-api` |
 | `confluence` | **real** | `external-storage-cap` | `document-confluence` |
 | `github` | **real** | — | — (`ci/rulesets/`: importable branch rulesets) |
