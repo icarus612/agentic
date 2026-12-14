@@ -300,5 +300,16 @@ case15() {
 }
 case15
 
+case16() {
+  local label="16: non-builder agent_type inside a real lane child gets the builder scope"
+  local at
+  for at in documenter planner committee; do
+    expect "$label [$at] docs denied" 2 "$LANE/docs/a.md" "$at"
+    expect "$label [$at] plans denied" 2 "$LANE/project-plans/p.md" "$at"
+    expect "$label [$at] product allowed" 0 "$LANE/src/lane-$at.js" "$at"
+  done
+}
+case16
+
 echo "$TOTAL_PASS passed, $TOTAL_FAIL failed"
 [ "$TOTAL_FAIL" -eq 0 ]

@@ -527,6 +527,9 @@ zzz-unknown|d|d|d"
 table_run lane "$CHILD" "builder|a|d|d
 coder|a|d|d
 contract-tester|a|d|d
+documenter|a|d|d
+planner|a|d|d
+committee|a|d|d
 none|a|d|d
 zzz-unknown|a|d|d"
 
@@ -537,6 +540,18 @@ builder|d|d|d"
 for at in "" zzz-unknown builder; do
   chk "T[chat/${at:-none}] .artifacts scratch" a "$CH2/.artifacts/reports/s/report.md" "$at" "$A1"
 done
+
+fixture lanerole
+LCPLANS=$(plans_dir "$CHILD")
+LCDOCS=$(docs_dir "$CHILD")
+for at in documenter planner committee; do
+  chk "L[$at in lane child]: docs-shaped path -> deny" d "$LCDOCS/a.md" "$at" "$A1" "$CHILD"
+  chk "L[$at in lane child]: plans-shaped path -> deny" d "$LCPLANS/p-12-14-26/plan.md" "$at" "$A1" "$CHILD"
+  chk "L[$at in lane child]: product path -> allow" a "$CHILD/src/app.js" "$at" "$A1" "$CHILD"
+done
+bind_lane "$PARENT" l1 "$A1"
+chk "L control: bound builder writes parent contracts/l1.md -> allow" a "$PARENT/.artifacts/contracts/l1.md" builder "$A1" "$CHILD"
+chk "L control: bound builder writes parent reports/l1-exit.md -> allow" a "$PARENT/.artifacts/reports/l1-exit.md" builder "$A1" "$CHILD"
 
 # Run detection: progress-log.md is not required
 fixture nolog 0
