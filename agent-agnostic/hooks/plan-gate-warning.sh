@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# PreToolUse on AskUserQuestion: banner for a [plan-gate plan=<path>] question whose plan has a WARNING block.
-# Never blocks; always exit 0.
+# PreToolUse on AskUserQuestion; never blocks, always exit 0.
 set -uo pipefail
 
 payload=$(cat 2>/dev/null || true)
