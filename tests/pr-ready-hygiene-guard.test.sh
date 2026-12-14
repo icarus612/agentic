@@ -683,6 +683,14 @@ script_case "case 28 script variable gh" '$GH pr ready 5' 'bash @F@' 2
 script_case "case 28 script no flip" 'echo hello' 'bash @F@' 0
 script_case "case 28 script mentions only" 'echo already done' 'bash @F@' 0
 
+script_case "case 29 script variable run" 'run "$x" "$y" "$z"' 'bash @F@' 0
+script_case "case 29 script variable pr ready" 'gh $P $R 5' 'bash @F@' 0
+script_case "case 29 quoted script path" 'gh pr ready 5' 'bash "@F@"' 2
+script_case "case 29 grep alternation reads file" 'gh pr ready 5' "grep -n 'a\\|b' @F@ | head -5" 0
+script_case "case 29 grep parens reads file" 'gh pr ready 5' "grep -n 'f()' @F@" 0
+script_case "case 29 resolve-type fixture" 'echo unused' "$REPO_ROOT/agent-agnostic/hooks/resolve-type.sh --type feature" 0
+script_case "case 29 workflow-setup fixture" 'echo unused' "$REPO_ROOT/agent-agnostic/hooks/workflow-setup.sh --type hotfix --name x" 0
+
 deny_case "case 28 variable gh" '$GH pr ready 12'
 deny_case "case 28 backtick which gh" '`which gh` pr ready 5'
 
