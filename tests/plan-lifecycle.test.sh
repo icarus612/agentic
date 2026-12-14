@@ -700,11 +700,13 @@ fi
 # Case 18: static check -- no --force/-f on git/rm, no git commit/push, no rm -rf (AC7)
 # ---------------------------------------------------------------------------
 static_hits=$(grep -vE '^\s*#' "$SCRIPT" | grep -vE -- '--force-incomplete' \
-  | grep -nE -- '(--force\b)|(\brm -rf\b)|(\bgit +[a-zA-Z-]+ [^#]*-f\b)|(\brm -f\b)|(\bgit commit\b)|(\bgit push\b)' || true)
-if [ -z "$static_hits" ]; then
-  pass "18: script contains no --force/rm -rf/git commit/git push on an actual git/rm invocation (AC7)"
+  | grep -nE -- '(--force\b)|(\brm -rf\b)|(\bgit +[a-zA-Z-]+ [^#]*-f\b)|(\brm -f\b)|(\bgit push\b)|(--amend)|(--no-verify)' || true)
+commit_hits=$(grep -vE '^\s*#' "$SCRIPT" | grep -cE '\bgit( +-C +[^ ]+)? +commit\b' || true)
+commit_flag_refs=$(grep -vE '^\s*#' "$SCRIPT" | grep -c -- '--commit' || true)
+if [ -z "$static_hits" ] && { [ "$commit_hits" -eq 0 ] || [ "$commit_flag_refs" -gt 0 ]; }; then
+  pass "18: no --force/rm -rf/git push/--amend; git commit appears only alongside the --commit flag (AC7)"
 else
-  fail "18: script contains no --force/rm -rf/git commit/git push on an actual git/rm invocation (AC7)" "hits: $static_hits"
+  fail "18: no --force/rm -rf/git push/--amend; git commit appears only alongside the --commit flag (AC7)" "hits: $static_hits commit_hits=$commit_hits commit_flag_refs=$commit_flag_refs"
 fi
 
 # ---------------------------------------------------------------------------
@@ -1366,6 +1368,194 @@ if [ "$CODE" -eq 0 ] && [ -f "$SPEC_PD/completed/sp-01-01-26.spec.md" ] && [ ! -
   pass "67: positive control, --force-incomplete with an open row archives"
 else
   fail "67: positive control, --force-incomplete with an open row archives" "code=$CODE out=[$OUT] err=[$ERR]"
+fi
+
+# Cases 68-77: value flags without a value, and --commit
+missing_value_case() {
+  local label="$1" flag="$2"
+  shift 2
+  local out_f err_f code
+  out_f=$(mktemp)
+  err_f=$(mktemp)
+  timeout 5 "$SCRIPT" "$@" "$flag" >"$out_f" 2>"$err_f"
+  code=$?
+  if [ "$code" -eq 1 ] && [ -s "$err_f" ]; then
+    pass "$label"
+  else
+    fail "$label" "code=$code err=[$(cat "$err_f")]"
+  fi
+  rm -f "$out_f" "$err_f"
+}
+
+mv_root=$(new_scratch)
+mkdir -p "$mv_root/project-plans/proposals" "$mv_root/project-plans/completed"
+for mv_flag in --plans-dir --root --by --force-incomplete; do
+  missing_value_case "68: archive $mv_flag with no value is a usage error (exit 1, no hang)" "$mv_flag" archive "$mv_root/project-plans/x-01-01-26"
+done
+for mv_flag in --run-dir --as --gate-record --assume-gated --explored-at --anchors; do
+  missing_value_case "68: adopt $mv_flag with no value is a usage error (exit 1, no hang)" "$mv_flag" adopt "$mv_root/project-plans/x-01-01-26/plan.md"
+done
+
+CM_ID_MOVE="pm-01-01-26"
+new_commit_repo() {
+  CM_ROOT=$(new_scratch)
+  CM_PD="$CM_ROOT/project-plans"
+  mkdir -p "$CM_PD/proposals" "$CM_PD/completed" "$CM_PD/ar-01-01-26"
+  printf '# PM\n' >"$CM_PD/proposals/pm-01-01-26.md"
+  printf '# Spec: pm\n' >"$CM_PD/proposals/pm-01-01-26.spec.md"
+  printf '# review\n' >"$CM_PD/proposals/pm-01-01-26.plan-review.md"
+  printf '# SUP\n' >"$CM_PD/proposals/sup-01-01-26.md"
+  printf '# Spec: sup\n' >"$CM_PD/proposals/sup-01-01-26.spec.md"
+  printf '# review\n' >"$CM_PD/proposals/sup-01-01-26.plan-review.md"
+  printf '# story\n' >"$CM_PD/proposals/sup-01-01-26.story.md"
+  printf '# Succ\n\nSupersedes sup-01-01-26 because reasons.\n' >"$CM_PD/proposals/succ-01-01-26.md"
+  printf '# Spec: succ\n' >"$CM_PD/proposals/succ-01-01-26.spec.md"
+  printf '# AR\n\n## Phase syllabus\n- [x] Phase 1: Something\n  - [x] 1.1: First subphase\n' >"$CM_PD/ar-01-01-26/plan.md"
+  printf '# review\n' >"$CM_PD/ar-01-01-26/plan-review.md"
+  printf 'base\n' >"$CM_ROOT/other.txt"
+  git -C "$CM_ROOT" init -q
+  git -C "$CM_ROOT" config user.email "plan-lifecycle-test@example.com"
+  git -C "$CM_ROOT" config user.name "plan-lifecycle-test"
+  git -C "$CM_ROOT" add -A
+  git -C "$CM_ROOT" commit -q -m "commit fixture"
+  CM_FLAGS=(--root "$CM_ROOT" --plans-dir "$CM_PD")
+}
+
+cm_count() { git -C "$CM_ROOT" rev-list --count HEAD; }
+cm_files() { git -C "$CM_ROOT" diff-tree --no-commit-id --name-only -r --no-renames HEAD | LC_ALL=C sort; }
+
+commit_ok_case() {
+  local label="$1" sub="$2" id="$3"
+  shift 3
+  local before msg files status other
+  before=$(cm_count)
+  printf 'dirty\n' >"$CM_ROOT/other.txt"
+  run_script "$sub" "$@" --commit "${CM_FLAGS[@]}"
+  msg=$(git -C "$CM_ROOT" log -1 --format=%s)
+  files=$(cm_files)
+  status=$(git -C "$CM_ROOT" status --porcelain -- "$CM_PD")
+  other=$(git -C "$CM_ROOT" status --porcelain -- other.txt)
+  if [ "$CODE" -eq 0 ] \
+     && [ "$(cm_count)" -eq $((before + 1)) ] \
+     && [ "$msg" = "chore(plans): $sub $id" ] \
+     && [ -z "$status" ] \
+     && ! printf '%s\n' "$files" | grep -qv '^project-plans/' \
+     && [ -n "$files" ] \
+     && [ "$other" = " M other.txt" ]; then
+    pass "$label"
+  else
+    fail "$label" "code=$CODE count=$(cm_count)/$before msg=[$msg] files=[$files] status=[$status] other=[$other] err=[$ERR]"
+  fi
+}
+
+new_commit_repo
+commit_ok_case "69: promote --commit makes one scoped commit with the exact message" promote pm-01-01-26 "$CM_PD/proposals/pm-01-01-26.md"
+if cm_files | grep -qx 'project-plans/proposals/pm-01-01-26.md' \
+   && cm_files | grep -qx 'project-plans/pm-01-01-26/plan.md' \
+   && cm_files | grep -qx 'project-plans/proposals/pm-01-01-26.spec.md' \
+   && cm_files | grep -qx 'project-plans/pm-01-01-26/spec.md'; then
+  pass "69b: promote commit file list covers source and destination paths"
+else
+  fail "69b: promote commit file list covers source and destination paths" "files=[$(cm_files)]"
+fi
+
+new_commit_repo
+commit_ok_case "70: archive --commit makes one scoped commit with the exact message" archive ar-01-01-26 "$CM_PD/ar-01-01-26"
+if cm_files | grep -qx 'project-plans/completed/ar-01-01-26.md' \
+   && cm_files | grep -qx 'project-plans/ar-01-01-26/plan.md'; then
+  pass "70b: archive commit file list covers source and destination paths"
+else
+  fail "70b: archive commit file list covers source and destination paths" "files=[$(cm_files)]"
+fi
+
+new_commit_repo
+commit_ok_case "71: supersede --commit makes one scoped commit with the exact message" supersede sup-01-01-26 "$CM_PD/proposals/sup-01-01-26.md" --by "$CM_PD/proposals/succ-01-01-26.md"
+leftover=$(find "$CM_PD/proposals" -name 'sup-01-01-26*' | wc -l | tr -d ' ')
+if [ "$leftover" -eq 0 ] \
+   && cm_files | grep -qx 'project-plans/proposals/sup-01-01-26.md' \
+   && cm_files | grep -qx 'project-plans/proposals/sup-01-01-26.spec.md' \
+   && cm_files | grep -qx 'project-plans/proposals/sup-01-01-26.plan-review.md' \
+   && cm_files | grep -qx 'project-plans/proposals/sup-01-01-26.story.md'; then
+  pass "71b: supersede removes .spec.md, .plan-review.md, .story.md siblings and commits their removal"
+else
+  fail "71b: supersede removes .spec.md, .plan-review.md, .story.md siblings and commits their removal" "leftover=$leftover files=[$(cm_files)]"
+fi
+
+new_commit_repo
+rm "$CM_PD/proposals/sup-01-01-26.story.md" "$CM_PD/proposals/sup-01-01-26.plan-review.md"
+git -C "$CM_ROOT" add -A
+git -C "$CM_ROOT" commit -q -m "drop optional siblings"
+run_script supersede "$CM_PD/proposals/sup-01-01-26.md" --by "$CM_PD/proposals/succ-01-01-26.md" --commit "${CM_FLAGS[@]}"
+if [ "$CODE" -eq 0 ] && [ ! -e "$CM_PD/proposals/sup-01-01-26.md" ] && [ ! -e "$CM_PD/proposals/sup-01-01-26.spec.md" ] \
+   && [ -z "$(git -C "$CM_ROOT" status --porcelain -- "$CM_PD")" ]; then
+  pass "72: supersede --commit succeeds when optional siblings are absent"
+else
+  fail "72: supersede --commit succeeds when optional siblings are absent" "code=$CODE err=[$ERR]"
+fi
+
+new_commit_repo
+before=$(cm_count)
+run_script promote "$CM_PD/proposals/pm-01-01-26.md" "${CM_FLAGS[@]}"
+if [ "$CODE" -eq 0 ] && [ "$(cm_count)" -eq "$before" ] && [ -f "$CM_PD/pm-01-01-26/plan.md" ]; then
+  pass "73: promote without --commit moves files but makes no commit"
+else
+  fail "73: promote without --commit moves files but makes no commit" "code=$CODE err=[$ERR]"
+fi
+
+new_commit_repo
+before=$(cm_count)
+run_script archive "$CM_PD/ar-01-01-26" "${CM_FLAGS[@]}"
+if [ "$CODE" -eq 0 ] && [ "$(cm_count)" -eq "$before" ]; then
+  pass "74: archive without --commit makes no commit"
+else
+  fail "74: archive without --commit makes no commit" "code=$CODE err=[$ERR]"
+fi
+
+for dry_sub in promote archive supersede; do
+  new_commit_repo
+  case "$dry_sub" in
+    promote) dry_args=("$CM_PD/proposals/pm-01-01-26.md") ;;
+    archive) dry_args=("$CM_PD/ar-01-01-26") ;;
+    supersede) dry_args=("$CM_PD/proposals/sup-01-01-26.md" --by "$CM_PD/proposals/succ-01-01-26.md") ;;
+  esac
+  before=$(cm_count)
+  fp_before=$(tree_fingerprint "$CM_PD")
+  run_script "$dry_sub" "${dry_args[@]}" --commit --dry-run "${CM_FLAGS[@]}"
+  fp_after=$(tree_fingerprint "$CM_PD")
+  if [ "$CODE" -eq 0 ] && [ "$(cm_count)" -eq "$before" ] && [ "$fp_before" = "$fp_after" ] \
+     && [ -z "$(git -C "$CM_ROOT" status --porcelain)" ]; then
+    pass "75: $dry_sub --commit --dry-run makes no commit and no change"
+  else
+    fail "75: $dry_sub --commit --dry-run makes no commit and no change" "code=$CODE err=[$ERR]"
+  fi
+done
+
+for stage_sub in promote archive supersede; do
+  new_commit_repo
+  case "$stage_sub" in
+    promote) stage_args=("$CM_PD/proposals/pm-01-01-26.md") ;;
+    archive) stage_args=("$CM_PD/ar-01-01-26") ;;
+    supersede) stage_args=("$CM_PD/proposals/sup-01-01-26.md" --by "$CM_PD/proposals/succ-01-01-26.md") ;;
+  esac
+  printf 'staged\n' >"$CM_ROOT/other.txt"
+  git -C "$CM_ROOT" add other.txt
+  before=$(cm_count)
+  run_script "$stage_sub" "${stage_args[@]}" --commit "${CM_FLAGS[@]}"
+  staged_after=$(git -C "$CM_ROOT" diff --cached --name-only | grep -c '^other.txt$' || true)
+  if [ "$CODE" -ne 0 ] && [ "$(cm_count)" -eq "$before" ] && [ "$staged_after" -eq 1 ] && [ -n "$ERR" ]; then
+    pass "76: $stage_sub --commit refuses when the index has staged changes outside the moved paths"
+  else
+    fail "76: $stage_sub --commit refuses when the index has staged changes outside the moved paths" "code=$CODE count=$(cm_count)/$before staged_after=$staged_after err=[$ERR]"
+  fi
+done
+
+new_commit_repo
+run_script promote "$CM_PD/proposals/pm-01-01-26.md" --commit "${CM_FLAGS[@]}"
+body_lines=$(git -C "$CM_ROOT" log -1 --format=%B | grep -c . || true)
+if [ "$body_lines" -eq 1 ] && ! git -C "$CM_ROOT" log -1 --format=%B | grep -qiE 'claude|anthropic|co-authored-by|session'; then
+  pass "77: --commit message is the single subject line, no trailer"
+else
+  fail "77: --commit message is the single subject line, no trailer" "body_lines=$body_lines"
 fi
 
 # ---------------------------------------------------------------------------

@@ -131,12 +131,8 @@ fi
 run_hook "$(payload builder "$(plan_prompt "$REPO")" "$REPO")"
 expect_silent "G13: main checkout with a chat-run marker passes"
 
-printf 'orchestrator\n' >"$REPO/.artifacts/dae-role"
-run_hook "$(payload builder "$(plan_prompt "$REPO")" "$REPO")"
-expect_silent "G14: main checkout with the none-mode layout passes"
-
 run_hook "$(payload builder "$(plan_prompt "$WT")" "$WT")"
-expect_deny "G13/G14 control: same prompt moved to the linked worktree is denied" "lane-id"
+expect_deny "G13 control: same prompt moved to the linked worktree is denied" "lane-id"
 
 echo "$TOTAL_PASS passed, $TOTAL_FAIL failed"
 [ "$TOTAL_FAIL" -eq 0 ] || exit 1

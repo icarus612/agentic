@@ -187,6 +187,9 @@ def main():
             if not isinstance(tc, dict) or tc.get("name") != "ask_question":
                 continue
             args = tc.get("args") if isinstance(tc.get("args"), dict) else {}
+            if "answers" in args:
+                failure_reason = "question carried model-filled answers"
+                continue
             qs = parse_questions(args.get("questions"))
             for qi, q in enumerate(qs, start=1):
                 if isinstance(q, dict) and tag in (q.get("question") or ""):

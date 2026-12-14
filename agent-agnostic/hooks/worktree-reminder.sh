@@ -46,7 +46,24 @@ else
   worktree_msg='This session started on the main working tree, not an isolated workflow worktree. Per the artifact-locations rule: before making ANY file changes this session — whether or not an orchestrator skill (dae) is driving it — set one up first via ~/.claude/hooks/workflow-setup.sh --name <short-task-slug> (global install path; use the project .claude/hooks copy if installed project-specific), then cd into the printed WORKTREE path. Purely conversational or read-only turns do not need this.'
 fi
 
-push_msg='Before running git push or opening/commenting on/reviewing a pull request in ANY session — not just one driven by an orchestrator — prefer the push-pr/review-pr skills over raw git/gh commands: they enforce push-policy (`dev` is the universal integration branch — always branch from it and PR into it, always squash-merge, never commit directly on it, never force-push) and the staged publish flow: `push-pr --stage open-draft` opens the PR as a draft right after plan approval (conversational confirmation held), `push-pr --stage update` pushes the parent branch again after every lane merge-back and record commit with no confirmation asked, and `push-pr --stage finalize` pushes the last stragglers and flips the PR from draft to ready (conversational confirmation held again).'
+base_branch=""
+hookdir=$(dirname "$0")
+resolver="$hookdir/resolve-config.sh"
+[ -x "$resolver" ] || resolver="$HOME/.claude/hooks/resolve-config.sh"
+if [ -x "$resolver" ]; then
+  common_abs=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null)
+  if [ -n "$common_abs" ]; then
+    base_branch=$("$resolver" CLAUDE_BASE_BRANCH --base-branch-default --root "$(dirname "$common_abs")" 2>/dev/null) || base_branch=""
+  fi
+fi
+
+if [ -n "$base_branch" ]; then
+  base_ref="\`$base_branch\` is this repo's integration branch"
+else
+  base_ref="the repo's integration branch (\`CLAUDE_BASE_BRANCH\`)"
+fi
+
+push_msg="Before running git push or opening/commenting on/reviewing a pull request in ANY session — not just one driven by an orchestrator — prefer the push-pr/review-pr skills over raw git/gh commands: they enforce push-policy ($base_ref — always branch from it and PR into it, always squash-merge, never commit directly on it, never push it directly, never force-push) and the staged"' publish flow: `push-pr --stage open-draft` opens the PR as a draft right after plan approval (conversational confirmation held), `push-pr --stage update` pushes the parent branch again after every lane merge-back and record commit with no confirmation asked, and `push-pr --stage finalize` pushes the last stragglers and flips the PR from draft to ready (conversational confirmation held again).'
 
 context=$(printf '%s\n\n%s' "$worktree_msg" "$push_msg")
 

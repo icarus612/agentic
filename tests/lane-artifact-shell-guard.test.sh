@@ -516,6 +516,66 @@ fdeny_msg "F18a bash -n confirm-record.sh" "bash -n agent-agnostic/hooks/confirm
 fdeny "F18b bash confirm-record test" "bash tests/confirm-record.test.sh"
 fdeny "F18c heredoc commit mentioning confirm-record" "git commit -m \"\$(cat <<'EOF'${NL}feat: wire confirm-record${NL}EOF${NL})\""
 
+# --- 4.1 fd duplication and VAR targets; 4.2 interpreter bodies (G*) ---
+# ddeny <label> <cmd> <agent> [cwd] -- exit 2 only
+ddeny() {
+  local label="$1" cmd="$2" agent="$3" cwd="${4:-/tmp}"
+  run_hook "$(PAYLOAD_CWD="$cwd" payload_as "$cmd" "$agent")"
+  if [ "$CODE" -ne 2 ]; then
+    fail "$label -> exit 2" "code=$CODE out=[$OUT] err=[$ERR]"
+    return
+  fi
+  pass "$label -> exit 2"
+}
+
+lane_allow "G1a builder ls 2>&1 in marked parent" "ls 2>&1" builder "$P"
+lane_allow "G1b builder cmd >&2 in marked parent" "echo hi >&2" builder "$P"
+lane_allow "G1c builder cmd 1>&2 in marked parent" "echo hi 1>&2" builder "$P"
+lane_allow "G1d builder 2>&1 with pipe in marked parent" "ls /nonexistent 2>&1 | head -1" builder "$P"
+lane_allow "G1e builder >&- close fd in marked parent" "echo hi >&-" builder "$P"
+lane_allow "G1f builder <&0 in marked parent" "cat <&0" builder "$P"
+lane_allow "G1g builder 2>&1- move fd in marked parent" "ls 2>&1-" builder "$P"
+lane_allow "G1h builder redirect to quoted TMP lanes path" 'echo x > "$TMP/lanes/x"' builder "$P"
+lane_allow "G1i builder redirect to bare TMP lanes path" 'echo x > $TMP/lanes/x' builder "$P"
+lane_allow "G1j builder tee to TMP lanes path" 'echo x | tee "$TMP/lanes/x"' builder "$P"
+
+ddeny "G2a builder redirect progress-log relative" "echo x > .artifacts/progress-log.md" builder "$P"
+ddeny "G2b builder append via RUN var" 'echo x >> "$RUN/.artifacts/progress-log.md"' builder "$P"
+ddeny "G2c non-owning agent redirect to var exit report" 'echo x > "$R/.artifacts/reports/l1-exit.md"' builder "$P"
+ddeny "G2d builder 2>&1 plus redirect to progress-log" 'echo x > .artifacts/progress-log.md 2>&1' builder "$P"
+ddeny "G2e builder redirect to var contract" 'echo x > "$R/.artifacts/contracts/l1.md"' builder "$P"
+ddeny "G2f builder redirect to var lanes" 'echo x > "$R/.artifacts/lanes/l1.agent"' builder "$P"
+
+PYD="$FX/pydir"
+mkdir -p "$PYD"
+printf 'open(".artifacts/progress-log.md","a").write("x")\n' >"$PYD/bad.py"
+printf 'print(1)\n' >"$PYD/good.py"
+printf 'open("/w/run/.artifacts/contracts/l1.md","w").write("x")\n' >"$PYD/badc.py"
+printf 'echo x >> .artifacts/progress-log.md\n' >"$PYD/bad.sh"
+printf 'open(".artifacts/progress-log.md","a").write("x")\n' >"$PYD/rel.py"
+
+ddeny "G3a python3 -c writes progress-log" "python3 -c 'open(\".artifacts/progress-log.md\",\"a\").write(\"x\")'" builder
+ddeny "G3b python3 - heredoc writes progress-log" "python3 - <<EOF${NL}open(\".artifacts/progress-log.md\",\"a\").write(\"x\")${NL}EOF" builder
+ddeny "G3c python3 script file writes progress-log" "python3 $PYD/bad.py" builder
+ddeny "G3d python -c writes progress-log" "python -c 'open(\".artifacts/progress-log.md\",\"a\").write(\"x\")'" builder
+ddeny "G3e perl -e writes progress-log" "perl -e 'open(F,\">>.artifacts/progress-log.md\")'" builder
+ddeny "G3f node -e writes progress-log" "node -e 'require(\"fs\").appendFileSync(\".artifacts/progress-log.md\",\"x\")'" builder
+ddeny "G3g ruby -e writes progress-log" "ruby -e 'File.write(\".artifacts/progress-log.md\",\"x\")'" builder
+ddeny "G3h python3 -c writes lane contract" "python3 -c 'open(\"$C\",\"w\").write(\"x\")'" builder
+ddeny "G3i python3 script file writes lane contract" "python3 $PYD/badc.py" builder
+ddeny "G3j bash script file writes progress-log" "bash $PYD/bad.sh" builder
+ddeny "G3k python3 flag before script file" "python3 -u $PYD/bad.py" builder
+ddeny "G3l python3 heredoc, no agent" "python3 - <<EOF${NL}open(\".artifacts/progress-log.md\",\"a\").write(\"x\")${NL}EOF" ""
+ddeny "G3m bash heredoc writes progress-log" "bash <<EOF${NL}echo x >> .artifacts/progress-log.md${NL}EOF" builder
+ddeny "G3n python3 ./file relative script" "cd $PYD && python3 ./rel.py" builder
+
+allow "G4a python3 -c print" "python3 -c 'print(1)'"
+allow "G4b python3 harmless script file" "python3 $PYD/good.py"
+allow "G4c python3 heredoc harmless" "python3 - <<EOF${NL}print(1)${NL}EOF"
+allow "G4d python3 missing script file" "python3 $PYD/missing.py"
+allow "G4e python3 -c writes /tmp file" "python3 -c 'open(\"/tmp/x.txt\",\"w\").write(\"x\")'"
+allow "G4f node -e harmless" "node -e 'console.log(1)'"
+
 echo "$TOTAL_PASS passed, $TOTAL_FAIL failed"
 [ "$TOTAL_FAIL" -eq 0 ] || exit 1
 exit 0

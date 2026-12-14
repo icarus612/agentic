@@ -7,7 +7,7 @@
 # per-session state, no locking, no PostToolUse recorder.
 #
 # Wired globally (Stop hook in settings.json), self-scoped to a dae run by
-# the marker walk below (`find_parent_worktree`) — inert on a builder lane.
+# the run detection below (`find_parent_worktree`, via dae-run-detect.sh) — inert on a builder lane.
 #
 # EXIT CODES
 #   0 - checks passed, nothing changed, or nothing runnable (never blocks
@@ -30,13 +30,16 @@ bfield() { # flat "name":true|false -> the bool token
     | head -1 | grep -oE "(true|false)"
 }
 
+hookdir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+source "$hookdir/dae-run-detect.sh"
+
 # find_parent_worktree <start-path>
-# Prints the marked parent worktree's path, or returns 1 (dirname ascent).
+# Prints the enclosing dae run parent worktree's path, or returns 1.
 find_parent_worktree() {
   local dir
   dir=$(realpath -m -- "$1" 2>/dev/null) || dir="$1"
   while [ -n "$dir" ]; do
-    if [ -f "$dir/.artifacts/progress-log.md" ]; then
+    if [ "$(dae_worktree_kind "$dir")" = "parent" ] || dae_main_marker "$dir"; then
       printf '%s\n' "$dir"
       return 0
     fi

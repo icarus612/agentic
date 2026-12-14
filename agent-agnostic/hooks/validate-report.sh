@@ -28,6 +28,8 @@
 #     1. Fenced header with status: success|blocked|needs-input|failed.
 #     2. A non-empty '## Files touched' section.
 #     3. A non-empty '## Evidence' section.
+#     4. A non-empty '## Tests' section whose every non-blank line is
+#        '- ran: <cmd> @ <sha> -> pass|fail' or '- skipped: <what> -> <why>'.
 #
 # EXIT CODES
 #   0 - valid (prints 'OK: ...')
@@ -137,10 +139,31 @@ exit)
   case "$status" in success|blocked|needs-input|failed) : ;;
     *) say_fail "invalid or missing 'status: $status' (must be: success | blocked | needs-input | failed)" ;; esac
   files=$(awk '/^## Files touched/{f=1;next} /^## /{f=0} f' "$file" | grep -cE '^\s*- \S' || true)
-  [ "$files" -ge 1 ] || say_fail "'## Files touched' section missing or empty"
+  nones=$(awk '/^## Files touched/{f=1;next} /^## /{f=0} f' "$file" | grep -cE '^\s*- none\s*$' || true)
+  if [ "$nones" -ge 1 ]; then
+    [ "$files" -eq 1 ] && [ "$nones" -eq 1 ] || say_fail "'## Files touched': '- none' must be the only bullet"
+    files=0
+  else
+    [ "$files" -ge 1 ] || say_fail "'## Files touched' section missing or empty"
+  fi
   ev=$(awk '/^## Evidence/{f=1;next} /^## /{f=0} f' "$file" | grep -cE '\S' || true)
   [ "$ev" -ge 1 ] || say_fail "'## Evidence' section missing or empty"
-  [ "$fail" = 0 ] && echo "OK: exit report valid (status $status, $files files)"
+  tests=$(awk '/^## Tests/{f=1;next} /^## /{f=0} f' "$file" | grep -E '\S' || true)
+  ran=0; skipped=0
+  if [ -z "$tests" ]; then
+    say_fail "'## Tests' section missing or empty"
+  else
+    while IFS= read -r line; do
+      if printf '%s\n' "$line" | grep -qE '^- ran: .+ @ [0-9a-f]{7,40} -> (pass|fail)$'; then
+        ran=$((ran + 1))
+      elif printf '%s\n' "$line" | grep -qE '^- skipped: .+ -> .+$'; then
+        skipped=$((skipped + 1))
+      else
+        say_fail "'## Tests' line invalid (want '- ran: <cmd> @ <sha> -> pass|fail' or '- skipped: <what> -> <why>'): $line"
+      fi
+    done <<< "$tests"
+  fi
+  [ "$fail" = 0 ] && echo "OK: exit report valid (status $status, $files files, $ran ran, $skipped skipped)"
   ;;
 *)
   echo "FAIL: unknown kind '$kind' (review | exit | race)"; fail=1 ;;

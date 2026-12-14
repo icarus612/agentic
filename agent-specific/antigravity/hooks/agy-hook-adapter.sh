@@ -15,8 +15,8 @@ import time
 
 
 TOOL_MAP = {
-    "run_command": "Bash",
-    "default_api:run_command": "Bash",
+    "run_command": "run_command",
+    "default_api:run_command": "run_command",
     "write_file": "Write",
     "write_to_file": "Write",
     "edit_file": "Edit",
@@ -105,6 +105,13 @@ def normalize_args(raw_args):
         args["subagent_type"] = args["TypeName"]
     if "Role" in args and "description" not in args:
         args["description"] = args["Role"]
+    if isinstance(args.get("questions"), str):
+        try:
+            parsed = json.loads(args["questions"])
+            if isinstance(parsed, list):
+                args["questions"] = parsed
+        except ValueError:
+            pass
     return args
 
 
@@ -125,7 +132,7 @@ def parse_json_obj(text):
 
 def main():
     raw_hook = os.path.expanduser(sys.argv[1])
-    hook_args = sys.argv[2:]
+    hook_args = [os.path.expanduser(a) if a.startswith("~/") else a for a in sys.argv[2:]]
 
     raw_in = sys.stdin.read()
     data = parse_json_obj(raw_in) or {}
@@ -154,12 +161,25 @@ def main():
     tool_input = normalize_args(raw_args)
 
     ws_paths = data.get("workspacePaths") if isinstance(data.get("workspacePaths"), list) else []
-    cwd = data.get("cwd") or (ws_paths[0] if ws_paths else "") or os.getcwd()
+    cwd = (
+        data.get("cwd")
+        or (tool_input.get("Cwd") if isinstance(tool_input.get("Cwd"), str) else "")
+        or (ws_paths[0] if ws_paths else "")
+        or os.getcwd()
+    )
     conv_id = data.get("conversationId") or ""
     transcript_path = data.get("transcriptPath") or ""
 
     run_dir = find_run_dir([tool_input.get("file_path", ""), cwd])
     record_session(conv_id, transcript_path, cwd, run_dir)
+
+    if (
+        event == "PostToolUse"
+        and data.get("error")
+        and os.path.basename(raw_hook) == "workflow-dev-server.sh"
+        and "--hook-post-failure" not in hook_args
+    ):
+        hook_args = ["--hook-post-failure", *hook_args]
 
     translated = {
         "hook_event_name": event,
@@ -222,7 +242,11 @@ def main():
             emit(res)
             return
         if proc.returncode == 0:
-            emit({"decision": "allow"})
+            res = {"decision": "allow"}
+            sys_msg = out_obj.get("systemMessage") if isinstance(out_obj, dict) else None
+            if isinstance(sys_msg, str) and sys_msg.strip():
+                res["reason"] = sys_msg.strip()
+            emit(res)
         elif proc.returncode == 2:
             reason = err_str or out_str or "Blocked by hook"
             emit({"decision": "deny", "reason": reason})

@@ -26,18 +26,13 @@ block (`spec-format` owns its shape — reference it, never restate it), and
 block for the phase under review. An ask reaching the planner only through conversation context
 is a defect in this loop.
 Then spawn the warm `planner` agent with module `plan-live`, the ask FILE path (never pasted
-content), the parent worktree path, and the resolved axes. Bracket this spawn —
-`workflow-setup.sh --set-role planner --root <parent-worktree>` before,
-`workflow-setup.sh --set-role orchestrator --root <parent-worktree>` the instant it returns — per
-the router's shared **Planner role flip** step (`SKILL.md`); every later re-entry in stage 3's
-conversational loop (a user ask, a builder report needing a plan amendment) re-brackets the same
-way. It writes `Phase 1` with `1.1..1.k` subphases annotated `(lane 1)` to
+content), the parent worktree path, and the resolved axes. It writes `Phase 1` with `1.1..1.k` subphases annotated `(lane 1)` to
 `<plans-dir>/proposals/<slug>-MM-DD-YY.md`. Run
 `validate-plan.sh` ALWAYS — it ships inside the `review-plan` skill at `<review-plan skill
 dir>/scripts/validate-plan.sh`, NOT as an installed hook. Invoke `review-plan` ONLY when
 `RIGOR_PLAN` is `med` or `high`; at `low`, skip straight to the router's shared **Open a proposal
 for human review** step (`SKILL.md`) for the plan gate. Then
-`plan-lifecycle.sh promote`, then the shared **Open the draft PR** step. `init-workspace` runs in
+`plan-lifecycle.sh promote --commit`, then the shared **Open the draft PR** step. `init-workspace` runs in
 parallel, joined before dispatch.
 
 **3. The conversational loop.** Two event sources, interleaved, the router waits on both:
@@ -66,10 +61,10 @@ explicitly dismissable, never a stage; a declined or ignored offer changes nothi
   ship a `run` skill, so name it as an optional convenience, never as a dependency.
 
 **5. Ship** — entered only when the user says so, never inferred. Integration pass in the parent
-(full suite + the plan's cross-lane acceptance criteria + `verify-run-scope.sh
+(the affected-only pass, as `build.md` stage 4, + the plan's cross-lane acceptance criteria + `verify-run-scope.sh
 <parent-worktree> <base> <run-dir>`) → ask "pre-PR code review?", **defaulting to no at
-`RIGOR_CODE=low` and to yes at med or high**; on yes, invoke `review-code` with the plan path and
-the build summary → Record (shared — router) → `push-pr --stage update` → the router's PR gate →
+`RIGOR_CODE=low` and to yes at med or high**; on yes, invoke `review-code` with the plan path,
+the build summary and the run dir → Record (shared — router) → `push-pr --stage update` → the router's PR gate →
 `push-pr --stage finalize`.
 
 ## Notes

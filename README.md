@@ -167,7 +167,7 @@ Run `agent-agnostic/hooks/sync-install.sh` once from the main checkout. That one
 Distribution is deliberately copy-paste, not symlinks or a setup script, so it
 behaves identically across platforms with zero tooling.
 `agent-agnostic/hooks/sync-install.sh` automates the universal-domain copy for
-THIS repo's own working copy to both Claude and Antigravity (accepts `--claude` and `--agy` flags). It is what the repo-local `push-main` skill runs
+THIS repo's own working copy to both Claude and Antigravity (accepts `--claude` and `--agy` flags). It is what the sync run after a PR merges, from the main checkout,
 after every landing, deletions included.
 
 ## Contributing

@@ -12,3 +12,5 @@ Type-specific guidance only; every invariant lives in the planner definition.
 - **Test oracle default: `new contract tests`.** A small increment the existing suite already covers may declare `existing suite` instead.
 - **Annotation duty.** When the router reports a merged lane, amend that phase's detail blocks with what actually shipped. The syllabus ticks are the `documenter` agent's, through `mark-syllabus.sh` at Record — never the router's own write, and never the planner's; the plan's checkboxes stay unticked for the whole conversational build, one phase at a time, until the run finally ships.
 - **Required sections are written once, with Phase 1, and updated in place thereafter.** Goal & scope grows a line per ask; Stack & MAJOR versions is pinned at the first ask and re-verified only when an ask reaches a new part of the stack.
+
+- **Hook warning and post-landing checks.** Apply the planner's guard-hook `[!WARNING]` invariant and its `## Post-landing checks` invariant.

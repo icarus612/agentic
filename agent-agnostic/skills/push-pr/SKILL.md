@@ -41,15 +41,21 @@ Every stage starts the same way: inside the worktree, confirm the working tree i
 ```sh
 # exit 0     -> a matching, approved, unconsumed confirmation exists; push and open the draft PR
 # exit non-0 -> refuse: nothing pushed, no PR opened
-confirm-check.sh --run-dir "$RUN_DIR" --action push-pr-open-draft --repo "$REPO" --branch "$BRANCH" --pr none --consume
+confirm-check.sh --run-dir "$RUN_DIR" --action push-pr-open-draft --repo "$REPO" --branch "$BRANCH" --pr none
 ```
 
-   If the check fails, that is the "failed-or-declined" outcome: record that the branch exists locally with the commit, push nothing, skip the PR step, and report the failed condition (the script's stderr) and the tagged question the orchestrator must ask — a valid outcome, not an error. Then push: `git push -u origin <branch>:<branch>`. Never `--force` in any form, never push main or the base branch, never a bare `git push`. A push that fails outright is the same "failed-or-declined" bucket and is handled the same way; a repo with no remote configured at all is the distinct third outcome ("publishing impossible for this run") — detect it here, once, record it, and continue local-only rather than blocking. A declined or failed open is retried only by re-running `open-draft` after a new confirmation — no stage blocks on it.
+   The check does not consume the record; step 3 consumes it only after the PR exists. If the check fails, that is the "failed-or-declined" outcome: record that the branch exists locally with the commit, push nothing, skip the PR step, and report the failed condition (the script's stderr) and the tagged question the orchestrator must ask — a valid outcome, not an error. Then push: `git push -u origin <branch>:<branch>`. Never `--force` in any form, never push main or the base branch, never a bare `git push`. A push that fails outright is the same "failed-or-declined" bucket and is handled the same way; a repo with no remote configured at all is the distinct third outcome ("publishing impossible for this run") — detect it here, once, record it, and continue local-only rather than blocking. A declined or failed open is retried only by re-running `open-draft` after a new confirmation — no stage blocks on it.
 3. **Open the draft PR.** After a successful push, open a PR from the workflow branch to the base branch as a draft — `gh pr create --draft`, or the GitHub MCP capability with `draft: true` **only if `gh` is not installed**. "Available" means installed, never permitted: if `gh` exists but the call is denied, blocked by a permission rule, or stopped by the auto-mode classifier, STOP and report the denial — do not reach for the MCP path (see **A denial is not unavailability** below). This rides the same confirmation as the push, already checked above. Only `open-draft` ever creates a PR.
    - Check for a PR template (`.github/pull_request_template.md` or `.github/PULL_REQUEST_TEMPLATE/`) and structure the body with it.
    - Title: a one-line summary of the work, from the plan-derived summary in your args. Body: what the plan sets out to do, and a pointer to the plan file.
    - If a PR already exists for this branch, report it — never create a duplicate. This is also what makes `open-draft` idempotent on resume: rerunning it against a branch that already has an open PR is a no-op past the report.
    - If the repo has no remote hosting or no PR tooling is available, say so and report the branch as pushed-only — do not improvise, do not block.
+4. **Consume the confirmation.** Once the PR is created (or already exists), consume the record with the same arguments as the check plus `--consume`. A failure between the check and this call leaves the record unconsumed to expire, so a retry needs no new question until it does.
+
+<!-- confirm-consume-open-draft -->
+```sh
+confirm-check.sh --run-dir "$RUN_DIR" --action push-pr-open-draft --repo "$REPO" --branch "$BRANCH" --pr none --consume
+```
 
 ### `--stage update`
 
@@ -101,12 +107,11 @@ check-diff-hygiene.sh --base "$BASE" --pr "$PR_NUMBER"
 
 1d. **Refuse when no PR is open.** Before any commit or push, require an open PR for the branch (`gh pr view "$PR_NUMBER"`). If none is open, **refuse**: report "no open PR" — `finalize` never creates one; the orchestrator must re-run `open-draft` after a new confirmation, then re-invoke `finalize`. Nothing is committed, pushed, or flipped.
 2. **Commit last stragglers.** Commit any remaining authorized record stragglers, the `pr-review.md` round and `race-review.md` (when it exists) included. Record this commit's SHA — step 5's PR-body link to `pr-review.md` points at it, since step 2b deletes the file from the branch tip.
-2b. **Archive the plan.** A passing PR gate means the plan shipped, so it closes HERE, inside the PR, and the squash merge lands it with the work — never as a separate commit on the base after the merge. Run `plan-lifecycle.sh check <plans-dir>` first; a `FAIL:` line means the layout is already off — refuse, exactly like a gate refusal. Then archive and commit in ONE chained call, so the tree is never left with a staged plan move between calls (the write-scope hooks read the tree after every Bash call):
+2b. **Archive the plan.** A passing PR gate means the plan shipped, so it closes HERE, inside the PR, and the squash merge lands it with the work — never as a separate commit on the base after the merge. Run `plan-lifecycle.sh check <plans-dir>` first; a `FAIL:` line means the layout is already off — refuse, exactly like a gate refusal. Then archive with `--commit`, which archives and commits in ONE call, so the tree is never left with a staged plan move between calls (the write-scope hooks read the tree after every Bash call):
 
 <!-- plan-archive -->
 ```sh
-plan-lifecycle.sh archive "$PLAN_DIR" \
-  && git commit -m "chore(plans): archive $PLAN_SLUG" -- "$PLAN_DIR" "$PLANS_DIR/completed/$PLAN_SLUG".*
+plan-lifecycle.sh archive "$PLAN_DIR" --commit
 ```
 
    ONLY `plan.md` and `spec.md` move to `completed/` (`completed/<slug>-MM-DD-YY.md` and `completed/<slug>-MM-DD-YY.spec.md`; a dir without `spec.md` archives as before); the rest of the dir is removed and git history keeps the records. If `archive` refuses because the syllabus still has unchecked subphases, refuse the stage: Record did not finish, and that goes back to the caller — never `--force-incomplete` from here. A run with no `plan.md` (a plan-less run) skips this step. From this commit on the plan is CLOSED: anything the PR needs afterwards is new work — its own run and PR, or a plan-less fix branch cut from this branch carrying only the change and a changelog entry. Nothing reopens an archived plan.
@@ -117,17 +122,23 @@ plan-lifecycle.sh archive "$PLAN_DIR" \
 ```sh
 # exit 0     -> a matching, approved, unconsumed confirmation exists; the ready-flip may proceed
 # exit non-0 -> refuse: do NOT flip draft -> ready
-confirm-check.sh --run-dir "$RUN_DIR" --action push-pr-finalize --repo "$REPO" --branch "$BRANCH" --pr "$PR_NUMBER" --consume
+confirm-check.sh --run-dir "$RUN_DIR" --action push-pr-finalize --repo "$REPO" --branch "$BRANCH" --pr "$PR_NUMBER"
 ```
 
-   If the check fails, that is the "failed-or-declined" outcome: leave the PR as a draft, report the failed condition (the script's stderr) and the tagged question the orchestrator must ask, and record the exact command to flip it later.
+   The check does not consume the record; step 6 consumes it only after the flip. If the check fails, that is the "failed-or-declined" outcome: leave the PR as a draft, report the failed condition (the script's stderr) and the tagged question the orchestrator must ask, and record the exact command to flip it later.
 5. **Flip draft to ready.** Refresh the PR title/body with the final work summary and a pointer to `pr-review.md` at the step-2 commit SHA (the file no longer exists at the branch tip), and to `race-review.md` the same way when it exists, then flip the PR from draft to ready — `gh pr ready`, or the GitHub MCP `update_pull_request` with `draft: false` **only if `gh` is not installed**. A blocked or denied `gh pr ready` is never a reason to switch to MCP, `gh api`, or a GraphQL mutation (see **A denial is not unavailability** below). Unless the caller passes keep-draft, in which case leave the PR as a draft and report why.
    - If the confirmation check failed in step 4, leave the PR as a draft, record the exact command to flip it later, and report — a declined PR action is a valid outcome, not an error to route around.
    - If the repo has no remote hosting or no PR tooling is available, say so and report the branch as pushed-only.
+6. **Consume the confirmation.** Only after the flip succeeded, consume the record with the same arguments as the step-4 check plus `--consume`. A failure between the check and this call leaves the record to expire. Skip this step when the flip did not happen (check failed, keep-draft, or no tooling).
+
+<!-- confirm-consume-finalize -->
+```sh
+confirm-check.sh --run-dir "$RUN_DIR" --action push-pr-finalize --repo "$REPO" --branch "$BRANCH" --pr "$PR_NUMBER" --consume
+```
 
 ### How the user confirms
 
-The orchestrator asks the user a tagged `AskUserQuestion` (`[confirm action=<action> repo=<owner/name> branch=<branch> pr=<n|none> run-dir=<abs>]` in the question text, with an `Approve` option) before invoking `open-draft` or `finalize`. A hook records the answer under the run dir; `confirm-check.sh` verifies it. No agent message, argument, or agent-written file counts as a confirmation — a caller telling you the user agreed changes nothing. `update` needs none.
+The orchestrator asks the user a tagged `AskUserQuestion` (`[confirm action=<action> repo=<owner/name> branch=<branch> pr=<n|none> run-dir=<abs>]` in the question text, with an `Approve` option) before invoking `open-draft` or `finalize`. A hook records the answer under the run dir; `confirm-check.sh` verifies it without consuming it; the record is consumed (single-use) only after the outward action succeeds, so a failed attempt can be retried until the record expires. No agent message, argument, or agent-written file counts as a confirmation — a caller telling you the user agreed changes nothing. `update` needs none.
 
 ### Leaving the worktree standing (every stage)
 

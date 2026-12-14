@@ -59,6 +59,10 @@ M_OPEN='<!-- confirm-check-open-draft -->'
 M_FIN='<!-- confirm-check-finalize -->'
 BLOCK_OPEN=$(extract_block "$M_OPEN")
 BLOCK_FIN=$(extract_block "$M_FIN")
+C_OPEN='<!-- confirm-consume-open-draft -->'
+C_FIN='<!-- confirm-consume-finalize -->'
+CONSUME_OPEN=$(extract_block "$C_OPEN")
+CONSUME_FIN=$(extract_block "$C_FIN")
 
 # 1: frontmatter context: fork
 FM=$(awk 'NR==1 && /^---$/ {f=1; next} f && /^---$/ {exit} f {print}' "$PUSH_MD")
@@ -94,27 +98,40 @@ fi
 
 # 3: marked blocks exist with the right action and --consume
 check3() {
-  local name="$1" block="$2" action="$3"
-  if [ -n "$block" ] && printf '%s' "$block" | grep -qF 'confirm-check.sh' \
-     && printf '%s' "$block" | grep -qF -e "--action $action" \
-     && printf '%s' "$block" | grep -qF -e '--consume'; then
-    pass "3: $name block runs confirm-check.sh --action $action --consume"
+  local name="$1" block="$2" action="$3" want="$4" label="check"
+  [ "$want" = yes ] && label="consume"
+  local ok=1
+  [ -n "$block" ] && printf '%s' "$block" | grep -qF 'confirm-check.sh' \
+    && printf '%s' "$block" | grep -qF -e "--action $action" || ok=0
+  if [ "$want" = yes ]; then
+    printf '%s' "$block" | grep -qF -e '--consume' || ok=0
   else
-    fail "3: $name block runs confirm-check.sh --action $action --consume" "block=[$block]"
+    ! printf '%s' "$block" | grep -qF -e '--consume' || ok=0
+  fi
+  if [ "$ok" -eq 1 ]; then
+    pass "3: $name $label block runs confirm-check.sh --action $action (--consume=$want)"
+  else
+    fail "3: $name $label block runs confirm-check.sh --action $action (--consume=$want)" "block=[$block]"
   fi
 }
-check3 open-draft "$BLOCK_OPEN" push-pr-open-draft
-check3 finalize "$BLOCK_FIN" push-pr-finalize
-if printf '%s' "$BLOCK_OPEN" | grep -qF -e '--pr none'; then
-  pass "3: open-draft block passes --pr none"
-else
-  fail "3: open-draft block passes --pr none" "block=[$BLOCK_OPEN]"
-fi
-if printf '%s' "$BLOCK_FIN" | grep -qF -e '--pr "$PR_NUMBER"'; then
-  pass "3: finalize block passes --pr \"\$PR_NUMBER\""
-else
-  fail "3: finalize block passes --pr \"\$PR_NUMBER\"" "block=[$BLOCK_FIN]"
-fi
+check3 open-draft "$BLOCK_OPEN" push-pr-open-draft no
+check3 open-draft "$CONSUME_OPEN" push-pr-open-draft yes
+check3 finalize "$BLOCK_FIN" push-pr-finalize no
+check3 finalize "$CONSUME_FIN" push-pr-finalize yes
+for pair in "open-draft check:$BLOCK_OPEN" "open-draft consume:$CONSUME_OPEN"; do
+  if printf '%s' "${pair#*:}" | grep -qF -e '--pr none'; then
+    pass "3: ${pair%%:*} block passes --pr none"
+  else
+    fail "3: ${pair%%:*} block passes --pr none" "block=[${pair#*:}]"
+  fi
+done
+for pair in "finalize check:$BLOCK_FIN" "finalize consume:$CONSUME_FIN"; do
+  if printf '%s' "${pair#*:}" | grep -qF -e '--pr "$PR_NUMBER"'; then
+    pass "3: ${pair%%:*} block passes --pr \"\$PR_NUMBER\""
+  else
+    fail "3: ${pair%%:*} block passes --pr \"\$PR_NUMBER\"" "block=[${pair#*:}]"
+  fi
+done
 
 # 4: execute blocks against fixtures built with the real recorder
 REPO_SLUG="acme/widgets"
@@ -141,6 +158,9 @@ print(json.dumps({"session_id": os.environ["SID"], "tool_name": "AskUserQuestion
   Q="$q" TUID="$tuid" python3 -c '
 import json, os
 q = os.environ["Q"]
+print(json.dumps({"type": "assistant", "message": {"role": "assistant", "content": [
+  {"type": "tool_use", "id": os.environ["TUID"], "name": "AskUserQuestion",
+   "input": {"questions": [{"question": q, "header": "Confirm", "options": [{"label": "Approve", "description": "go"}], "multiSelect": False}]}}]}}))
 print(json.dumps({"type": "user", "message": {"role": "user", "content": [
   {"type": "tool_result", "tool_use_id": os.environ["TUID"], "content": "ok"}]},
   "toolUseResult": {"questions": [{"question": q}], "answers": {q: "Approve"}}}))
@@ -163,52 +183,72 @@ run_block() {
 }
 
 exec_case() {
-  local name="$1" block="$2" action="$3" pr="$4" prnum="$5"
-  if [ -z "$block" ]; then
-    fail "4: $name block executes (match -> 0, empty run dir -> non-0)" "block missing"
+  local name="$1" check="$2" consume="$3" action="$4" pr="$5" prnum="$6" empty
+  if [ -z "$check" ] || [ -z "$consume" ]; then
+    fail "4: $name blocks execute" "check or consume block missing"
     return
   fi
   build_fixture "$action" "$pr"
-  run_block "$block" "$FIX_RUN" "$FIX_HOME" "$prnum"
-  if [ "$RB_CODE" -eq 0 ]; then
-    pass "4: $name block exits 0 with matching approved record"
-  else
-    fail "4: $name block exits 0 with matching approved record" "rc=$RB_CODE err=[$RB_ERR]"
-  fi
-  run_block "$block" "$FIX_RUN" "$FIX_HOME" "$prnum"
-  if [ "$RB_CODE" -ne 0 ]; then
-    pass "4: $name block refuses on replay (record consumed)"
-  else
-    fail "4: $name block refuses on replay (record consumed)" "rc=0"
-  fi
-  local empty
+  run_block "$check" "$FIX_RUN" "$FIX_HOME" "$prnum"
+  [ "$RB_CODE" -eq 0 ] && pass "4: $name check block exits 0 with matching record" \
+    || fail "4: $name check block exits 0 with matching record" "rc=$RB_CODE err=[$RB_ERR]"
+  run_block "$check" "$FIX_RUN" "$FIX_HOME" "$prnum"
+  [ "$RB_CODE" -eq 0 ] && pass "4: $name check block does not consume (second run still 0)" \
+    || fail "4: $name check block does not consume (second run still 0)" "rc=$RB_CODE err=[$RB_ERR]"
+  run_block "$consume" "$FIX_RUN" "$FIX_HOME" "$prnum"
+  [ "$RB_CODE" -eq 0 ] && pass "4: $name consume block exits 0 after checks" \
+    || fail "4: $name consume block exits 0 after checks" "rc=$RB_CODE err=[$RB_ERR]"
+  run_block "$consume" "$FIX_RUN" "$FIX_HOME" "$prnum"
+  [ "$RB_CODE" -ne 0 ] && pass "4: $name consume block refuses on replay" \
+    || fail "4: $name consume block refuses on replay" "rc=0"
+  run_block "$check" "$FIX_RUN" "$FIX_HOME" "$prnum"
+  [ "$RB_CODE" -ne 0 ] && pass "4: $name check block refuses after consume" \
+    || fail "4: $name check block refuses after consume" "rc=0"
   empty=$(scratch)
   mkdir -p "$empty/.artifacts"
   : > "$empty/.artifacts/progress-log.md"
-  run_block "$block" "$empty/.artifacts" "$FIX_HOME" "$prnum"
-  if [ "$RB_CODE" -ne 0 ]; then
-    pass "4: $name block refuses with no record"
-  else
-    fail "4: $name block refuses with no record" "rc=0"
-  fi
+  run_block "$check" "$empty/.artifacts" "$FIX_HOME" "$prnum"
+  [ "$RB_CODE" -ne 0 ] && pass "4: $name check block refuses with no record" \
+    || fail "4: $name check block refuses with no record" "rc=0"
+  run_block "$consume" "$empty/.artifacts" "$FIX_HOME" "$prnum"
+  [ "$RB_CODE" -ne 0 ] && pass "4: $name consume block refuses with no record" \
+    || fail "4: $name consume block refuses with no record" "rc=0"
 }
 
-exec_case open-draft "$BLOCK_OPEN" push-pr-open-draft none none
-exec_case finalize "$BLOCK_FIN" push-pr-finalize 12 12
+exec_case open-draft "$BLOCK_OPEN" "$CONSUME_OPEN" push-pr-open-draft none none
+exec_case finalize "$BLOCK_FIN" "$CONSUME_FIN" push-pr-finalize 12 12
 
 # 5: line order within sections
 order_case() {
-  local name="$1" sec="$2" marker="$3" cmd_re="$4" m c
-  m=$(printf '%s\n' "$sec" | grep -nxF "$marker" | head -1 | cut -d: -f1)
-  c=$(printf '%s\n' "$sec" | grep -nE "$cmd_re" | head -1 | cut -d: -f1)
-  if [ -n "$m" ] && [ -n "$c" ] && [ "$m" -lt "$c" ]; then
-    pass "5: $name check precedes its action (marker line $m < line $c)"
+  local name="$1" sec="$2" check_m="$3" consume_m="$4" cmd_re="$5" last_re="$6" m c l k ok
+  m=$(printf '%s\n' "$sec" | grep -nxF "$check_m" | head -1 | cut -d: -f1)
+  c=$(printf '%s\n' "$sec" | grep -nE "$cmd_re" | awk -F: -v m="${m:-0}" '$1>m{print $1; exit}')
+  l=$(printf '%s\n' "$sec" | grep -nE "$last_re" | awk -F: -v m="${m:-0}" '$1>m{print $1; exit}')
+  k=$(printf '%s\n' "$sec" | grep -nxF "$consume_m" | head -1 | cut -d: -f1)
+  ok=0
+  if [ -n "$m" ] && [ -n "$c" ] && [ -n "$l" ] && [ -n "$k" ] \
+     && [ "$m" -lt "$c" ] && [ "$c" -le "$l" ] && [ "$l" -lt "$k" ]; then ok=1; fi
+  if [ "$ok" -eq 1 ]; then
+    pass "5: $name order check ($m) < action ($c..$l) < consume ($k)"
   else
-    fail "5: $name check precedes its action" "marker=[$m] action=[$c]"
+    fail "5: $name order check < action < consume" "check=[$m] first=[$c] last=[$l] consume=[$k]"
   fi
 }
-order_case open-draft "$OPEN_SEC" "$M_OPEN" 'git push -u origin'
-order_case finalize "$FIN_SEC" "$M_FIN" 'Flip draft to ready.*`gh pr ready`'
+order_case open-draft "$OPEN_SEC" "$M_OPEN" "$C_OPEN" 'git push -u origin' 'gh pr create --draft'
+order_case finalize "$FIN_SEC" "$M_FIN" "$C_FIN" 'Flip draft to ready.*`gh pr ready`' '`gh pr ready`'
+
+file_order() {
+  local name="$1" a="$2" b="$3" la lb
+  la=$(grep -nxF "$a" "$PUSH_MD" | head -1 | cut -d: -f1)
+  lb=$(grep -nxF "$b" "$PUSH_MD" | head -1 | cut -d: -f1)
+  if [ -n "$la" ] && [ -n "$lb" ] && [ "$la" -lt "$lb" ]; then
+    pass "5: $name check marker precedes consume marker in file"
+  else
+    fail "5: $name check marker precedes consume marker in file" "check=[$la] consume=[$lb]"
+  fi
+}
+file_order open-draft "$M_OPEN" "$C_OPEN"
+file_order finalize "$M_FIN" "$C_FIN"
 
 # 7: only open-draft creates a PR
 for pair in "update:$UPD_SEC" "finalize:$FIN_SEC"; do

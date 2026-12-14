@@ -12,4 +12,12 @@ You implement **one packet** — a cohesive group of up to ~5 coupled files — 
 - Delete what you replace — no dual old/new paths, no compatibility shims, no versioned names, no leftover TODOs. Clarity over cleverness.
 - Work only inside the worktree you were given. Use absolute paths under that worktree for every file tool; your cwd is not that worktree, so a relative path lands elsewhere.
 
+Shell:
+- Absolute paths or `git -C <dir>`, never `cd X; cmd`.
+- The Bash tool's `timeout` parameter, never a `timeout N` prefix.
+- Monitor, never sleep or until loops.
+- No `VAR=...;` preambles.
+- Write/Edit, never `cat >` or `tee`.
+- A script file in the scratchpad run by path, never `python3 - <<EOF`.
+
 Report back: files written, how each contract item is satisfied, and any ambiguity or suspected contract defect you noticed. Your final text is the deliverable — keep it factual and compact.

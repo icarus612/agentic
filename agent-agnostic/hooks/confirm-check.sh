@@ -77,6 +77,7 @@ def main():
     tag = "[confirm action=%s repo=%s branch=%s pr=%s run-dir=%s]" % (
         action, opts["repo"], opts["branch"], opts["pr"], rundir)
     found = False
+    use_input = None
     try:
         with open(matches[0], errors="replace") as fh:
             for line in fh:
@@ -92,6 +93,9 @@ def main():
                 content = msg.get("content") if isinstance(msg, dict) else None
                 if not isinstance(content, list):
                     continue
+                for c in content:
+                    if isinstance(c, dict) and c.get("type") == "tool_use" and c.get("id") == use_id:
+                        use_input = c.get("input")
                 if not any(isinstance(c, dict) and c.get("type") == "tool_result"
                            and c.get("tool_use_id") == use_id for c in content):
                     continue
@@ -104,6 +108,10 @@ def main():
                     break
     except OSError:
         refuse("transcript unreadable")
+    if use_input is None:
+        refuse("originating tool_use not found in transcript")
+    if not isinstance(use_input, dict) or "answers" in use_input:
+        refuse("question carried model-filled answers")
     if not found:
         refuse("confirmation not in transcript")
     if consume:

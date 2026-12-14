@@ -150,6 +150,7 @@ load_config() {
 
 # Check if we have input (hook mode) or running standalone (CLI mode)
 CWD_FROM_PAYLOAD="$PWD"
+AGENT_TYPE=""
 if [ -t 0 ]; then
     # No input on stdin - CLI mode
     FILE_PATH="./..."
@@ -168,6 +169,8 @@ else
 
             CWD_FROM_PAYLOAD=$(_extract_field cwd)
             [[ -n "$CWD_FROM_PAYLOAD" ]] || CWD_FROM_PAYLOAD="$PWD"
+
+            AGENT_TYPE=$(_extract_field agent_type)
 
             TOOL_NAME=$(_extract_field tool_name)
             [ -n "$TOOL_NAME" ] || TOOL_NAME=$(_extract_field name)
@@ -206,32 +209,12 @@ else
 fi
 
 # --- blind-role short-circuit -----------------------------------------------
-# coder and contract-tester must never see this hook's suite output (the
-# isolation breach this subphase exists to close) -- exit 0 before running
-# anything. Absent/garbage marker or role -> today's behavior, unchanged
-# (fail open): this is a courtesy skip, not a security boundary, so any
-# resolution problem must fall through to running tests normally, never to
-# a silent skip that looks like a pass.
-smart_test_role() {
-    local dir role
-    dir=$(realpath -m -- "${1:-$PWD}" 2>/dev/null) || dir="${1:-$PWD}"
-    while [ -n "$dir" ]; do
-        if [ -f "$dir/.artifacts/dae-role" ]; then
-            role=$(cat "$dir/.artifacts/dae-role" 2>/dev/null | tr -d '[:space:]') || role=""
-            printf '%s\n' "$role"
-            return 0
-        fi
-        [ "$dir" = "/" ] && break
-        dir=$(dirname -- "$dir")
-    done
-    printf '\n'
-    return 0
-}
-
-ROLE=$(smart_test_role "${CWD_FROM_PAYLOAD:-$PWD}")
-case "$ROLE" in
+# coder and contract-tester (harness-supplied agent_type) must never see this
+# hook's suite output -- exit 0 before running anything. Any other or absent
+# agent_type runs tests normally (courtesy skip, not a security boundary).
+case "$AGENT_TYPE" in
     coder|contract-tester)
-        echo "smart-test: role '$ROLE' is blind by design -- skipping (the builder runs the suite at its own join/e2e phases)." >&2
+        echo "smart-test: role '$AGENT_TYPE' is blind by design -- skipping (the builder runs the suite at its own join/e2e phases)." >&2
         exit 0
         ;;
 esac
@@ -915,6 +898,19 @@ run_javascript_tests() {
 # MAIN EXECUTION
 # ============================================================================
 
+# Prints python|node for an extensionless file whose shebang names that runtime
+shebang_runtime() {
+    local file="$1"
+    local first_line=""
+    [[ "$(basename "$file")" == *.* ]] && return 0
+    [[ -f "$file" ]] || return 0
+    IFS= read -r first_line < "$file" || true
+    case "$first_line" in
+        "#!"*python*) echo python ;;
+        "#!"*node*) echo node ;;
+    esac
+}
+
 # Determine file type and run appropriate tests
 main() {
     # Print header
@@ -932,6 +928,13 @@ main() {
     elif [[ "$FILE_PATH" =~ \.py$ ]]; then
         run_python_tests "$FILE_PATH" || failed=1
     elif [[ "$FILE_PATH" =~ \.[jt]sx?$ ]]; then
+        run_javascript_tests "$FILE_PATH" || failed=1
+    elif [[ -n "$(shebang_runtime "$FILE_PATH")" ]] && should_skip_test_requirement "$FILE_PATH"; then
+        log_info "Skipping tests for $FILE_PATH (matches skip patterns)"
+        exit 0
+    elif [[ "$(shebang_runtime "$FILE_PATH")" == "python" ]]; then
+        run_python_tests "$FILE_PATH" || failed=1
+    elif [[ "$(shebang_runtime "$FILE_PATH")" == "node" ]]; then
         run_javascript_tests "$FILE_PATH" || failed=1
     else
         # No tests for this file type or not a recognized project

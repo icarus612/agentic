@@ -59,7 +59,7 @@ a rule.
 | `optional-inputs-are-not-dead-code` | A prop/argument/option no current caller passes is flexibility, not dead code. Never flag it, propose removing it, or document it as "unused". Dead code means unreachable or superseded code. |
 | `respect-versions-and-conventions` | Use idioms correct for the installed MAJOR version; project conventions are hard constraints. |
 | `tech-agnostic` | Never assume or hard-code a stack; discover it, then load the skills whose `domain:` names it. |
-| `push-policy` | Two modes by whether the repo has `dev`: WITH dev, dev is the integration branch (remote squash-merged PRs) and main is off-limits except an authorized hotfix; WITHOUT dev, main is the integration branch, squash-merged locally and pushed. Always: squash (except dev → main PRs, which use a merge commit), ask before every push, never force-push, never commit on the integration branch. |
+| `push-policy` | Base-branch driven: the base is `CLAUDE_BASE_BRANCH` (resolved, never assumed). PRs are squash-merged into the base; nothing is pushed directly to the base, `main`, or `dev`. Ask before every push, never force-push. |
 | `model-policy` | Each skill declares `model:` plus an ordered `model-fallback:`. |
 | `artifact-locations` | Where docs, plans and their records, worktrees, and the base branch resolve from (config-resolved) — and how the docs target selects the documentation skill. |
 | `doc-format` | How docs are structured and placed. |
@@ -67,6 +67,7 @@ a rule.
 | `spec-format` | The shared format of a spec of record: the Ask of record block, the Specs table and the Rounds log, and where `spec.md` lives. |
 | `run-artifacts` | Where run files live: committed plan records inside the plan's own dir; the gitignored run dir `<worktree>/.artifacts/` (progress log, contracts, exit reports), which dies with its worktree. Verdict vocabulary script-enforced. |
 | `shell-discipline` | One command per Bash/run_command call — compounds are all-or-nothing at the permission gate; never chain `cd` with git/gh (cwd persists between calls, or `git -C`); prefer already-allowlisted invocation forms. |
+| `test-scope` | Run only the tests a change reaches; the full suite belongs to CI at the merge into `main`, never to a dae stage. Builder exit reports record `ran:`/`skipped:` lines under `## Tests`. |
 | `ask-via-wizard` | Every question to the user goes through `AskUserQuestion`; prose questions are blocked at turn end by `prose-question-guard.sh`, with one re-ask allowed. |
 | `caveman-activate` | Vendored upstream Caveman always-on rule: terse replies every session; `/caveman off` ends it for that session. |
 
@@ -173,9 +174,14 @@ leaves no merge ancestry and `push-policy` squash-merges every PR into the integ
 landed branch the real delete is `git branch -D`, which is NOT auto-allowed
 and prompts; that prompt is the safety check, and the content diff against
 the base is what establishes the branch landed), and `branch-squash-guard.sh`
-(`PreToolUse` on `Bash` and the write tools — enforces this user's two-mode
-dev/main branch policy per `push-policy`; mode is detected per
-invocation from the target repo, never a static toggle), and
+(`PreToolUse` on `Bash` and the write tools — enforces `push-policy`: the base
+branch comes from the resolved `CLAUDE_BASE_BRANCH`, and it denies direct
+pushes to the base, `main`, and `dev`), `guard-run.sh` (wraps every
+`PreToolUse` guard and records begin/end markers per tool call),
+`guard-audit.sh` (`PostToolUse` and `Stop` — reports a guard that began but
+never ended, i.e. was killed by its timeout and failed open),
+`plan-gate-warning.sh` (`PreToolUse` on `AskUserQuestion` — prints a warning
+at the plan gate when the plan edits guard hooks; never blocks), and
 `workflow-dev-server.sh` (`PreToolUse` and `PostToolUse` on `Bash`, unscoped;
 starts the project's own dev server per build worktree and stops it on
 removal, inert without `CLAUDE_DEV_SERVER_CMD`). Configured by
@@ -184,7 +190,7 @@ removal, inert without `CLAUDE_DEV_SERVER_CMD`). Configured by
 **Helpers** — invoked explicitly, never wired: `workflow-setup.sh` (worktrees:
 `--type feature|bug|hotfix|docs|sync`, `--parent` for builder child worktrees,
 `--reuse` for crash-resume), `resolve-config.sh` (`CLAUDE_*` settings chain),
-`resolve-type.sh` (the only reader of the type table `workflows.yaml`; prints
+`dae-run-detect.sh` (sourced helper: detects a dae run by workflows-dir path), `resolve-type.sh` (the only reader of the type table `workflows.yaml`; prints
 resolved axes as `KEY=value`, including `PATIENCE` on runs with a `code` phase;
 a row's `ship` cell is a `|`-separated allowed-value list, first = default),
 `resolve-anchor.sh` (per-item `--against` anchor resolution to typed pointers;
@@ -193,14 +199,14 @@ all-or-nothing), `mark-syllabus.sh` (scripted syllabus ticks), `mark-spec.sh` (s
 the union of exit reports at the PR gate — unclaimed product changes are
 blocking), `report-verdict.sh` (the ONLY writer of a verdict round — enforces
 `ready|tentative|rejected` + kickback codes at write time), `validate-report.sh`
-(caller-side report schema check, `--kind exit` for builder exit reports),
+(caller-side report schema check, `--kind exit` for builder exit reports, including the `## Tests` section),
 `plan-lifecycle.sh` (every plan move: `promote|archive|supersede|reopen|locate|check|adopt`
 — `archive` carries `spec.md` with the plan and refuses a plan that didn't ship), `resolve-scratch.sh` (the
 `ship: chat` scratch-dir resolver; delegates the configured rung to
 `resolve-config.sh`), `statusline.py` (CLI footer renderer for Claude Code and
 Antigravity `agy` showing model, branch, context usage, and 5-hour/1-week quota
 levels; see `docs/statusline.md`), `install-caveman.sh` (installs the Caveman CLI with pnpm, unwired; run as the last step of `sync-install.sh`, skipped by `--no-caveman`), and `sync-install.sh` (repo→`~/.claude` install sync,
-deletions included — this repo's `push-main` runs it directly for a full
+deletions included — run it directly from the main checkout after a PR merges for a full
 sync after every landing; it is also wired via a `SessionStart` hook in
 `settings.json`, which runs it in `--check` mode as a passive drift warning
 on every session start).

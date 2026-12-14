@@ -34,10 +34,6 @@ if [[ "$cmd" == "git clean -f"* ]] || \
    [[ "$cmd" == "git reflog expire"* ]] || \
    [[ "$cmd" == "git gc --prune"* ]] || \
    [[ "$cmd" == "git filter-branch"* ]] || \
-   [[ "$cmd" == "git push origin --delete"* ]] || \
-   [[ "$cmd" == "git push origin -d"* ]] || \
-   [[ "$cmd" == "git push --delete"* ]] || \
-   [[ "$cmd" == "git push -d"* ]] || \
    [[ "$cmd" == "git reset --mixed HEAD~"* ]] || \
    [[ "$cmd" == "git reset --soft HEAD~"* ]] || \
    [[ "$cmd" == "git submodule deinit"* ]] || \
@@ -66,7 +62,11 @@ if [[ "$cmd" == "git push"* ]] || \
    [[ "$cmd" == "awk -i"* ]] || \
    [[ "$cmd" == "awk --in-place"* ]] || \
    [[ "$cmd" == "git worktree remove"* ]] || \
-   [[ "$cmd" == "git branch -D"* ]]; then
+   [[ "$cmd" == "git branch -D"* ]] || \
+   [[ "$cmd" == "git push origin --delete"* ]] || \
+   [[ "$cmd" == "git push origin -d"* ]] || \
+   [[ "$cmd" == "git push --delete"* ]] || \
+   [[ "$cmd" == "git push -d"* ]]; then
   echo '{"decision": "ask"}'
   exit 0
 fi
@@ -112,6 +112,9 @@ if [[ "$cmd" == "$HOME/.gemini/config/hooks/"* ]] || \
    [[ "$cmd" == "docker ps"* ]] || \
    [[ "$cmd" == "kubectl get"* ]] || \
    [[ "$cmd" == "go test"* ]] || \
+   [[ "$cmd" == "godot4 --headless"* ]] || \
+   [[ "$cmd" == "godot4 --version" ]] || \
+   [[ "$cmd" == "GODOT_BIN=godot4 libs/scripts/run_tests.sh"* ]] || \
    [[ "$cmd" == "python3 -m pytest"* ]] || \
    [[ "$cmd" == "cd "* ]] || [[ "$cmd" == "cd" ]] || \
    [[ "$cmd" == "pushd "* ]] || [[ "$cmd" == "pushd" ]] || \

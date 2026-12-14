@@ -843,9 +843,28 @@ c27_root=$(new_root)
 write_raw_settings "$c27_home/.claude/settings.json" \
   '{"env":{"W":"C:\Users\x \u00e9 \q","NEXT":"ok"}}'
 run_resolve "$c27_home" W --root "$c27_root"
-expect_val "27a: non-JSON and \\u escapes kept verbatim with backslash" 'C:\Users\x \u00e9 \q'
+expect_val "27a: \\u00e9 decodes to UTF-8; non-JSON escapes \\U \\x \\q kept verbatim" 'C:\Users\x é \q'
 run_resolve "$c27_home" NEXT --root "$c27_root"
-expect_val "27b: key after verbatim-escape value still resolves" "ok"
+expect_val "27b: key after decoded-escape value still resolves" "ok"
+
+c27c_home=$(new_home)
+c27c_root=$(new_root)
+write_raw_settings "$c27c_home/.claude/settings.json" \
+  '{"env":{"U1":"\u0041","U2":"\uD83D\uDE00","U3":"\u12 z","U4":"\u00E9\u00C9","U5":"\u00zz","U6":"a\uD83D\uDE00b","AFTER":"ok"}}'
+run_resolve "$c27c_home" U1 --root "$c27c_root"
+expect_val "27c: \\u0041 decodes to A" "A"
+run_resolve "$c27c_home" U2 --root "$c27c_root"
+expect_val "27d: surrogate pair \\uD83D\\uDE00 combines to one code point" "😀"
+run_resolve "$c27c_home" U3 --root "$c27c_root"
+expect_val "27e: malformed \\u12 (fewer than 4 hex digits) kept verbatim" '\u12 z'
+run_resolve "$c27c_home" U4 --root "$c27c_root"
+expect_val "27f: uppercase hex digits decode" "éÉ"
+run_resolve "$c27c_home" U5 --root "$c27c_root"
+expect_val "27g: \\u with non-hex digits kept verbatim" '\u00zz'
+run_resolve "$c27c_home" U6 --root "$c27c_root"
+expect_val "27h: surrogate pair embedded in surrounding text" "a😀b"
+run_resolve "$c27c_home" AFTER --root "$c27c_root"
+expect_val "27i: key after decoded and malformed escapes still resolves" "ok"
 
 c28_home=$(new_home)
 c28_root=$(new_root)

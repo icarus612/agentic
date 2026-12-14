@@ -5,7 +5,7 @@
 #   sync-install.sh [<git-range>] [--full] [--check] [--home <dir>] [--agy] [--claude] [--no-caveman]
 #
 # DESCRIPTION
-#   Invoked by the push-main skill (step 4) right after a push lands, NOT a hook.
+#   Run after the PR merges, from the main checkout (step 3 of the source-push-sync rule), NOT a hook.
 #   Universal-domain content is everything under agent-agnostic/;
 #   tool-based/ (tech-bound) and this repo's own .claude/ (project-scoped) are
 #   never synced. Mapping, per the source-push-sync rule:

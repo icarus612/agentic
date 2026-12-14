@@ -6,119 +6,36 @@
 #   scope-writes.sh
 #
 # DESCRIPTION
-#   Self-configuring: no env var, no invocation-time setup. On every
-#   Write/Edit/NotebookEdit-shaped call the hook takes the write target
-#   path and walks UP its ancestors looking for a marker. Two shapes of
-#   marker exist:
-#     - `.artifacts/progress-log.md` at the root of a dae run's PARENT
-#       worktree (see the `find_parent_worktree` helper below).
-#     - a lane child worktree (named `<parent-name>-l<n>`, a SIBLING of
-#       its parent, never nested inside it) whose sibling parent carries
-#       the marker above (see the `find_lane_root` helper below) — a
-#       builder's own child worktree is never marked directly, per
-#       run-artifacts' "a builder's child worktree never gets a run dir".
-#   A directory with neither marker anywhere above it is INERT there
-#   (exit 0 unconditionally) — a bare checkout, a run predating this
-#   feature, or anything else with no run dir in its ancestry.
-#
-#   When a marker IS found, the hook resolves a role token (see the
-#   `resolve_role` helper below: one of `orchestrator`/`planner`/`builder`/
-#   `scratch` — `resolve_role` never returns empty for a marked, non-lane
-#   root; a missing/unreadable/garbage token or a rejected `builder` claim
-#   resolve structurally, on the same main_checkout signal `builder` itself
-#   uses: to `orchestrator` when the marked root is a LINKED worktree (a
-#   real dae parent), or to `scratch` when the marked root IS the main
-#   checkout — a `ship: chat` run's scratch marker, or a `--worktree none`
-#   run with a corrupted token — never to a separate permissive fallback)
-#   and enforces a DIFFERENT rule per role (plus `documenter`, resolved
-#   from `agent_type` rather than the marker — see below):
-#     - `orchestrator` (including a missing/unreadable/garbage token in a
-#       LINKED worktree parent, and a `builder` claim rejected because the
-#       marked root isn't the main checkout): allowed only under the plans
-#       root, and only for a path whose basename matches `*-review.md` or
-#       is exactly `sync-report.md` (zero outside this run's own gate
-#       reports). An unresolved role used to fall back to a permissive
-#       plans+docs+artifacts allowance instead — that was itself the
-#       escalation vector DP-2 exists to prevent, so it no longer happens.
-#     - `planner`: allowed only inside the resolved plans root.
-#     - `builder`: allowed EVERYWHERE except inside the plans root or the
-#       docs root (both resolved relative to the marked worktree — for a
-#       lane-root builder that is the child's own local project-plans/ and
-#       docs/ paths, the ones that would collide with the real trees on
-#       merge-back).
-#     - `scratch` (a missing/unreadable/garbage token in the MAIN
-#       CHECKOUT): allowed only under the marker root itself,
-#       `<marked>/.artifacts` — a `ship: chat` run's own scratch tree
-#       (resolve-scratch.sh's SCRATCHDIR) always lives under it, and
-#       nothing outside it is legitimate for a main-checkout marker with
-#       no recognized role.
-#     - `documenter` (from `agent_type`, never a marker): the docs root
-#       plus `plan.md` and `spec.md` under the plans root; nothing else.
-#   A write outside the applicable role's allowed scope is DENIED (exit 2;
-#   stderr fed back to the model, naming the rule, the offending path, and
-#   the specific allowed/denied root(s) for that role).
-#
-#   Hooks enforce, skills judge. Reads outside these roots are always
-#   fine — this guards mutations only. Bash is NOT intercepted (a
-#   PreToolUse hook cannot see inside a shell command).
-#
-#   The worktree + branch isolation backstop holds for a BUILDER: its
-#   child worktree has no marker anywhere above it, so this hook never
-#   engages there — but it does NOT hold for the ORCHESTRATOR, which runs
-#   directly in the marked parent worktree with the whole product tree
-#   underfoot. This hook is that backstop for the orchestrator's own
-#   Write/Edit calls; `parent-tree-guard.sh` (a sibling hook, landing in
-#   this same lane) is the analogous Bash-side backstop for orchestrator
-#   shell commands.
-#
-#   Shared abstraction note. Four helpers below — `find_parent_worktree`
-#   (the marker walk), `find_lane_root` (the lane-child structural walk),
-#   `resolve_role` (role-token resolution), and `resolve_root_dir`
-#   (plans/docs root resolution, fail-open) — are duplicated VERBATIM
-#   into `parent-tree-guard.sh`. The duplication is deliberate: each hook
-#   must run standalone, with no sourcing of a third file, so a broken or
-#   missing sibling can never take both enforcement paths down at once.
-#   The cost is that the four copies MUST be kept byte-identical — if
-#   they drift, the Write/Edit side and the Bash side start disagreeing
-#   about what counts as "the parent worktree", "a lane root", "the
-#   current role", or "the plans/docs root", which is exactly the
-#   split-brain this note exists to prevent. Change one, change all, in
-#   the same commit.
-#
-#   `resolve_role` also rejects a `builder` token written directly into a
-#   parent worktree's own marker (honoring it only when the marked root is
-#   the main checkout, `--worktree none`'s only signal for builder-ness) —
-#   a genuine builder in `new`/`resume` mode always lives in its own SIBLING
-#   lane child instead, so a parent's own `builder` marker is only ever
-#   forgery. That rejection resolves to `orchestrator`, unchanged — a
-#   rejected `builder` claim only ever happens in a LINKED worktree parent,
-#   the same main_checkout=0 case that keeps every other unresolved role at
-#   `orchestrator` too. A missing/unreadable/garbage token, by contrast,
-#   resolves structurally on the same main_checkout signal: `orchestrator`
-#   in a linked worktree parent, `scratch` when the marked root IS the main
-#   checkout — see `resolve_role`'s own doc-comment. `parent-tree-guard.sh`
-#   additionally denies on the builder-forgery pattern directly (tamper
-#   detection), independent of any other file change, since `.artifacts/`
-#   is gitignored and invisible to a git-status scan.
-#
+#   Walks UP the write target's ancestors for a dae run parent or lane
+#   child worktree; a target with neither above it is INERT (exit 0).
+
+#   Role comes ONLY from the harness `agent_type` plus root topology
+#   (`resolve_role`). Out-of-scope writes are DENIED (exit 2).
+
+#   Bash is NOT intercepted; `parent-tree-guard.sh` is the Bash-side backstop.
+
+#   The helpers `find_parent_worktree`, `find_lane_root`, `resolve_role`
+#   and `resolve_root_dir` are byte-identical copies in `parent-tree-guard.sh`.
+
 # EXIT CODES
-#   0 - allowed (no marker found above the write target / not a write
+#   0 - allowed (no run found above the write target / not a write
 #       tool / no path in input / malformed or empty stdin)
 #   2 - denied: write target outside the run's allowed write roots
 set -uo pipefail
 
 hookdir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
+# The helpers below are copied verbatim between scope-writes.sh and
+# parent-tree-guard.sh — keep the two copies byte-identical.
+source "$hookdir/dae-run-detect.sh"
+
 # find_parent_worktree <start-path>
-# Prints the marked parent worktree's absolute path and returns 0, or
-# returns 1 with nothing printed. Pure string ascent (dirname), never `cd`,
-# so it tolerates a <start-path> that does not exist yet (a new file being
-# written) as well as one that does (a cwd).
+# Prints the nearest enclosing run parent worktree or marked root, else returns 1.
 find_parent_worktree() {
   local dir
   dir=$(realpath -m -- "$1" 2>/dev/null) || dir="$1"
   while [ -n "$dir" ]; do
-    if [ -f "$dir/.artifacts/progress-log.md" ]; then
+    if [ "$(dae_worktree_kind "$dir")" = "parent" ] || dae_main_marker "$dir"; then
       printf '%s\n' "$dir"
       return 0
     fi
@@ -129,19 +46,7 @@ find_parent_worktree() {
 }
 
 # find_lane_root <start-path>
-# A lane's child worktree is named "<parent-name>-l<n>" and lives as a
-# SIBLING of its parent (both directly under the workflows dir) — never
-# nested inside it — so find_parent_worktree's ascent structurally cannot
-# reach the parent's marker from inside a child. This walks the same way,
-# testing each ancestor's BASENAME against the lane-suffix shape
-# (`^(.+)-l[0-9]+$`) and, on a shape match, confirms legitimacy by checking
-# the SIBLING directory (the captured group — the stripped name) for the
-# real .artifacts/progress-log.md marker. On success it prints the CHILD's
-# OWN matched ancestor directory (never the parent's path) — because a
-# builder's plans/docs exclusion must resolve against paths that would
-# actually collide with the real plans/docs trees on merge-back, which are
-# the child's own local project-plans/docs paths, not the parent's.
-# Prints the child root and returns 0, or returns 1 with nothing printed.
+# A lane child "<parent-name>-l<n>" is a SIBLING of its parent; prints the child's own dir.
 find_lane_root() {
   local dir base sib
   dir=$(realpath -m -- "$1" 2>/dev/null) || dir="$1"
@@ -149,7 +54,7 @@ find_lane_root() {
     base=$(basename -- "$dir")
     if [[ "$base" =~ ^(.+)-l[0-9]+$ ]]; then
       sib="$(dirname -- "$dir")/${BASH_REMATCH[1]}"
-      if [ -f "$sib/.artifacts/progress-log.md" ]; then
+      if [ "$(dae_worktree_kind "$sib")" = "parent" ]; then
         printf '%s\n' "$dir"
         return 0
       fi
@@ -160,70 +65,29 @@ find_lane_root() {
 }
 
 # resolve_role <marked-root> <is-lane: 0|1> [agent_type]
-# `agent_type`, checked first, short-circuits to "documenter" — see below.
-# Prints the role token for the given marked root. A lane root (is-lane=1,
-# i.e. found via find_lane_root) is unconditionally "builder" — no file is
-# ever consulted, matching run-artifacts' "a builder's child worktree never
-# gets a run dir". Otherwise reads <marked-root>/.artifacts/dae-role.
-# `orchestrator`/`planner` are honored from the file unconditionally, as
-# always. `builder`, however, is honored ONLY when <marked-root> is itself
-# the main checkout (`--worktree none`, which has no lane child to derive
-# builder-ness from structurally, so the marker is that mode's only signal)
-# — in a linked worktree parent (`new`/`resume`), a genuine builder always
-# runs in its own SIBLING lane child (found via find_lane_root, is_lane=1,
-# which never reads this file at all), so `builder` written into a
-# *parent's own* marker is never legitimate, only ever forgery. Missing,
-# unreadable, or unrecognized content, and a rejected `builder` claim, are
-# unresolved and are resolved STRUCTURALLY on that same main_checkout
-# signal: in a LINKED worktree parent (main_checkout=0) — always a real dae
-# parent worktree — they resolve to `orchestrator`, exactly as before, the
-# most restrictive real role a marked, non-lane root can hold. When the
-# marked root IS the main checkout (main_checkout=1) they resolve to
-# `scratch` instead: a main-checkout marker with no recognized role is a
-# `ship: chat` run's scratch marker (resolve-scratch.sh deliberately never
-# writes dae-role for one — an `orchestrator` marker there would wrongly
-# restrict its own scratch-dir writes) or a `--worktree none` run with a
-# corrupted token, never a genuine unresolved dae parent. `scratch` is
-# never read from the file directly — writing the literal string `scratch`
-# into dae-role still lands in this same `*)` bucket and is re-derived the
-# same main_checkout-conditional way, so it cannot be forged from inside
-# `.artifacts/`; only the marked root's actual git topology decides the
-# outcome. resolve_role NEVER returns empty for is_lane=0 — this was
-# itself the escalation vector DP-2 exists to prevent (an unresolved role
-# used to fall back to a permissive plans+docs+artifacts allowance instead
-# of denying), so both callers' `*)` catch-alls are consequently
-# unreachable code from here on, retained only as a defensive backstop. A
-# `git` failure while checking main-checkout-ness degrades to "not main
-# checkout" (rejects `builder`, and routes an otherwise-unresolved role to
-# `orchestrator` rather than `scratch`), never to an error — still
-# fail-open, never fail-closed.
+# Role from the harness agent_type and root topology only; main checkout is scratch.
+# Unrecognized agent: builder at a lane root, orchestrator at a linked parent.
 resolve_role() {
-  local marked="$1" is_lane="$2" agent_type="${3:-}" raw gd gcd main_checkout=0
-  # agent_type is harness-supplied (stdin); it can't be forged via dae-role.
-  if [ "$agent_type" = "documenter" ]; then
-    printf '%s\n' "documenter"
-    return 0
-  fi
-  if [ "$is_lane" = 1 ]; then
-    printf '%s\n' "builder"
-    return 0
-  fi
-  raw=$(cat "$marked/.artifacts/dae-role" 2>/dev/null | tr -d '[:space:]') || raw=""
+  local marked="$1" is_lane="$2" agent_type="${3:-}" gd gcd main_checkout=0
   gd=$(git -C "$marked" rev-parse --path-format=absolute --git-dir 2>/dev/null) || gd=""
   gcd=$(git -C "$marked" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || gcd=""
   [ -n "$gd" ] && [ "$gd" = "$gcd" ] && main_checkout=1
-  case "$raw" in
-    orchestrator|planner) printf '%s\n' "$raw" ;;
-    builder)
-      if [ "$main_checkout" = 1 ]; then
+  if [ "$main_checkout" = 1 ] && [ "$agent_type" != "documenter" ]; then
+    printf '%s\n' "scratch"
+    return 0
+  fi
+  case "$agent_type" in
+    documenter | planner | committee)
+      if [ "$is_lane" = 1 ]; then
         printf '%s\n' "builder"
       else
-        printf '%s\n' "orchestrator"
+        printf '%s\n' "$agent_type"
       fi
       ;;
+    builder | coder | contract-tester) printf '%s\n' "builder" ;;
     *)
-      if [ "$main_checkout" = 1 ]; then
-        printf '%s\n' "scratch"
+      if [ "$is_lane" = 1 ]; then
+        printf '%s\n' "builder"
       else
         printf '%s\n' "orchestrator"
       fi
@@ -232,10 +96,7 @@ resolve_role() {
 }
 
 # resolve_root_dir <VAR> <default> <marked-worktree> [--expect path]
-# Prints an absolute, realpath -m'd path. Never fails the caller: on any
-# resolve-config.sh error (rejected value, missing script, anything) it
-# falls back to <default> joined the same way — fail OPEN, never deny
-# because config resolution had a problem.
+# Prints an absolute path; on any resolve-config.sh error falls back to <default> (fail OPEN).
 resolve_root_dir() {
   local var="$1" default="$2" root="$3"; shift 3
   local raw
@@ -286,7 +147,8 @@ elif [ "$(basename -- "$lane_dir")" = "reports" ] && [[ "$lane_base" =~ ^l([0-9]
 fi
 if [ -n "$lane_n" ]; then
   lane_run_dir=$(dirname -- "$lane_dir")
-  if [ "$(basename -- "$lane_run_dir")" = ".artifacts" ] && [ -f "$lane_run_dir/progress-log.md" ] \
+  if [ "$(basename -- "$lane_run_dir")" = ".artifacts" ] \
+     && [ "$(dae_worktree_kind "$(dirname -- "$lane_run_dir")")" = "parent" ] \
      && [ "$agent_type" = "builder" ]; then
     bound=$(cat "$lane_run_dir/lanes/l$lane_n.agent" 2>/dev/null | tr -d '[:space:]') || bound=""
     if [ -z "$agent_id" ]; then
@@ -313,6 +175,10 @@ role=$(resolve_role "$marked" "$is_lane" "$agent_type")
 
 case "$role" in
   builder)
+    if [ "$is_lane" = 0 ]; then
+      echo "scope-writes: DENIED — $tool to '$path' is outside any lane worktree (this is the lane-root rule). A ${agent_type:-builder} writes only inside its own lane child worktree (<parent>-l<n>), never in the run's parent worktree; its only exception is its own bound lane contract and exit report under the run dir.${lane_note:+ Lane-file write refused: $lane_note.}" >&2
+      exit 2
+    fi
     # Deny-list: everything is allowed except the plans/docs roots, which
     # would collide with the real trees on merge-back.
     plans_root=$(resolve_root_dir CLAUDE_PROJECT_PLANS_DIR /project-plans/ "$marked")
@@ -350,12 +216,9 @@ case "$role" in
     exit 2
     ;;
   scratch)
-    # Allow-list of exactly the marker root itself: <marked>/.artifacts —
-    # the directory whose progress-log.md is what marks this root at all.
-    # A `ship: chat` run's own scratch tree (resolve-scratch.sh's
-    # SCRATCHDIR, always <marked>/.artifacts/reports/<slug>-<runid>/ for
-    # an in-repo resolution) lives under it, and nothing outside it is
-    # legitimate for a main-checkout marker with no recognized role.
+    # Allow-list of exactly <marked>/.artifacts, the directory whose
+    # progress-log.md marks this root. A `ship: chat` run's scratch tree
+    # lives under it; nothing outside it is legitimate here.
     artifacts_root=$(realpath -m -- "$marked/.artifacts" 2>/dev/null || printf '%s/.artifacts' "$marked")
     artifacts_root="${artifacts_root%/}"
     if [ "$path" = "$artifacts_root" ] || [[ "$path" == "$artifacts_root"/* ]]; then
@@ -383,9 +246,7 @@ case "$role" in
     ;;
   orchestrator|*)
     # Allow-list of exactly the run's own gate reports under the plans
-    # root. This also covers the (now unreachable in practice, since
-    # resolve_role never returns empty for a marked, non-lane root)
-    # empty-role fallback — one rule, no separate permissive copy.
+    # root (also the rule for a committee agent and any unexpected role).
     # (Fix B) Plus the run dir's own explore-map file, below.
     plans_root=$(resolve_root_dir CLAUDE_PROJECT_PLANS_DIR /project-plans/ "$marked")
     plans_root="${plans_root%/}"
