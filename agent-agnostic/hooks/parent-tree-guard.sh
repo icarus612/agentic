@@ -14,8 +14,8 @@
 #   call can mutate the product tree straight past it. This hook closes
 #   that gap the way workflow-diff-check.sh closes an analogous one for
 #   tests: rather than trying to parse the command, it inspects the
-#   ARTIFACT afterwards — the git status of the run's PARENT worktree —
-#   and denies if that status shows a product-file change.
+#   ARTIFACT afterwards — the git status of the run's marked PARENT
+#   worktree — and denies if that status shows a product-file change.
 #
 #   Roles come from the harness `agent_type`; run detection and role/root
 #   resolution are shared verbatim with scope-writes.sh (see its header).
