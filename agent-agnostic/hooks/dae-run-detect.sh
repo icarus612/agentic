@@ -1,6 +1,5 @@
 # shellcheck shell=bash
-# Sourced helper: a dae run is a linked worktree under the workflows dir on a
-# <type>/<name> (parent) or <type>/<name>-l<n> (lane) branch; no run-dir file needed.
+# Sourced: a dae run is a linked worktree under the workflows dir on a <type>/<name> or -l<n> branch.
 
 _dae_detect_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 

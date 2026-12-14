@@ -17,11 +17,9 @@
 #   ARTIFACT afterwards — the git status of the run's PARENT worktree —
 #   and denies if that status shows a product-file change.
 #
-#   Writes are limited per role (table below); an unrecognized `agent_type`
-#   in a linked parent resolves to `orchestrator`. This hook is the
-#   Bash-side enforcement. It reuses scope-writes.sh's run detection
-#   (via dae-run-detect.sh), `resolve_role` (from the harness `agent_type`,
-#   never a file) and `resolve_root_dir` verbatim so the two hooks never disagree about
+#   Roles come from the harness `agent_type`; unrecognized in a linked parent
+#   means `orchestrator`. Run detection, `resolve_role` and `resolve_root_dir`
+#   are shared verbatim with scope-writes.sh so the two hooks never disagree about
 #   what counts as "the parent worktree", "a lane root", "the current
 #   role", or "the plans/docs root" — see the Shared abstraction note in
 #   scope-writes.sh's header.
