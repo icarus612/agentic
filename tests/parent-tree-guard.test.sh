@@ -2022,6 +2022,233 @@ case68() {
 }
 case68
 
+FAIL_BEFORE_NEW=$TOTAL_FAIL
+
+bash_cmd_payload() {
+  python3 -c 'import json,sys
+print(json.dumps({"cwd":sys.argv[1],"tool_name":"Bash","tool_input":{"command":sys.argv[3]},**({"agent_type":sys.argv[2],"agent_id":"a1"} if sys.argv[2] else {})}))' "$1" "$2" "$3"
+}
+
+add_parent2() {
+  local container="$1" name="$2" target
+  target="$container/.workflows/$name"
+  git -C "$container" worktree add -q -b "feature/$name" "$target" >/dev/null 2>&1
+  mkdir -p "$target/.artifacts"
+  printf 'baseline progress\n' >"$target/.artifacts/progress-log.md"
+  set_agent_type "$target" orchestrator
+  printf '%s' "$target"
+}
+
+new_named_parent() {
+  local wt
+  wt=$(new_parent_worktree_linked_with_role orchestrator)
+  printf '%s' "$wt"
+}
+
+write_spec() {
+  local wt="$1" name="$2" plans
+  plans=$(resolved_plans_dir "$wt")
+  mkdir -p "$plans/proposals"
+  printf '# spec %s\n' "$name" >"$plans/proposals/$name"
+  printf '%s' "$plans/proposals/$name"
+}
+
+ledger_snapshot() { cat "$(ledger_of "$1")" 2>/dev/null || true; }
+
+case69() {
+  local label_a="69a: planner from container naming a parent's proposal spec credits it; orchestrator in the parent then exits 0"
+  local label_b="69b: without the planner call the orchestrator in the parent exits 2"
+  local wt c spec h
+  wt=$(new_named_parent)
+  c="${wt%/.workflows/run}"
+  spec=$(write_spec "$wt" x-01-02-26.spec.md)
+  h=$(hash_of "$spec")
+  run_guard "$c" "$(bash_cmd_payload "$c" planner "cat $spec")"
+  [ "$CODE" -eq 0 ] || { fail "$label_a" "planner code=$CODE err=[$ERR]"; return; }
+  ledger_has "$wt" "ok $h $(abspath "$spec")" || { fail "$label_a" "ledger lacks ok: $(ledger_snapshot "$wt")"; return; }
+  ledger_has "$wt" "src $h $(abspath "$spec")" || { fail "$label_a" "ledger lacks src: $(ledger_snapshot "$wt")"; return; }
+  run_guard "$wt"
+  [ "$CODE" -eq 0 ] && pass "$label_a" || fail "$label_a" "orchestrator code=$CODE err=[$ERR]"
+
+  wt=$(new_named_parent)
+  write_spec "$wt" x-01-02-26.spec.md >/dev/null
+  run_guard "$wt"
+  [ "$CODE" -eq 2 ] && pass "$label_b" || fail "$label_b" "code=$CODE err=[$ERR]"
+}
+case69
+
+case70() {
+  local label="70: planner whose cwd is a second parent naming the first parent credits the first only"
+  local wt c wt2 spec h
+  wt=$(new_named_parent)
+  c="${wt%/.workflows/run}"
+  wt2=$(add_parent2 "$c" run2)
+  spec=$(write_spec "$wt" x-01-02-26.spec.md)
+  h=$(hash_of "$spec")
+  run_guard "$wt2" "$(bash_cmd_payload "$wt2" planner "cat $spec")"
+  [ "$CODE" -eq 0 ] || { fail "$label" "planner code=$CODE err=[$ERR]"; return; }
+  ledger_has "$wt" "ok $h $(abspath "$spec")" || { fail "$label" "W ledger lacks ok"; return; }
+  if grep -qF -- "$(abspath "$spec")" "$(ledger_of "$wt2")" 2>/dev/null; then
+    fail "$label" "W2 ledger mentions W's path"
+    return
+  fi
+  run_guard "$wt"
+  [ "$CODE" -eq 0 ] && pass "$label" || fail "$label" "orchestrator code=$CODE err=[$ERR]"
+}
+case70
+
+case71() {
+  local label="71: documenter from container naming a parent credits its docs change and plan-dir spec; orchestrator then exits 0"
+  local wt c docs plans spec
+  wt=$(new_named_parent)
+  c="${wt%/.workflows/run}"
+  docs=$(resolved_docs_dir "$wt")
+  plans=$(resolved_plans_dir "$wt")
+  mkdir -p "$docs" "$plans/x-01-02-26"
+  printf '# d\n' >"$docs/notes.md"
+  spec="$plans/x-01-02-26/spec.md"
+  printf '# s\n' >"$spec"
+  run_guard "$c" "$(bash_cmd_payload "$c" documenter "ls $wt/ && cat $spec")"
+  [ "$CODE" -eq 0 ] || { fail "$label" "documenter code=$CODE err=[$ERR]"; return; }
+  ledger_has "$wt" "ok $(hash_of "$docs/notes.md") $(abspath "$docs/notes.md")" || { fail "$label" "docs not credited: $(ledger_snapshot "$wt")"; return; }
+  ledger_has "$wt" "ok $(hash_of "$spec") $(abspath "$spec")" || { fail "$label" "spec not credited: $(ledger_snapshot "$wt")"; return; }
+  run_guard "$wt"
+  [ "$CODE" -eq 0 ] && pass "$label" || fail "$label" "orchestrator code=$CODE err=[$ERR]"
+}
+case71
+
+case72() {
+  local label="72: planner naming a parent with a modified product file exits 0 without a deny; orchestrator then exits 2 naming the file"
+  local wt c
+  wt=$(new_named_parent)
+  c="${wt%/.workflows/run}"
+  printf 'echo modified\n' >"$wt/agent-agnostic/hooks/some-file.sh"
+  run_guard "$c" "$(bash_cmd_payload "$c" planner "ls $wt")"
+  [ "$CODE" -eq 0 ] || { fail "$label" "planner code=$CODE err=[$ERR]"; return; }
+  if grep -q '^deny ' "$(ledger_of "$wt")" 2>/dev/null; then
+    fail "$label" "deny written by planner"
+    return
+  fi
+  run_guard "$wt"
+  [ "$CODE" -eq 2 ] || { fail "$label" "orchestrator code=$CODE err=[$ERR]"; return; }
+  case "$ERR" in *some-file.sh*) pass "$label" ;; *) fail "$label" "stderr lacks product file: [$ERR]" ;; esac
+}
+case72
+
+case73() {
+  local label="73: a deny left by the orchestrator survives a planner credit pass from the container"
+  local wt c spec
+  wt=$(new_named_parent)
+  c="${wt%/.workflows/run}"
+  spec=$(write_spec "$wt" x-01-02-26.spec.md)
+  run_guard "$wt"
+  [ "$CODE" -eq 2 ] || { fail "$label" "first orchestrator code=$CODE err=[$ERR]"; return; }
+  run_guard "$c" "$(bash_cmd_payload "$c" planner "cat $spec")"
+  [ "$CODE" -eq 0 ] || { fail "$label" "planner code=$CODE err=[$ERR]"; return; }
+  run_guard "$wt"
+  [ "$CODE" -eq 2 ] && pass "$label" || fail "$label" "second orchestrator code=$CODE err=[$ERR]"
+}
+case73
+
+case74() {
+  local label="74: orchestrator payload from the container naming a parent denies its spec change; a later planner call does not clear it"
+  local wt c spec h
+  wt=$(new_named_parent)
+  c="${wt%/.workflows/run}"
+  spec=$(write_spec "$wt" y-01-02-26.spec.md)
+  h=$(hash_of "$spec")
+  run_guard "$c" "$(bash_cmd_payload "$c" "" "cat $spec")"
+  [ "$CODE" -eq 2 ] || { fail "$label" "orchestrator-from-C code=$CODE err=[$ERR]"; return; }
+  ledger_has "$wt" "deny $h $(abspath "$spec")" || { fail "$label" "ledger lacks deny: $(ledger_snapshot "$wt")"; return; }
+  run_guard "$c" "$(bash_cmd_payload "$c" planner "cat $spec")"
+  [ "$CODE" -eq 0 ] || { fail "$label" "planner code=$CODE err=[$ERR]"; return; }
+  run_guard "$wt"
+  [ "$CODE" -eq 2 ] && pass "$label" || fail "$label" "final orchestrator code=$CODE err=[$ERR]"
+}
+case74
+
+case75() {
+  local label="75: builder, coder, contract-tester and committee payloads from the container naming a parent leave its ledger untouched"
+  local wt c role before after
+  wt=$(new_named_parent)
+  c="${wt%/.workflows/run}"
+  write_spec "$wt" x-01-02-26.spec.md >/dev/null
+  printf 'echo modified\n' >"$wt/agent-agnostic/hooks/some-file.sh"
+  for role in builder coder contract-tester committee; do
+    before=$(ledger_snapshot "$wt")
+    run_guard "$c" "$(bash_cmd_payload "$c" "$role" "cat $wt/agent-agnostic/hooks/some-file.sh")"
+    [ "$CODE" -eq 0 ] || { fail "$label ($role)" "code=$CODE err=[$ERR]"; return; }
+    after=$(ledger_snapshot "$wt")
+    [ "$before" = "$after" ] || { fail "$label ($role)" "ledger changed"; return; }
+  done
+  pass "$label"
+}
+case75
+
+case76() {
+  local label_a="76a: naming a different parent does not credit this one"
+  local label_b="76b: \$HOME/... form credits"
+  local label_c="76c: ~/... form credits"
+  local label_d="76d: escaped double quotes around the path credit"
+  local label_e="76e: payload without tool_input behaves as before (exit 0, ledger unchanged)"
+  local wt c wt2 spec h home rel before
+  wt=$(new_named_parent)
+  c="${wt%/.workflows/run}"
+  wt2=$(add_parent2 "$c" run2)
+  spec=$(write_spec "$wt" x-01-02-26.spec.md)
+  h=$(hash_of "$spec")
+  run_guard "$c" "$(bash_cmd_payload "$c" planner "cat $wt2/file")"
+  if ledger_has "$wt" "ok $h $(abspath "$spec")"; then
+    fail "$label_a" "W credited"
+  else
+    run_guard "$wt"
+    [ "$CODE" -eq 2 ] && pass "$label_a" || fail "$label_a" "orchestrator code=$CODE err=[$ERR]"
+  fi
+
+  wt=$(new_named_parent)
+  c="${wt%/.workflows/run}"
+  spec=$(write_spec "$wt" x-01-02-26.spec.md)
+  h=$(hash_of "$spec")
+  home=$(dirname "$c")
+  rel="${wt#"$home"/}"
+  HOME="$home" run_guard "$c" "$(bash_cmd_payload "$c" planner "cat \$HOME/$rel/x")"
+  ledger_has "$wt" "ok $h $(abspath "$spec")" && pass "$label_b" || fail "$label_b" "CODE=$CODE err=[$ERR] ledger: $(ledger_snapshot "$wt")"
+
+  wt=$(new_named_parent)
+  c="${wt%/.workflows/run}"
+  spec=$(write_spec "$wt" x-01-02-26.spec.md)
+  h=$(hash_of "$spec")
+  home=$(dirname "$c")
+  rel="${wt#"$home"/}"
+  HOME="$home" run_guard "$c" "$(bash_cmd_payload "$c" planner "cat ~/$rel/x")"
+  ledger_has "$wt" "ok $h $(abspath "$spec")" && pass "$label_c" || fail "$label_c" "CODE=$CODE err=[$ERR] ledger: $(ledger_snapshot "$wt")"
+
+  wt=$(new_named_parent)
+  c="${wt%/.workflows/run}"
+  spec=$(write_spec "$wt" x-01-02-26.spec.md)
+  h=$(hash_of "$spec")
+  run_guard "$c" "$(bash_cmd_payload "$c" planner "echo \\\"$wt/x\\\"")"
+  ledger_has "$wt" "ok $h $(abspath "$spec")" && pass "$label_d" || fail "$label_d" "CODE=$CODE err=[$ERR] ledger: $(ledger_snapshot "$wt")"
+
+  wt=$(new_named_parent)
+  c="${wt%/.workflows/run}"
+  write_spec "$wt" x-01-02-26.spec.md >/dev/null
+  before=$(ledger_snapshot "$wt")
+  run_guard "$c" "$(bash_payload "$c" planner)"
+  if [ "$CODE" -eq 0 ] && [ "$before" = "$(ledger_snapshot "$wt")" ]; then
+    pass "$label_e"
+  else
+    fail "$label_e" "code=$CODE err=[$ERR]"
+  fi
+}
+case76
+
+case77() {
+  local label="77: all existing cases (including case 19, shared helpers byte-identical) still pass"
+  [ "$FAIL_BEFORE_NEW" -eq 0 ] && pass "$label" || fail "$label" "$FAIL_BEFORE_NEW failures before the new cases"
+}
+case77
+
 # ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------

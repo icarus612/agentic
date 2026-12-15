@@ -23,6 +23,9 @@
 #   Plans/docs ledger: verdicts stick to (hash, path); planner/documenter `src`
 #   lines are inherited under plans_root; Write-family payloads only credit it.
 
+#   A Bash command that names another run parent worktree by path also scans it: planner
+#   and documenter calls only credit the ledger there; an orchestrator call judges it fully.
+
 #   Cheap and safe to run often: no run found, or `git status` itself
 #   fails (not a repo, git missing), both fail OPEN (exit 0) rather than
 #   deny — this hook only ever blocks on an actual product-file diff inside
@@ -267,25 +270,18 @@ case "$tool_name" in
     ;;
 esac
 
-marked=""; is_lane=0
-if marked=$(find_parent_worktree "$cwd"); then
-  is_lane=0
-elif marked=$(find_lane_root "$cwd"); then
-  is_lane=1
-else
-  exit 0
-fi
-[ -n "$marked" ] || exit 0
-role=$(resolve_role "$marked" "$is_lane" "$agent_type")
+denied=0
+report_text=""
 
-status=$(git -C "$marked" status --porcelain -uall 2>/dev/null) || exit 0
-[ -n "$status" ] || exit 0
-
-set_roots
-
-offenders=()
-ledger_offenders=()
-while IFS= read -r line; do
+# scan_root <marked> <is-lane> <full|credit> <named: 0|1>   ($role already set)
+scan_root() {
+  marked="$1"; is_lane="$2"
+  local mode="$3" named="$4" status line path plen abs in_plans hash
+  local offenders=() ledger_offenders=()
+  status=$(git -C "$marked" status --porcelain -uall 2>/dev/null) || return 0
+  [ -n "$status" ] || return 0
+  set_roots
+  while IFS= read -r line; do
   [ -n "$line" ] || continue
   path="${line:3}"
   case "$path" in
@@ -297,6 +293,15 @@ while IFS= read -r line; do
   fi
   [ -n "$path" ] || continue
   abs=$(realpath -m -- "$marked/$path" 2>/dev/null || printf '%s/%s' "$marked" "$path")
+  if [ "$mode" = credit ]; then
+    if in_ledger_scope "$abs"; then
+      hash=$(content_hash "$marked/$path")
+      if [ -z "$(ledger_verdict "$hash" "$abs")" ] && role_allows "$abs"; then
+        record_ok "$hash" "$abs"
+      fi
+    fi
+    continue
+  fi
   in_plans=0
   if [ "$is_lane" = 0 ] && in_ledger_scope "$abs"; then
     in_plans=1
@@ -327,11 +332,17 @@ while IFS= read -r line; do
   fi
   [ "$in_plans" = 1 ] && printf 'deny %s %s\n' "$hash" "$abs" >>"$ledger" 2>/dev/null
   offenders+=("$abs")
-done <<< "$status"
+  done <<< "$status"
 
-[ "${#offenders[@]}" -eq 0 ] && exit 0
+  [ "${#offenders[@]}" -eq 0 ] && return 0
+  denied=1
+  report_text+="$(emit_report "$named")"$'\n'
+  return 0
+}
 
-{
+emit_report() { # <named: 0|1>; reads scan_root's locals
+  local o
+  [ "$1" = 1 ] && echo "parent-tree-guard: named parent worktree $marked judged as role: $role"
   for o in "${offenders[@]}"; do
     echo "parent-tree-guard: DENIED — product file changed in the run's parent worktree: $o"
   done
@@ -362,5 +373,70 @@ done <<< "$status"
       echo "parent-tree-guard: the orchestrator writes only this run's own gate reports ('*-review.md' or 'sync-report.md' under the plans dir); revert the change(s) above."
       ;;
   esac
-} >&2
+}
+
+# names_path <command> <abs-path>: abs, ~/ or $HOME/ form, ending at a path boundary
+names_path() {
+  local cmd="$1" abs="$2" form rest after next forms=()
+  forms=("$abs")
+  if [ -n "${HOME:-}" ] && [[ "$abs" == "$HOME"/* ]]; then
+    forms+=("~/${abs#"$HOME"/}" "\$HOME/${abs#"$HOME"/}")
+  fi
+  for form in "${forms[@]}"; do
+    rest="$cmd"
+    while [[ "$rest" == *"$form"* ]]; do
+      after="${rest#*"$form"}"
+      next="${after:0:1}"
+      case "$next" in
+        "" | / | [[:space:]] | '"' | "'" | ';' | '|' | '&' | ')' | '<' | '>' | '\') return 0 ;;
+      esac
+      rest="$after"
+    done
+  done
+  return 1
+}
+
+scan_named_parents() {
+  local command line w mode
+  command=$(printf '%s' "$payload" | python3 -c 'import json,sys; sys.stdout.write(json.load(sys.stdin)["tool_input"]["command"])' 2>/dev/null) || return 0
+  [ -n "$command" ] || return 0
+  while IFS= read -r line; do
+    case "$line" in "worktree "*) ;; *) continue ;; esac
+    w="${line#worktree }"
+    [ "$w" != "$cwd_marked" ] || continue
+    [ "$(dae_worktree_kind "$w")" = "parent" ] || continue
+    names_path "$command" "$w" || continue
+    role=$(resolve_role "$w" 0 "$agent_type")
+    case "$role" in
+      planner | documenter) mode=credit ;;
+      orchestrator)
+        [ -z "$agent_type" ] || continue
+        mode=full
+        ;;
+      *) continue ;;
+    esac
+    scan_root "$w" 0 "$mode" 1
+  done < <(git -C "$cwd" worktree list --porcelain 2>/dev/null)
+}
+
+cwd_marked=""
+if marked=$(find_parent_worktree "$cwd"); then
+  is_lane=0
+elif marked=$(find_lane_root "$cwd"); then
+  is_lane=1
+else
+  marked=""
+fi
+if [ -n "$marked" ]; then
+  cwd_marked="$marked"
+  role=$(resolve_role "$marked" "$is_lane" "$agent_type")
+  scan_root "$marked" "$is_lane" full 0
+fi
+
+if [ "$tool_name" = "Bash" ] && command -v python3 >/dev/null 2>&1; then
+  scan_named_parents
+fi
+
+[ "$denied" = 1 ] || exit 0
+printf '%s' "$report_text" >&2
 exit 2
