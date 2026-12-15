@@ -16,15 +16,15 @@
 ## Phase syllabus
 
 - [ ] Phase 1: Lane notes folder
-  - [ ] 1.1: `scope-writes.sh` lets the bound builder write `notes/<lane-id>/`        (lane 1)
-  - [ ] 1.2: `lane-artifact-shell-guard.sh` denies shell writes to `notes/`            (lane 2)
-  - [ ] 1.3: `run-artifacts`, `builder.md` and `build-dispatch.md` name the folder     (lane 1, after: 1.1)
+  - [x] 1.1: `scope-writes.sh` lets the bound builder write `notes/<lane-id>/`        (lane 1)
+  - [x] 1.2: `lane-artifact-shell-guard.sh` denies shell writes to `notes/`            (lane 2)
+  - [x] 1.3: `run-artifacts`, `builder.md` and `build-dispatch.md` name the folder     (lane 1, after: 1.1)
 - [ ] Phase 2: Planner false positive in `parent-tree-guard.sh`
-  - [ ] 2.1: Scan run parents named in the Bash command, credit-only for planner and documenter (lane 3)
+  - [x] 2.1: Scan run parents named in the Bash command, credit-only for planner and documenter (lane 3)
 - [ ] Phase 3: Integration
-  - [ ] 3.1: Affected-only verification of this run                                    (after: 1.2, 1.3, 2.1)
+  - [x] 3.1: Affected-only verification of this run                                    (after: 1.2, 1.3, 2.1)
 - [ ] Phase 4: Record
-  - [ ] 4.1: Docs-root pages and changelog                                             (after: 3.1)
+  - [x] 4.1: Docs-root pages and changelog                                             (after: 3.1)
 
 ## Goal & scope
 
