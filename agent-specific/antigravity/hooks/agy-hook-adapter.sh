@@ -173,14 +173,6 @@ def main():
     run_dir = find_run_dir([tool_input.get("file_path", ""), cwd])
     record_session(conv_id, transcript_path, cwd, run_dir)
 
-    if (
-        event == "PostToolUse"
-        and data.get("error")
-        and os.path.basename(raw_hook) == "workflow-dev-server.sh"
-        and "--hook-post-failure" not in hook_args
-    ):
-        hook_args = ["--hook-post-failure", *hook_args]
-
     translated = {
         "hook_event_name": event,
         "cwd": cwd,

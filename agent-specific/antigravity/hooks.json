@@ -24,32 +24,6 @@
       }
     ]
   },
-  "workflow-dev-server": {
-    "PreToolUse": [
-      {
-        "matcher": "run_command",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/workflow-dev-server.sh --hook-pre-remove",
-            "timeout": 30
-          }
-        ]
-      }
-    ],
-    "PostToolUse": [
-      {
-        "matcher": "run_command",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/workflow-dev-server.sh",
-            "timeout": 90
-          }
-        ]
-      }
-    ]
-  },
   "bash-guards": {
     "PreToolUse": [
       {
