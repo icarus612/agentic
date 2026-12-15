@@ -169,11 +169,6 @@
             "type": "command",
             "command": "~/.claude/hooks/guard-run.sh ~/.claude/hooks/lane-artifact-shell-guard.sh",
             "timeout": 30
-          },
-          {
-            "type": "command",
-            "command": "~/.claude/hooks/guard-run.sh ~/.claude/hooks/workflow-dev-server.sh --hook-pre-remove",
-            "timeout": 30
           }
         ]
       },
@@ -254,11 +249,6 @@
           },
           {
             "type": "command",
-            "command": "~/.claude/hooks/workflow-dev-server.sh",
-            "timeout": 90
-          },
-          {
-            "type": "command",
             "command": "~/.claude/hooks/guard-audit.sh",
             "timeout": 30
           }
@@ -318,18 +308,6 @@
             "type": "command",
             "command": "~/.claude/hooks/guard-audit.sh",
             "timeout": 30
-          }
-        ]
-      }
-    ],
-    "PostToolUseFailure": [
-      {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.claude/hooks/workflow-dev-server.sh --hook-post-failure",
-            "timeout": 90
           }
         ]
       }

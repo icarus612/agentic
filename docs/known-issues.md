@@ -173,21 +173,25 @@ worktree's removal to the termination of the agents working in it.
 Open: whether TaskStop on a builder also stops its running packet agents is unobserved (post-landing
 check). The Write backstop does not cover shell writes outside a marked linked parent.
 
-## workflow-dev-server hook limits
+## `resolve-config.sh` unicode-escape decoding is tested with mawk only
 
-**Limitation.** From `generic-dev-server-hook` (2026-11-22), reduced by `backlog-triage-12-14-26`;
-see [`workflow-dev-server.md`](workflow-dev-server.md). Still open:
+**Limitation.** `resolve-config.sh` decodes `\uXXXX` escapes with `awk`, verified under mawk only
+(gawk is not installed on the dev machine).
 
-- `setsid`, `ps -o lstart` and the `lsof` cwd fallback are unverified on macOS.
-- `resolve-config.sh` decodes `\uXXXX` escapes with `awk`, verified under mawk only (gawk is not
-  installed on the dev machine).
-- No live Claude Code session has confirmed that Bash events dispatch to the wired entries, or that
-  the new `PostToolUseFailure` entry fires on a failing Bash call (post-landing check).
+**Source.** `agent-agnostic/hooks/resolve-config.sh`.
 
-**Source.** `agent-agnostic/hooks/workflow-dev-server.sh`, `agent-agnostic/hooks/resolve-config.sh`.
+**Status.** No plan.
 
-**Status.** No plan. Follow-up F1: migrate mythic-made onto this hook (separate run in that repo).
-F2 (Antigravity wiring) is done.
+## Follow-up idea: a generic absence check for `hooks.json`
+
+**Limitation.** `tests/agy-hook-adapter.test.sh` proves the removed dev-server hook is gone with a
+split-literal absence check. Code review of `remove-dev-server-hook` (non-blocking) suggested
+replacing it with a check that every `hooks.json` command names an existing script, which would
+catch any dangling wiring, not just this one. Not taken in that run.
+
+**Source.** `tests/agy-hook-adapter.test.sh`, `agent-specific/antigravity/hooks.json`.
+
+**Status.** Idea only; no plan.
 
 ## `shellcheck` is not installed on the dev machine
 
@@ -300,7 +304,6 @@ Spec S13's allow clause is therefore only partly met.
 - TaskStop cascade (S28): whether stopping a builder stops its packet agents.
 - Warning rendering (S10): the `[!WARNING]` alert is yellow in VS Code's markdown preview, and the `plan-gate-warning.sh` system message is yellow in the terminal.
 - Guard audit (S29): a real `PreToolUse` payload carries `tool_use_id`.
-- Dev server dispatch (S33): a Bash `pnpm dev` in a workflow worktree registers, and a failing Bash call triggers the `PostToolUseFailure` sweep.
 
 **Status.** Listed in the plan's `## Post-landing checks`; `cleanup-merged` shows them after the merge. User steps: install `shellcheck`; reword the two agentic entries in the live `~/.claude/settings.json` `autoMode.soft_deny` that describe the push-main skill (`sync-install.sh` cannot delete install-only keys); update the two auto-memory notes that describe push-main.
 
