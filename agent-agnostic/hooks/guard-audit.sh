@@ -27,6 +27,8 @@ fi
 reported=0
 for file in "${files[@]}"; do
   [[ -f $file && ${file##*/} != timeouts.log ]] || continue
+  # A sweep without tool_use_id must not report guards still running in another agent of the session.
+  [[ -z $tool_use_id && -n $(find "$file" -newermt "-${GUARD_AUDIT_GRACE_SECONDS:-120} seconds" 2>/dev/null) ]] && continue
   lines=()
   ended=" "
   while IFS= read -r line; do

@@ -144,6 +144,7 @@ payload s8 t8 "c" | bash "$RUN" "$GUARDS/ok.sh" >"$OUT" 2>"$ERR"
 
 echo "case 9: Stop-style audit reports leftover once"
 payload s9 t9 "stuck-cmd" | timeout 1 bash "$RUN" "$GUARDS/slow.sh" >/dev/null 2>&1
+touch -d '5 minutes ago' "$AUDIT_ROOT/s9/t9"
 STOP='{"session_id":"s9","hook_event_name":"Stop"}'
 printf '%s' "$STOP" | bash "$AUDIT" >"$OUT" 2>"$ERR"
 rc=$?
@@ -164,6 +165,23 @@ check "10b unknown session exit 0" "$?"
 echo "case 11: missing session_id uses nosession dir"
 printf '{"tool_use_id":"t11","tool_input":{"command":"c"}}' | bash "$RUN" "$GUARDS/ok.sh" >"$OUT" 2>"$ERR"
 [ -f "$AUDIT_ROOT/nosession/t11" ]; check "11a nosession file" $?
+
+echo "case 12: Stop sweep skips a guard still in flight in another agent"
+payload s12 t12 "inflight-cmd" | timeout 1 bash "$RUN" "$GUARDS/slow.sh" >/dev/null 2>&1
+STOP12='{"session_id":"s12","hook_event_name":"Stop"}'
+printf '%s' "$STOP12" | bash "$AUDIT" >"$OUT" 2>"$ERR"
+check "12a fresh entry: Stop audit exit 0" "$?"
+[ ! -s "$OUT" ] && [ ! -s "$ERR" ]; check "12b fresh entry: Stop audit silent" $?
+! grep -q '^reported' "$AUDIT_ROOT/s12/t12"; check "12c fresh entry not marked reported" $?
+printf '%s' '{"session_id":"s12","tool_use_id":"t12"}' | bash "$AUDIT" >"$OUT" 2>"$ERR"
+rc=$?
+check "12d same entry by tool_use_id still reported" "$([ "$rc" -eq 2 ] && echo 0 || echo 1)" "rc=$rc"
+payload s12 t12b "late-cmd" | timeout 1 bash "$RUN" "$GUARDS/slow.sh" >/dev/null 2>&1
+touch -d '5 minutes ago' "$AUDIT_ROOT/s12/t12b"
+printf '%s' "$STOP12" | bash "$AUDIT" >"$OUT" 2>"$ERR"
+rc=$?
+check "12e aged entry: Stop audit exit 2" "$([ "$rc" -eq 2 ] && echo 0 || echo 1)" "rc=$rc"
+grep -q 'late-cmd' "$OUT"; check "12f aged entry named" $?
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
