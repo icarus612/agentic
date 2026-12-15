@@ -326,10 +326,6 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   `gh pr create --draft` succeed, and the `finalize` confirmation only after
   `gh pr ready` succeeds. `builder.md` tells builders to prove a red run with a
   temporary WIP commit, never a bare `git stash`.
-- `workflow-dev-server.sh` (`PreToolUse` `--hook-pre-remove` and `PostToolUse`,
-  both on Bash, no `if`) starts the project's dev server for a build worktree
-  and stops it on removal, with a registry-backed orphan sweep. Inert unless
-  `CLAUDE_DEV_SERVER_CMD` is set. See [`workflow-dev-server.md`](workflow-dev-server.md).
 - `smart-test.sh` (`settings.json`) is configured by env:
   `CLAUDE_HOOKS_TEST_TIMEOUT` (seconds, default 300, `0` disables) kills a
   hung run's process group with TERM, then KILL after

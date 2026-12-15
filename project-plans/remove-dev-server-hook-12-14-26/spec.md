@@ -38,18 +38,23 @@ Context: during run E's plan gate (mythic-made shared-dev-server-12-14-26), the 
 
 | ID | Spec | Status |
 |----|------|--------|
-| S1 | `agent-agnostic/hooks/workflow-dev-server.sh` no longer exists in the repo. | `open` |
-| S2 | `agent-specific/claude/settings.json` parses as JSON and has no hook entry that names `workflow-dev-server`: the PreToolUse `guard-run.sh … --hook-pre-remove` entry, the PostToolUse Bash entry and the PostToolUseFailure `--hook-post-failure` entry are gone, the then-empty `PostToolUseFailure` key is gone, and every other hook entry is unchanged. | `open` |
-| S3 | `agent-specific/antigravity/hooks.json` parses as JSON and has no `workflow-dev-server` group; its other nine groups are unchanged; no file under `agent-specific/antigravity/` names the hook. | `open` |
-| S4 | `tests/workflow-dev-server.test.sh` is deleted, and `tests/hook-registrations.test.sh` no longer expects any `workflow-dev-server` entry and passes. | `open` |
-| S5 | The Antigravity adapter's generic contract cases (payload translation, cwd lift, argument forwarding) survive in a test file that does not name the removed hook, and that test passes; the dev-server-specific cases are gone. | `open` |
-| S6 | `agent-agnostic/hooks/resolve-config.sh` is byte-identical to the base (it has no `CLAUDE_DEV_SERVER_*` handling; its generic env parsing stays), and `tests/resolve-config-precedence.test.sh` cases 21 and 28 use a neutral key name and pass. | `open` |
-| S7 | `agent-agnostic/hooks/README.md` has no `workflow-dev-server.sh` section and no `CLAUDE_DEV_SERVER_*` config table, and `agent-agnostic/AGENTS.md` does not mention the hook. | `open` |
-| S8 | Under the docs root, `docs/workflow-dev-server.md` is deleted; the `docs/README.md` map row, the `docs/pipeline.md` bullet, the `docs/known-issues.md` "workflow-dev-server hook limits" entry and its S33 post-landing bullet are removed; the generic `resolve-config.sh` mawk-only limit is kept as its own entry; `docs/changelog` gets a new entry while its existing lines stay unchanged. | `open` |
-| S9 | `git grep -n -I -e workflow-dev-server -e CLAUDE_DEV_SERVER` over the whole repo (including `tool-based/`) returns no hit outside `project-plans/completed/`, `docs/changelog` and this run's own plan and spec, with the grep's exit status checked and a positive control that hits. | `open` |
-| S10 | The plan's Post-landing checks give exact steps that (a) remove both install copies of the script through a range sync, (b) remove the live `~/.claude/settings.json` `PostToolUseFailure` entry the settings merge cannot delete, and (c) list and stop any still-running server recorded in a `.artifacts/dev-server.pid` file. | `open` |
+| S1 | `agent-agnostic/hooks/workflow-dev-server.sh` no longer exists in the repo. | `met` |
+| S2 | `agent-specific/claude/settings.json` parses as JSON and has no hook entry that names `workflow-dev-server`: the PreToolUse `guard-run.sh … --hook-pre-remove` entry, the PostToolUse Bash entry and the PostToolUseFailure `--hook-post-failure` entry are gone, the then-empty `PostToolUseFailure` key is gone, and every other hook entry is unchanged. | `met` |
+| S3 | `agent-specific/antigravity/hooks.json` parses as JSON and has no `workflow-dev-server` group; its other nine groups are unchanged; no file under `agent-specific/antigravity/` names the hook. | `met` |
+| S4 | `tests/workflow-dev-server.test.sh` is deleted, and `tests/hook-registrations.test.sh` no longer expects any `workflow-dev-server` entry and passes. | `met` |
+| S5 | The Antigravity adapter's generic contract cases (payload translation, cwd lift, argument forwarding) survive in a test file that does not name the removed hook, and that test passes; the dev-server-specific cases are gone. | `met` |
+| S6 | `agent-agnostic/hooks/resolve-config.sh` is byte-identical to the base (it has no `CLAUDE_DEV_SERVER_*` handling; its generic env parsing stays), and `tests/resolve-config-precedence.test.sh` cases 21 and 28 use a neutral key name and pass. | `met` |
+| S7 | `agent-agnostic/hooks/README.md` has no `workflow-dev-server.sh` section and no `CLAUDE_DEV_SERVER_*` config table, and `agent-agnostic/AGENTS.md` does not mention the hook. | `met` |
+| S8 | Under the docs root, `docs/workflow-dev-server.md` is deleted; the `docs/README.md` map row, the `docs/pipeline.md` bullet, the `docs/known-issues.md` "workflow-dev-server hook limits" entry and its S33 post-landing bullet are removed; the generic `resolve-config.sh` mawk-only limit is kept as its own entry; `docs/changelog` gets a new entry while its existing lines stay unchanged. | `met` |
+| S9 | `git grep -n -I -e workflow-dev-server -e CLAUDE_DEV_SERVER` over the whole repo (including `tool-based/`) returns no hit outside `project-plans/completed/`, `docs/changelog` and this run's own plan and spec, with the grep's exit status checked and a positive control that hits. | `met` |
+| S10 | The plan's Post-landing checks give exact steps that (a) remove both install copies of the script through a range sync, (b) remove the live `~/.claude/settings.json` `PostToolUseFailure` entry the settings merge cannot delete, and (c) list and stop any still-running server recorded in a `.artifacts/dev-server.pid` file. | `met` |
 
 ## Rounds
 
 | Date | Change | Result |
 |------|--------|--------|
+| 12-14-26 | Record 12-14-26: S1-S7 | met on l1-exit.md evidence: hook script, settings and hooks.json wiring, tests, hooks README and AGENTS index removed; hook-registrations 121/0, agy-hook-adapter 8/0, resolve-config-precedence 61/0, spec-format 21/0; resolve-config.sh diff vs main empty |
+| 12-14-26 | Record 12-14-26: S8 | met: docs/workflow-dev-server.md deleted; README row, pipeline bullet, known-issues entry and S33 bullet removed; mawk-only limit kept as own entry; suite count 76; new changelog entry, old lines untouched |
+| 12-14-26 | Record 12-14-26: S9 repo-wide grep after docs edit | met: git grep -n -I -e workflow-dev-server -e CLAUDE_DEV_SERVER outside project-plans and docs/changelog printed nothing, exit 1; positive control: docs/changelog still hits (3 lines) |
+| 12-14-26 | Record 12-14-26: S10 post-landing items | met on plan text: Post-landing checks give range sync, live ~/.claude/settings.json PostToolUseFailure hand removal, stray .artifacts/dev-server.pid server stop. Items themselves are POST-LANDING, run after merge, not done in this run |
+| 12-14-26 | Record 12-14-26: reviews | plan-review r1 tentative; code-review r1 tentative, 2 non-blocking findings; hooks.json-command-exists absence-check idea recorded in docs/known-issues.md, not taken |

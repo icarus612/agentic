@@ -12,16 +12,16 @@
 
 ## Phase syllabus
 - [ ] Phase 1: Unwire and delete the hook
-  - [ ] 1.1: Remove the Claude settings wiring and its registration-test rows
-  - [ ] 1.2: Remove the Antigravity wiring and keep the generic adapter test
-  - [ ] 1.3: Delete the hook script and its contract test      (after: 1.1, 1.2)
-  - [ ] 1.4: Neutral key in the resolve-config brace-value test cases
+  - [x] 1.1: Remove the Claude settings wiring and its registration-test rows
+  - [x] 1.2: Remove the Antigravity wiring and keep the generic adapter test
+  - [x] 1.3: Delete the hook script and its contract test      (after: 1.1, 1.2)
+  - [x] 1.4: Neutral key in the resolve-config brace-value test cases
 - [ ] Phase 2: Indexes
-  - [ ] 2.1: Hooks README section and the agent-agnostic AGENTS index      (after: 1.3)
+  - [x] 2.1: Hooks README section and the agent-agnostic AGENTS index      (after: 1.3)
 - [ ] Phase 3: Record
-  - [ ] 3.1: Docs root updates and changelog entry      (after: 2.1, 1.4)
+  - [x] 3.1: Docs root updates and changelog entry      (after: 2.1, 1.4)
 - [ ] Phase 4: Verify
-  - [ ] 4.1: Repo-wide trace sweep, affected tests, plan and hygiene checks      (after: 3.1)
+  - [x] 4.1: Repo-wide trace sweep, affected tests, plan and hygiene checks      (after: 3.1)
 
 ## Goal & scope
 
