@@ -96,15 +96,15 @@ try:
 except Exception:
     tokens = cmd.split()
 
-TARGET = re.compile(r"(^|/)\.artifacts/(contracts/l\d+\.md|reports/l\d+-exit\.md|lanes/.+|(.*/)?confirmations/.+)$")
+TARGET = re.compile(r"(^|/)\.artifacts/(contracts/l\d+\.md|reports/l\d+-exit\.md|lanes/.+|notes/l\d+/.+|(.*/)?confirmations/.+)$")
 SEPARATORS = {"&&", "||", ";", "|", "&", "(", ")", ";;", "|&"}
 REDIRECTS = {">", ">>", ">|", "&>", "&>>", ">&"}
 WRAPPERS = {"sudo", "command", "env", "nohup", "exec", "time"}
 COPIERS = {"cp", "mv", "install", "ln", "rsync"}
 
 VAR_TARGET = re.compile(r"/(contracts/l\d+\.md|reports/l\d+-exit\.md)$")
-VAR_BROAD = re.compile(r"/(lanes/.+|confirmations/.+)$")
-VAR_BROAD_ARTIFACTS = re.compile(r"\.artifacts/(lanes/.+|confirmations/.+)$")
+VAR_BROAD = re.compile(r"/(lanes/.+|notes/l\d+/.+|confirmations/.+)$")
+VAR_BROAD_ARTIFACTS = re.compile(r"\.artifacts/(lanes/.+|notes/l\d+/.+|confirmations/.+)$")
 
 def is_target(tok):
     if TARGET.search(tok):
@@ -120,7 +120,7 @@ def is_target(tok):
 PLOG = re.compile(r"(^|/)\.artifacts/progress-log\.md$")
 VAR_PLOG = re.compile(r"/progress-log\.md$")
 TEXT_PLOG = re.compile(r"\.artifacts/progress-log\.md")
-TEXT_TARGET = re.compile(r"\.artifacts/(contracts/l\d+\.md|reports/l\d+-exit\.md|lanes/|(.*/)?confirmations/)")
+TEXT_TARGET = re.compile(r"\.artifacts/(contracts/l\d+\.md|reports/l\d+-exit\.md|lanes/|notes/|(.*/)?confirmations/)")
 
 def is_plog(tok):
     if PLOG.search(tok):
@@ -140,8 +140,8 @@ def write_deny(path, resolved=None):
     shown = path if resolved is None else path + " (resolves to " + resolved + ")"
     sys.stderr.write(
         "lane-artifact-shell-guard: BLOCKED - shell write to lane artifact: " + shown + "\n\n"
-        "Lane contracts, exit reports and bindings are not written from the shell.\n"
-        "Write the contract/exit report with the Write tool at the absolute path you were\n"
+        "Lane contracts, exit reports, bindings and hand-off notes are not written from the shell.\n"
+        "Write the contract, exit report or hand-off note with the Write tool at the absolute path you were\n"
         "handed; scope-writes.sh checks it against your lane binding.\n")
     sys.exit(2)
 
