@@ -48,7 +48,7 @@ lane-id: l<n>
 run-dir: <absolute run dir>
 ```
 
-The builder writes its two lane files with the **Write tool** (never the shell — `lane-artifact-shell-guard.sh` denies shell writes to them) at these absolute paths: `<run-dir>/contracts/l<n>.md` and `<run-dir>/reports/l<n>-exit.md`.
+The builder writes its two lane files with the **Write tool** (never the shell — `lane-artifact-shell-guard.sh` denies shell writes to them) at these absolute paths: `<run-dir>/contracts/l<n>.md` and `<run-dir>/reports/l<n>-exit.md`. Its hand-off notes go in `<run-dir>/notes/l<n>/` (Write tool, shell writes denied).
 
 **You launch builders yourself, in the background** (the orchestrator's own `Agent` call, `run_in_background`). On such a launch the PostToolUse hook `lane-bind-on-launch.sh` reads the two own-line fields and binds the new agent id to the lane automatically. If the hook failed to bind (exit 2 from `lane-bind-on-launch.sh`, no `<run-dir>/lanes/l<n>.agent`), bind manually from the main session: `lane-bind.sh <run-dir> l<n> <agentId>`. A launch missing the own-line `lane-id:`/`run-dir:` is denied by `builder-launch-guard.sh`; fix it by relaunching with the two lines, not by manual binding. Record the bound agent id in the progress log's lane row.
 
