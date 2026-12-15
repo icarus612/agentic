@@ -576,6 +576,25 @@ allow "G4d python3 missing script file" "python3 $PYD/missing.py"
 allow "G4e python3 -c writes /tmp file" "python3 -c 'open(\"/tmp/x.txt\",\"w\").write(\"x\")'"
 allow "G4f node -e harmless" "node -e 'console.log(1)'"
 
+# --- notes/ ---
+N="/w/run/.artifacts/notes/l1/a.md"
+
+fdeny "H1a redirect into notes" "echo x > $N"
+fdeny "H1b append into notes" "echo x >> $N"
+fdeny "H1c tee into notes" "echo x | tee $N"
+fdeny "H1d cp into notes" "cp f $N"
+fdeny "H1e sed -i on notes" "sed -i s/a/b/ $N"
+fdeny "H1f var path redirect into notes" 'printf x > "$R/.artifacts/notes/l1/a.md"'
+fdeny "H1g python3 -c open write notes" "python3 -c \"open('.artifacts/notes/l1/a','w')\""
+fdeny "H1h python3 heredoc naming notes" "python3 - <<EOF${NL}open(\".artifacts/notes/l1/a\",\"w\").write(\"x\")${NL}EOF"
+
+fallow "H2a cat notes" "cat $N"
+fallow "H2b ls notes dir" "ls /w/run/.artifacts/notes/"
+fallow "H2c grep -r notes dir" "grep -r x /w/run/.artifacts/notes/l1"
+
+fallow "H3a redirect to TMP notes path" 'echo x > "$TMP/notes/x"'
+fallow "H3b tee to TMP notes path" 'echo x | tee "$TMP/notes/x"'
+
 echo "$TOTAL_PASS passed, $TOTAL_FAIL failed"
 [ "$TOTAL_FAIL" -eq 0 ] || exit 1
 exit 0
