@@ -179,12 +179,9 @@ branch comes from the resolved `CLAUDE_BASE_BRANCH`, and it denies direct
 pushes to the base, `main`, and `dev`), `guard-run.sh` (wraps every
 `PreToolUse` guard and records begin/end markers per tool call),
 `guard-audit.sh` (`PostToolUse` and `Stop` — reports a guard that began but
-never ended, i.e. was killed by its timeout and failed open),
+never ended, i.e. was killed by its timeout and failed open), and
 `plan-gate-warning.sh` (`PreToolUse` on `AskUserQuestion` — prints a warning
-at the plan gate when the plan edits guard hooks; never blocks), and
-`workflow-dev-server.sh` (`PreToolUse` and `PostToolUse` on `Bash`, unscoped;
-starts the project's own dev server per build worktree and stops it on
-removal, inert without `CLAUDE_DEV_SERVER_CMD`). Configured by
+at the plan gate when the plan edits guard hooks; never blocks). Configured by
 `CLAUDE_HOOKS_*` env vars — see [`hooks/README.md`](hooks/README.md).
 
 **Helpers** — invoked explicitly, never wired: `workflow-setup.sh` (worktrees:

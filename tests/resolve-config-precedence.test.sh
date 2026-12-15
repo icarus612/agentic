@@ -782,8 +782,8 @@ expect_val() {
 c21_home=$(new_home)
 c21_root=$(new_root)
 write_raw_settings "$c21_home/.claude/settings.json" \
-  '{"env":{"CLAUDE_DEV_SERVER_CMD":"serve --port {port}","OTHER":"x"}}'
-run_resolve "$c21_home" CLAUDE_DEV_SERVER_CMD --root "$c21_root"
+  '{"env":{"CLAUDE_TEST_BRACE_VALUE":"serve --port {port}","OTHER":"x"}}'
+run_resolve "$c21_home" CLAUDE_TEST_BRACE_VALUE --root "$c21_root"
 expect_val "21a: value with braces and spaces resolves" "serve --port {port}"
 run_resolve "$c21_home" OTHER --root "$c21_root"
 expect_val "21b: sibling key after brace-bearing value resolves" "x"
@@ -869,9 +869,9 @@ expect_val "27i: key after decoded and malformed escapes still resolves" "ok"
 c28_home=$(new_home)
 c28_root=$(new_root)
 mkdir -p "$c28_home/.claude"
-if jq '. + {env: {CLAUDE_DEV_SERVER_CMD: "serve --port {port}"}}' \
+if jq '. + {env: {CLAUDE_TEST_BRACE_VALUE: "serve --port {port}"}}' \
   "$REPO_ROOT/agent-specific/claude/settings.json" >"$c28_home/.claude/settings.json" 2>/dev/null; then
-  run_resolve "$c28_home" CLAUDE_DEV_SERVER_CMD --root "$c28_root"
+  run_resolve "$c28_home" CLAUDE_TEST_BRACE_VALUE --root "$c28_root"
   expect_val "28: real agent-specific/claude/settings.json plus env block resolves injected key" "serve --port {port}"
 else
   fail "28: fixture precondition -- jq built fixture from real settings.json" "jq failed"
