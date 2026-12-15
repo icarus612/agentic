@@ -314,11 +314,3 @@ Spec S13's allow clause is therefore only partly met.
 **Fix idea.** The planner keeps live-proof clauses out of spec rows, or the rows name only test-provable behavior.
 
 **Status.** Closed for this plan; the planner-side fix has no plan.
-
-## `guard-audit.sh` reports false "GUARD TIMED OUT" for guards in other agents
-
-**Limitation.** When an agent's turn ends, the `Stop` sweep of `guard-audit.sh` has no `tool_use_id`, so it scans every guard entry for the session. Background agents share the `session_id`, so a guard still running in another agent is reported as timed out. Seen four times on 12-14-26: `gh pr view`, `ls`, `git merge` (daedalus-games) and `workflow-setup.sh`; other agents were running each time.
-
-**Fix idea.** The sweep with no `tool_use_id` skips entries younger than the guard timeout (120s).
-
-**Status.** The diagnosis is likely but unverified. No plan.
