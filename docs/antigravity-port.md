@@ -12,3 +12,5 @@ All Antigravity-specific runtime wiring lives under `agent-specific/antigravity/
 - **`agent-specific/antigravity/hooks.json`**: Wires `SessionStart`, `PreToolUse` (`run_command`, `write_file|edit_file` + IDE write names, `invoke_subagent`, and `ask_question` for `plan-gate-warning.sh`), `PostToolUse` (including `guard-audit.sh`), and `Stop` with `guard-run.sh` timeout auditing and matching timeouts.
 - **`agent-specific/antigravity/rules/antigravity-runtime.md`**: Always-on AGY rule covering tool/path mappings, `define_subagent` bootstrapping from `~/.gemini/config/agents/*.md`, `Workspace: "inherit"` worktree preservation, and `agy-confirm-check.sh`.
 - **`agent-specific/antigravity/skills/agy-parallel-waves/`**: `run_workflow` scripts (`committee_wave.py` and `builder_packet_wave.py`) for parallel `committee` fan-out and blind `coder` ‖ `contract-tester` packet waves.
+
+See [`antigravity-known-items.md`](antigravity-known-items.md) for runtime caveats, structural limits, and follow-up Claude/boundary cleanup items.
