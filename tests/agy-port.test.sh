@@ -265,6 +265,49 @@ EOF
 check_eq "adapter + guard-run preserves deny exit 2" "$(printf '%s' "$res_gr" | jq -r '.decision')" "deny"
 check_has "adapter + guard-run records begin/end audit entry" "$(cat "$TMP/rt/claude-guard-audit/conv-gr/call-gr-1")" "end deny-hook.sh 2"
 
+WT_BLG="$TMP/blg-wt"
+git -C "$MAIN_REPO" worktree add -q -b feature/blg "$WT_BLG"
+mkdir -p "$WT_BLG/.artifacts"
+: > "$WT_BLG/.artifacts/progress-log.md"
+res_blg_deny=$(XDG_CACHE_HOME="$TMP/cache" "$ADAPTER" "$COMMON_HOOKS/builder-launch-guard.sh" <<EOF
+{"hookEventName":"PreToolUse","conversationId":"orch-main","cwd":"$WT_BLG","toolCall":{"name":"invoke_subagent","args":{"TypeName":"builder","Prompt":"implement stuff without lane metadata"}}}
+EOF
+)
+check_eq "e2e adapter + builder-launch-guard denies main orchestrator missing lane-id/run-dir" "$(printf '%s' "$res_blg_deny" | jq -r '.decision')" "deny"
+
+res_blg_ok=$(XDG_CACHE_HOME="$TMP/cache" "$ADAPTER" "$COMMON_HOOKS/builder-launch-guard.sh" <<EOF
+{"hookEventName":"PreToolUse","conversationId":"orch-main","cwd":"$WT_BLG","toolCall":{"name":"invoke_subagent","args":{"TypeName":"builder","Prompt":"lane-id: l1\nrun-dir: $WT_BLG/.artifacts\nimplement lane 1"}}}
+EOF
+)
+check_eq "e2e adapter + builder-launch-guard allows valid builder launch" "$(printf '%s' "$res_blg_ok" | jq -r '.decision')" "allow"
+
+RUN_SUB="$TMP/sub-confirm/.artifacts"
+mkdir -p "$RUN_SUB/confirmations"
+TAG_SUB="[confirm action=push-pr-open-draft repo=owner/repo branch=feature/y pr=none run-dir=$RUN_SUB]"
+T_ORCH="$TMP/orch-transcript.jsonl"
+T_FORK="$TMP/fork-transcript.jsonl"
+: > "$T_FORK"
+python3 - "$T_ORCH" "$TAG_SUB" <<'PY'
+import json, sys
+path, tag = sys.argv[1:3]
+q_json = json.dumps([{"question": f"Open draft PR? {tag}", "options": ["Approve", "Cancel"]}])
+rows = [
+    {"step_index": 5, "type": "PLANNER_RESPONSE", "status": "DONE", "tool_calls": [{"name": "ask_question", "args": {"questions": q_json}}]},
+    {"step_index": 6, "type": "GENERIC", "status": "DONE", "created_at": "2026-12-14T03:00:00Z", "content": "Completed At: 2026-12-13T22:00:10-05:00\nA1: Approve"},
+]
+with open(path, "w", encoding="utf-8") as fh:
+    for r in rows:
+        fh.write(json.dumps(r) + "\n")
+PY
+XDG_CACHE_HOME="$TMP/cache2" "$ADAPTER" "$ECHO_HOOK" "$CAPTURE" "$CWD_OUT" >/dev/null <<EOF
+{"hookEventName":"PreToolUse","conversationId":"orch-1","transcriptPath":"$T_ORCH","cwd":"$TMP/sub-confirm","toolCall":{"name":"ask_question","args":{"questions":"[]"}}}
+EOF
+XDG_CACHE_HOME="$TMP/cache2" "$ADAPTER" "$ECHO_HOOK" "$CAPTURE" "$CWD_OUT" >/dev/null <<EOF
+{"hookEventName":"PreToolUse","conversationId":"fork-push-pr","transcriptPath":"$T_FORK","cwd":"$TMP/sub-confirm","toolCall":{"name":"run_command","args":{"CommandLine":"git status"}}}
+EOF
+XDG_CACHE_HOME="$TMP/cache2" AGY_CONFIRM_NOW="$CONFIRM_NOW" "$CONFIRM" --run-dir "$RUN_SUB" --action push-pr-open-draft --repo owner/repo --branch feature/y --pr none
+check_eq "agy-confirm-check still finds orchestrator approval after subagent tool call" "$?" "0"
+
 python3 - "$AGY_DIR/skills/agy-parallel-waves/scripts/committee_wave.py" "$AGY_DIR/skills/agy-parallel-waves/scripts/builder_packet_wave.py" <<'PY'
 import ast, sys
 for p in sys.argv[1:]:

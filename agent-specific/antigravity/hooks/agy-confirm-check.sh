@@ -68,12 +68,13 @@ def parse_iso_ts(val):
         return None
 
 
-def resolve_transcript(explicit, run_dir):
+def resolve_transcripts(explicit, run_dir):
     if explicit:
-        return explicit
+        return [explicit]
     env_p = os.environ.get("AGY_TRANSCRIPT_PATH")
     if env_p:
-        return env_p
+        return [env_p]
+    out = []
     candidates = [
         os.path.join(run_dir, "confirmations", ".agy-session.json"),
         os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "agy-hooks", "last-session.json"),
@@ -82,12 +83,19 @@ def resolve_transcript(explicit, run_dir):
         try:
             with open(path, encoding="utf-8") as fh:
                 rec = json.load(fh)
+            if not isinstance(rec, dict):
+                continue
+            tps = rec.get("transcriptPaths")
+            if isinstance(tps, list):
+                for p in tps:
+                    if isinstance(p, str) and p and p not in out:
+                        out.append(p)
             tp = rec.get("transcriptPath")
-            if isinstance(tp, str) and tp:
-                return tp
+            if isinstance(tp, str) and tp and tp not in out:
+                out.append(tp)
         except (OSError, ValueError):
             pass
-    return ""
+    return out
 
 
 def parse_questions(raw_questions):
@@ -144,29 +152,13 @@ def main():
     if not os.path.isabs(rundir) or not re.fullmatch(r"[a-z][a-z0-9-]*", action):
         refuse("bad arguments")
 
-    transcript = resolve_transcript(opts["transcript"], rundir)
-    if not transcript or not os.path.isfile(transcript):
+    transcripts = [p for p in resolve_transcripts(opts["transcript"], rundir) if os.path.isfile(p)]
+    if not transcripts:
         refuse("Antigravity transcript not found for session")
 
     tag = "[confirm action=%s repo=%s branch=%s pr=%s run-dir=%s]" % (
         action, opts["repo"], opts["branch"], opts["pr"], rundir
     )
-
-    steps = []
-    try:
-        with open(transcript, encoding="utf-8", errors="replace") as fh:
-            for line in fh:
-                line = line.strip()
-                if not line:
-                    continue
-                try:
-                    obj = json.loads(line)
-                    if isinstance(obj, dict):
-                        steps.append(obj)
-                except ValueError:
-                    continue
-    except OSError:
-        refuse("could not read Antigravity transcript")
 
     consumed_path = os.path.join(rundir, "confirmations", "agy-consumed.json")
     consumed = set(load_consumed(consumed_path))
@@ -175,67 +167,86 @@ def main():
     matched_key = None
     failure_reason = "no matching ask_question confirmation in transcript"
 
-    for idx in range(len(steps) - 1, -1, -1):
-        step = steps[idx]
-        if step.get("type") != "PLANNER_RESPONSE":
+    for transcript in transcripts:
+        steps = []
+        try:
+            with open(transcript, encoding="utf-8", errors="replace") as fh:
+                for line in fh:
+                    line = line.strip()
+                    if not line:
+                        continue
+                    try:
+                        obj = json.loads(line)
+                        if isinstance(obj, dict):
+                            steps.append(obj)
+                    except ValueError:
+                        continue
+        except OSError:
             continue
-        tcalls = step.get("tool_calls")
-        if not isinstance(tcalls, list):
-            continue
-        q_num = None
-        for tc in tcalls:
-            if not isinstance(tc, dict) or tc.get("name") != "ask_question":
+
+        for idx in range(len(steps) - 1, -1, -1):
+            step = steps[idx]
+            if step.get("type") != "PLANNER_RESPONSE":
                 continue
-            args = tc.get("args") if isinstance(tc.get("args"), dict) else {}
-            if "answers" in args:
-                failure_reason = "question carried model-filled answers"
+            tcalls = step.get("tool_calls")
+            if not isinstance(tcalls, list):
                 continue
-            qs = parse_questions(args.get("questions"))
-            for qi, q in enumerate(qs, start=1):
-                if isinstance(q, dict) and tag in (q.get("question") or ""):
-                    q_num = qi
+            q_num = None
+            for tc in tcalls:
+                if not isinstance(tc, dict) or tc.get("name") != "ask_question":
+                    continue
+                args = tc.get("args") if isinstance(tc.get("args"), dict) else {}
+                if "answers" in args:
+                    failure_reason = "question carried model-filled answers"
+                    continue
+                qs = parse_questions(args.get("questions"))
+                for qi, q in enumerate(qs, start=1):
+                    if isinstance(q, dict) and tag in (q.get("question") or ""):
+                        q_num = qi
+                        break
+                if q_num is not None:
                     break
-            if q_num is not None:
-                break
-        if q_num is None:
-            continue
+            if q_num is None:
+                continue
 
-        result_step = None
-        for j in range(idx + 1, len(steps)):
-            nxt = steps[j]
-            if nxt.get("type") == "PLANNER_RESPONSE":
-                break
-            if nxt.get("type") == "GENERIC" and nxt.get("status") == "DONE":
-                result_step = nxt
-                break
+            result_step = None
+            for j in range(idx + 1, len(steps)):
+                nxt = steps[j]
+                if nxt.get("type") == "PLANNER_RESPONSE":
+                    break
+                if nxt.get("type") == "GENERIC" and nxt.get("status") == "DONE":
+                    result_step = nxt
+                    break
 
-        if result_step is None:
-            failure_reason = "ask_question has no completed response"
-            continue
+            if result_step is None:
+                failure_reason = "ask_question has no completed response"
+                continue
 
-        step_id = result_step.get("step_index", idx + 1)
-        key = f"{os.path.abspath(transcript)}:{step_id}:{action}"
-        if key in consumed:
-            failure_reason = "confirmation already consumed"
-            continue
+            step_id = result_step.get("step_index", idx + 1)
+            key = f"{os.path.abspath(transcript)}:{step_id}:{action}"
+            if key in consumed:
+                failure_reason = "confirmation already consumed"
+                continue
 
-        answers, completed_ts = extract_answer_and_time(result_step)
-        ans = answers.get(q_num, "")
-        if ans not in APPROVE_ANSWERS:
-            failure_reason = "not approved"
-            continue
+            answers, completed_ts = extract_answer_and_time(result_step)
+            ans = answers.get(q_num, "")
+            if ans not in APPROVE_ANSWERS:
+                failure_reason = "not approved"
+                continue
 
-        if completed_ts is None:
-            failure_reason = "response timestamp missing"
-            continue
+            if completed_ts is None:
+                failure_reason = "response timestamp missing"
+                continue
 
-        age = current - completed_ts
-        if age > opts["max-age"] or age < -5:
-            failure_reason = "confirmation expired"
-            continue
+            age = current - completed_ts
+            if age > opts["max-age"] or age < -5:
+                failure_reason = "confirmation expired"
+                continue
 
-        matched_key = key
-        break
+            matched_key = key
+            break
+        if matched_key:
+            break
 
     if not matched_key:
         refuse(failure_reason)

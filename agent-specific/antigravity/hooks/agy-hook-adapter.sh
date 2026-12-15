@@ -49,7 +49,7 @@ def find_run_dir(start_paths):
     return ""
 
 
-def record_session(conv_id, transcript_path, cwd, run_dir):
+def record_session(conv_id, transcript_path, cwd, run_dir, is_subagent, is_ask):
     if not transcript_path:
         return
     rec = {
@@ -58,18 +58,48 @@ def record_session(conv_id, transcript_path, cwd, run_dir):
         "cwd": cwd,
         "updatedAt": int(time.time()),
     }
-    targets = []
     cache_root = os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache")
-    targets.append(os.path.join(cache_root, "agy-hooks", "last-session.json"))
-    if run_dir:
-        targets.append(os.path.join(run_dir, "confirmations", ".agy-session.json"))
-    for path in targets:
+    last_path = os.path.join(cache_root, "agy-hooks", "last-session.json")
+    if not is_subagent:
         try:
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            tmp = f"{path}.tmp.{os.getpid()}"
+            os.makedirs(os.path.dirname(last_path), exist_ok=True)
+            tmp = f"{last_path}.tmp.{os.getpid()}"
             with open(tmp, "w", encoding="utf-8") as fh:
                 json.dump(rec, fh)
-            os.replace(tmp, path)
+            os.replace(tmp, last_path)
+        except OSError:
+            pass
+    if run_dir:
+        run_sess = os.path.join(run_dir, "confirmations", ".agy-session.json")
+        try:
+            os.makedirs(os.path.dirname(run_sess), exist_ok=True)
+            existing = {}
+            if os.path.isfile(run_sess):
+                try:
+                    existing = json.load(open(run_sess, encoding="utf-8"))
+                    if not isinstance(existing, dict):
+                        existing = {}
+                except (OSError, ValueError):
+                    existing = {}
+            paths = existing.get("transcriptPaths")
+            paths = [p for p in paths if isinstance(p, str)] if isinstance(paths, list) else []
+            if is_ask:
+                paths = [transcript_path] + [p for p in paths if p != transcript_path]
+            elif transcript_path not in paths:
+                if not is_subagent:
+                    paths.insert(0, transcript_path)
+                else:
+                    paths.append(transcript_path)
+            if not is_subagent or is_ask or not existing.get("transcriptPath"):
+                existing["conversationId"] = conv_id
+                existing["transcriptPath"] = transcript_path
+                existing["cwd"] = cwd
+            existing["transcriptPaths"] = paths[:16]
+            existing["updatedAt"] = rec["updatedAt"]
+            tmp = f"{run_sess}.tmp.{os.getpid()}"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(existing, fh)
+            os.replace(tmp, run_sess)
         except OSError:
             pass
 
@@ -171,7 +201,8 @@ def main():
     transcript_path = data.get("transcriptPath") or ""
 
     run_dir = find_run_dir([tool_input.get("file_path", ""), cwd])
-    record_session(conv_id, transcript_path, cwd, run_dir)
+    agent_type = lookup_agent_type(run_dir, conv_id)
+    record_session(conv_id, transcript_path, cwd, run_dir, bool(agent_type), claude_tool == "AskUserQuestion")
 
     translated = {
         "hook_event_name": event,
@@ -188,11 +219,10 @@ def main():
         translated["tool_use_id"] = tool_call["id"]
     if event == "SessionStart":
         translated["source"] = "startup"
-    if conv_id:
-        translated["agent_id"] = conv_id
-    agent_type = lookup_agent_type(run_dir, conv_id)
     if agent_type:
         translated["agent_type"] = agent_type
+        if conv_id:
+            translated["agent_id"] = conv_id
 
     proc_cwd = cwd if os.path.isdir(cwd) else None
     try:
