@@ -22,7 +22,7 @@
 #     - `git merge` into the integration branch, or an authorized hotfix
 #       merge into main, must be --squash
 #     - `gh pr merge` must be --squash
-#     - force-push, in any form, is always denied
+#     - force-push, in any form (including a `+refspec`), is always denied
 #
 #   Mode is NOT a static config toggle — it is detected per invocation from
 #   the target repo (see mode detection below), so the same installed hook
@@ -69,18 +69,24 @@
 #   missed one here; the settings.json allow/deny/ask lists remain the real
 #   backstop for Claude Code.
 #
-#   Chained commands (&&, ||, ;, |) are split on those operators (a plain
-#   text split, not a real shell parser — same limitation as this repo's
-#   other hooks) and each segment is checked independently.
+#   The command text is JSON-decoded (a newline separates commands like
+#   `;`) and split on &&, ||, ;, |, newline with quotes respected, then each
+#   segment is tokenised and checked independently. Tokenising uses python3;
+#   if it is unavailable the older whitespace split is used instead.
+#   Leading VAR=value words are skipped (GIT_DIR=<path> acts like --git-dir).
+#   For `git` segments the real subcommand is found by skipping global
+#   options, and the repo judged is the one the segment actually targets:
+#   `-C <dir>` (applied in order), `--git-dir`, `GIT_DIR`, or a preceding
+#   `cd`, falling back to the payload cwd. If that repo cannot be resolved,
+#   the repo-dependent checks have no opinion; the push rules (force, `+`,
+#   --all, --mirror, a literal main/dev destination) still apply.
 #
 #   Write-tool git context comes from the TARGET FILE's path, never from
 #   the tool call's "cwd" — a session's shell cwd is unrelated to what path
-#   a Write/Edit/write_to_file call targets. (An earlier version of this
-#   hook used cwd for writes too and denied a legitimate write into an
-#   unrelated feature-branch worktree because the session's shell happened
-#   to be sitting on a DIFFERENT repo's main branch at the time — caught
-#   live while building this hook, see the build report.) Shell commands
-#   keep using cwd, since that IS the directory the command executes in.
+#   a Write/Edit/write_to_file call targets. Shell commands use the
+#   directory the command executes in. One exception to the write denial: an
+#   untracked file under <checkout>/.artifacts/reports/ (real path, no
+#   symlinked .artifacts or reports dir) is allowed on the integration branch.
 #
 #   KNOWN LIMITATION: `gh pr merge` cannot be checked against "is this PR
 #   targeting main" from the command string alone (the target/base branch
@@ -115,6 +121,22 @@ deny() {
 tool=$(field tool_name)
 [ -n "$tool" ] || exit 0
 
+# ctx_gitdir, when set, makes every repo read use --git-dir instead of -C.
+ctx_gitdir=""
+ctx_key=""
+ctx_rc=1
+
+# gitc <dir> <git args...> — git against <dir>, or against $ctx_gitdir if set.
+gitc() {
+  local d="$1"
+  shift
+  if [ -n "$ctx_gitdir" ]; then
+    git --git-dir="$ctx_gitdir" "$@"
+  else
+    git -C "$d" "$@"
+  fi
+}
+
 # ref_exists <root> <name> — true if <name> exists as a local branch or an
 # origin-tracking branch (covers a worktree that hasn't locally checked out
 # a branch that exists on the remote).
@@ -129,9 +151,9 @@ ref_exists() {
 # no opinion) if branch/base can't be resolved.
 resolve_ctx() {
   local dir="$1" common root branch base mode_a=0 hotfix=0 hv hookdir
-  common=$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
+  common=$(gitc "$dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
   root=$(dirname "$common")
-  branch=$(git -C "$dir" rev-parse --abbrev-ref HEAD 2>/dev/null) || return 1
+  branch=$(gitc "$dir" rev-parse --abbrev-ref HEAD 2>/dev/null) || return 1
   [ -n "$branch" ] && [ "$branch" != "HEAD" ] || return 1 # detached HEAD: no opinion
   hookdir=$(dirname "$0")
   base=$("$hookdir/resolve-config.sh" CLAUDE_BASE_BRANCH --base-branch-default --root "$root" 2>/dev/null) || return 1
@@ -147,31 +169,32 @@ resolve_ctx() {
 # flow) or MERGE_HEAD (an ordinary merge mid-progress, e.g. an authorized
 # Mode-A hotfix merge that hit conflicts). A commit made while either marker
 # is present is COMPLETING that merge, not hand-authoring new work on the
-# integration branch — the commit-on-integration-branch/commit-on-main
-# denials below must not apply to it, or the "git merge --squash <branch>
-# then git commit" flow push-policy.md itself documents dead-ends at its
-# own second step.
+# integration branch.
 #
 # Resolved via `git rev-parse --path-format=absolute --git-path`, never a
 # hand-built ".git/..." path: a worktree's ".git" is a FILE pointing
-# elsewhere, and even where it's a real directory, SQUASH_MSG/MERGE_HEAD
-# live in the per-worktree git-dir, not the shared common dir ($root, used
-# elsewhere in this script for settings resolution) — building the path
-# from $root would silently never match inside a worktree. <dir> here is
-# always $cwd (the shell command's actual execution directory), which is
-# the right context for a shell command exactly as established elsewhere
-# in this file — this is NOT the write-tool cwd-vs-target-file case from
-# an earlier round. --path-format=absolute is NOT optional: bare
-# `--git-path` prints a path relative to THIS SCRIPT's own cwd, not to
-# <dir> — caught live while building this fix (a manual `ls` against the
-# bare relative output failed until absolute was added; the same silent
-# mismatch would have made merge_in_progress() false-negative whenever the
-# hook's own process cwd differs from <dir>, i.e. almost always).
+# elsewhere and SQUASH_MSG/MERGE_HEAD live in the per-worktree git-dir.
+# --path-format=absolute is NOT optional: bare `--git-path` prints a path
+# relative to THIS SCRIPT's own cwd, not to <dir>.
 merge_in_progress() {
   local dir="$1" p
-  p=$(git -C "$dir" rev-parse --path-format=absolute --git-path SQUASH_MSG 2>/dev/null) && [ -f "$p" ] && return 0
-  p=$(git -C "$dir" rev-parse --path-format=absolute --git-path MERGE_HEAD 2>/dev/null) && [ -f "$p" ] && return 0
+  p=$(gitc "$dir" rev-parse --path-format=absolute --git-path SQUASH_MSG 2>/dev/null) && [ -f "$p" ] && return 0
+  p=$(gitc "$dir" rev-parse --path-format=absolute --git-path MERGE_HEAD 2>/dev/null) && [ -f "$p" ] && return 0
   return 1
+}
+
+# reports_write_allowed <target> — true for an untracked file whose real path
+# is inside <checkout>/.artifacts/reports/, with neither dir a symlink.
+reports_write_allowed() {
+  local t="$1" anc top co real
+  anc=$(dirname "$t")
+  while [ ! -d "$anc" ] && [ "$anc" != / ]; do anc=$(dirname "$anc"); done
+  top=$(git -C "$anc" rev-parse --show-toplevel 2>/dev/null) || return 1
+  co=$(realpath "$top" 2>/dev/null) || return 1
+  real=$(realpath -m -- "$t" 2>/dev/null) || return 1
+  case "$real" in "$co/.artifacts/reports/"*) : ;; *) return 1 ;; esac
+  [ ! -L "$co/.artifacts" ] && [ ! -L "$co/.artifacts/reports" ] || return 1
+  ! git -C "$co" ls-files --error-unmatch -- "$real" >/dev/null 2>&1
 }
 
 # --- write tools: no direct edits on the integration branch (either mode),
@@ -190,8 +213,10 @@ case "$tool" in
     ctx=$(resolve_ctx "$(dirname "$target")") || exit 0
     { read -r branch; read -r base; read -r mode_a; read -r hotfix; } <<<"$ctx"
     if [ "$branch" = "$base" ]; then
+      reports_write_allowed "$target" && exit 0
       deny "file write to '$target' while its repo's HEAD is on the integration branch '$base' — branch first, commit and squash-merge back rather than editing '$base' directly."
     elif [ "$mode_a" = 1 ] && [ "$branch" = "main" ] && [ "$hotfix" != 1 ]; then
+      reports_write_allowed "$target" && exit 0
       deny "file write to '$target' while its repo's HEAD is on 'main' — this repo's integration branch is '$base', and main is off-limits unless an authorized hotfix (set CLAUDE_HOTFIX_MAIN_AUTHORIZED=1 to proceed)."
     fi
     exit 0
@@ -210,18 +235,20 @@ cwd=$(field cwd)
 [ -n "$cwd" ] || cwd=$(pwd)
 
 # set_ctx <dir> — resolve the git context for <dir> into the globals the
-# segment loop reads. Returns non-zero when <dir> is not a git repo.
+# segment loop reads. Returns non-zero (globals cleared) when unresolvable.
 #
 # RECURRING BUG CLASS — resolve git state from the directory the command
-# ACTUALLY runs in, never from the payload's cwd alone. This has now bitten
-# three times: the write-tool check (cwd vs the target file's own path),
-# `git rev-parse --git-path` (resolved against the hook's process cwd), and
-# `cd <dir> && git ...` (the leading cd changes the repo for everything
-# after it). Any new resolution added here must answer "which directory does
-# this specific thing run in?" before reading git state.
+# ACTUALLY runs in, never from the payload's cwd alone: the write-tool check
+# (the target file's own path), `git rev-parse --git-path` (hook process
+# cwd), `cd <dir> && git ...`, and `git -C <dir>` / `--git-dir` all change
+# the repo a command acts on. Any new resolution added here must answer
+# "which directory does this specific thing run in?" before reading git state.
 set_ctx() {
   local d="$1" c
-  c=$(resolve_ctx "$d") || return 1
+  c=$(resolve_ctx "$d") || {
+    branch="" base="" mode_a=0 hotfix=0 on_base=0 on_main_modeA=0
+    return 1
+  }
   { read -r branch; read -r base; read -r mode_a; read -r hotfix; } <<<"$c"
   on_base=0
   [ "$branch" = "$base" ] && on_base=1
@@ -230,23 +257,138 @@ set_ctx() {
   return 0
 }
 
-set_ctx "$cwd" || exit 0
-cur_dir="$cwd"
+# ensure_ctx <dir> — set_ctx, cached per (ctx_gitdir, dir).
+ensure_ctx() {
+  local key="$ctx_gitdir|$1"
+  if [ "$key" != "$ctx_key" ]; then
+    ctx_key="$key"
+    set_ctx "$1"
+    ctx_rc=$?
+  fi
+  return "$ctx_rc"
+}
 
-cmd=$(field command)
-[ -n "$cmd" ] || cmd=$(field CommandLine)
-[ -n "$cmd" ] || exit 0
+# join_path <base> <p> — absolute form of <p> (relative to <base>); fails when
+# it cannot be resolved confidently (variable in the path, no base).
+join_path() {
+  case "$2" in
+    *'$'*) return 1 ;;
+    /*) printf '%s\n' "$2" ;;
+    '~' | '~/'*) printf '%s\n' "$HOME${2#\~}" ;;
+    *)
+      [ -n "$1" ] || return 1
+      printf '%s\n' "$1/$2"
+      ;;
+  esac
+}
 
+# Decode the JSON command and split it into segments of tokens. Output: a
+# substitution flag record, then one record per segment (tokens each
+# terminated by \x1f); records are terminated by \x1e.
+read -r -d '' PY_TOKENIZE <<'PY'
+import json, sys
+
+def find(o, keys):
+    if isinstance(o, dict):
+        for k in keys:
+            if isinstance(o.get(k), str):
+                return o[k]
+        for v in o.values():
+            r = find(v, keys)
+            if r is not None:
+                return r
+    elif isinstance(o, list):
+        for v in o:
+            r = find(v, keys)
+            if r is not None:
+                return r
+    return None
+
+cmd = find(json.loads(sys.stdin.read()), ("command", "CommandLine"))
+if not cmd:
+    sys.exit(3)
+
+segs, toks, cur = [], [], []
+state = {"have": False}
+
+def flush_word():
+    if state["have"]:
+        toks.append("".join(cur))
+        cur.clear()
+        state["have"] = False
+
+def flush_seg():
+    flush_word()
+    if toks:
+        segs.append(list(toks))
+        toks.clear()
+
+q = None
+i, n = 0, len(cmd)
+while i < n:
+    c = cmd[i]
+    if q == "'":
+        if c == "'":
+            q = None
+        else:
+            cur.append(c)
+    elif q == '"':
+        if c == '"':
+            q = None
+        elif c == "\\" and i + 1 < n and cmd[i + 1] in '"\\$`':
+            i += 1
+            cur.append(cmd[i])
+        else:
+            cur.append(c)
+    elif c == "\\" and i + 1 < n:
+        i += 1
+        if cmd[i] != "\n":
+            cur.append(cmd[i])
+            state["have"] = True
+    elif c in "'\"":
+        q = c
+        state["have"] = True
+    elif c in " \t":
+        flush_word()
+    elif c in "\n;":
+        flush_seg()
+    elif c in "&|":
+        if i + 1 < n and cmd[i + 1] == c:
+            i += 1
+        flush_seg()
+    else:
+        cur.append(c)
+        state["have"] = True
+    i += 1
+flush_seg()
+
+flag = "1" if ("$(" in cmd or "`" in cmd) else "0"
+recs = [flag] + ["".join(t + "\x1f" for t in s) for s in segs]
+sys.stdout.write("".join(r + "\x1e" for r in recs))
+PY
+
+records=()
+if tokenized=$(printf '%s' "$input" | python3 -c "$PY_TOKENIZE" 2>/dev/null); then
+  mapfile -d $'\x1e' -t records < <(printf '%s' "$tokenized")
+else
+  cmd=$(field command)
+  [ -n "$cmd" ] || cmd=$(field CommandLine)
+  [ -n "$cmd" ] || exit 0
+  flag=0
+  case "$cmd" in *'$('* | *'`'*) flag=1 ;; esac
+  records+=("$flag")
+  while IFS= read -r line; do
+    read -ra words <<<"$line"
+    rec=""
+    for w in "${words[@]}"; do rec+="$w"$'\x1f'; done
+    records+=("$rec")
+  done < <(printf '%s\n' "$cmd" | sed -E 's/&&|\|\||;|\|/\n/g')
+fi
+
+[ "${#records[@]}" -ge 1 ] || exit 0
 # command substitution can hide anything — no opinion rather than guess
-case "$cmd" in
-  *'$('* | *'`'*) exit 0 ;;
-esac
-
-# split on chain operators (plain text split, not a real shell parser)
-segments=()
-while IFS= read -r line; do
-  segments+=("$line")
-done < <(printf '%s\n' "$cmd" | sed -E 's/&&|\|\||;|\|/\n/g')
+[ "${records[0]}" = 0 ] || exit 0
+records=("${records[@]:1}")
 
 # branch_creation_start_point <tok...> — for a segment that creates a new
 # branch (git checkout -b/-B, git switch -c/-C, git branch <name>, git
@@ -254,13 +396,12 @@ done < <(printf '%s\n' "$cmd" | sed -E 's/&&|\|\||;|\|/\n/g')
 # explicit one if given, else the CURRENT branch ($branch, a global set
 # from resolve_ctx before the segment loop) — because with NO start-point
 # argument, git cuts the new branch from HEAD, which is exactly the common,
-# easy-to-miss way "branch from main" actually happens (HEAD already on
-# main, plain `git checkout -b feature/x`, no explicit "main" anywhere in
-# the command to grep for). Prints nothing and returns 1 if this segment
-# doesn't create a branch at all (list/delete/rename forms, or a non-git
-# command). git's own grammar fixes argument order for these forms, so
-# fixed-position checks are safe; flags interleaved in unusual orders are a
-# known, accepted gap — no opinion, not a false deny.
+# easy-to-miss way "branch from main" actually happens. Prints nothing and
+# returns 1 if this segment doesn't create a branch at all (list/delete/
+# rename forms, or a non-git command). git's own grammar fixes argument
+# order for these forms, so fixed-position checks are safe; flags
+# interleaved in unusual orders are a known, accepted gap — no opinion, not
+# a false deny.
 branch_creation_start_point() {
   local a=("$@") n="${#a[@]}"
   [ "${a[0]:-}" = "git" ] || return 1
@@ -300,72 +441,142 @@ branch_creation_start_point() {
   return 1
 }
 
-for raw in "${segments[@]}"; do
-  # shellcheck disable=SC2206
-  toks=($raw)
-  [ "${#toks[@]}" -ge 1 ] || continue
+# cur_dir is the directory the next segment runs in; empty = unresolvable.
+cur_dir="$cwd"
+branch="" base="" mode_a=0 hotfix=0 on_base=0 on_main_modeA=0
+
+for rec in "${records[@]}"; do
+  mapfile -d $'\x1f' -t toks < <(printf '%s' "$rec")
+
+  seg_gitdir=""
+  while [ "${#toks[@]}" -gt 0 ]; do
+    case "${toks[0]}" in
+      GIT_DIR=*) seg_gitdir="${toks[0]#GIT_DIR=}" ;;
+      [A-Za-z_]*=*)
+        case "${toks[0]%%=*}" in *[!A-Za-z0-9_]*) break ;; esac
+        ;;
+      *) break ;;
+    esac
+    toks=("${toks[@]:1}")
+  done
+  words=("${toks[@]}")
+  [ "${#words[@]}" -ge 1 ] || continue
 
   # `cd <dir> && git ...` — every segment after the cd runs in a DIFFERENT
-  # repo/branch than the payload's cwd. Re-resolve so the checks below judge
-  # the right repository. When the target can't be resolved confidently
-  # (variables, missing dir, non-repo), allow rather than guess: a missed
-  # block is far cheaper than blocking legal work.
-  case "${toks[0]}" in
-    cd|pushd)
-      nd="${toks[1]:-}"
+  # repo/branch than the payload's cwd. When the target can't be resolved
+  # confidently (variables, missing dir), later repo-dependent checks have
+  # no opinion rather than guessing.
+  case "${words[0]}" in
+    cd | pushd)
+      nd="${words[1]:-}"
       [ -n "$nd" ] || continue
-      case "$nd" in
-        -*) continue ;;
-        *'$'*) exit 0 ;;
-      esac
-      nd=${nd%\"}; nd=${nd#\"}; nd=${nd%\'}; nd=${nd#\'}
-      case "$nd" in
-        /*) : ;;
-        '~'|'~/'*) nd="$HOME${nd#\~}" ;;
-        *) nd="$cur_dir/$nd" ;;
-      esac
-      [ -d "$nd" ] || exit 0
-      cur_dir="$nd"
-      set_ctx "$cur_dir" || exit 0
-      continue ;;
+      case "$nd" in -*) continue ;; esac
+      if nd=$(join_path "$cur_dir" "$nd") && [ -d "$nd" ]; then
+        cur_dir="$nd"
+      else
+        cur_dir=""
+      fi
+      continue
+      ;;
   esac
+
+  ntoks=("${words[@]}")
+  is_git=0
+  cpaths=()
+  gd_opt=""
+  if [ "${words[0]}" = "git" ]; then
+    is_git=1
+    gi=1
+    gn=${#words[@]}
+    while [ "$gi" -lt "$gn" ]; do
+      case "${words[gi]}" in
+        -C)
+          cpaths+=("${words[gi + 1]:-}")
+          gi=$((gi + 2))
+          ;;
+        --git-dir)
+          gd_opt="${words[gi + 1]:-}"
+          gi=$((gi + 2))
+          ;;
+        -c | --work-tree | --namespace | --exec-path | --config-env | --super-prefix | --attr-source)
+          gi=$((gi + 2))
+          ;;
+        --git-dir=*)
+          gd_opt="${words[gi]#--git-dir=}"
+          gi=$((gi + 1))
+          ;;
+        -*) gi=$((gi + 1)) ;;
+        *) break ;;
+      esac
+    done
+    ntoks=(git "${words[@]:gi}")
+  fi
+  sub="${ntoks[1]:-}"
+
+  # effective repo for this one command: cd dir, then each -C in order, or
+  # the --git-dir / GIT_DIR repo
+  ctx_ok=0
+  eff="$cur_dir"
+  if [ "$is_git" = 1 ]; then
+    for p in "${cpaths[@]}"; do
+      eff=$(join_path "$eff" "$p") || {
+        eff=""
+        break
+      }
+    done
+    gd="${gd_opt:-$seg_gitdir}"
+    if [ -n "$gd" ]; then
+      if gd=$(join_path "$eff" "$gd") && [ -d "$gd" ]; then
+        ctx_gitdir="$gd"
+        ensure_ctx "$gd" && ctx_ok=1
+      fi
+    elif [ -n "$eff" ] && [ -d "$eff" ]; then
+      ctx_gitdir=""
+      ensure_ctx "$eff" && ctx_ok=1
+    fi
+  fi
 
   # force-push, any form — denied regardless of branch/mode/hotfix (defense
   # in depth; settings.json already denies this for Claude, but Antigravity
   # has no equivalent permission system, so this hook is its only backstop)
-  if [ "${toks[0]:-}" = "git" ] && [ "${toks[1]:-}" = "push" ]; then
-    for t in "${toks[@]:2}"; do
+  if [ "$is_git" = 1 ] && [ "$sub" = "push" ]; then
+    rest=("${ntoks[@]:2}")
+    nonflag=()
+    for t in "${rest[@]}"; do
       case "$t" in
         --force | --force=* | --force-with-lease | --force-with-lease=* | --force-if-includes | --force-if-includes=*)
-          deny "force-push in any form is never allowed ('${toks[*]}')."
+          deny "force-push in any form is never allowed ('${words[*]}')."
           ;;
-        -f) deny "force-push in any form is never allowed ('${toks[*]}')." ;;
+        --all | --mirror)
+          deny "git push $t ('${words[*]}') can push '$base', main or dev — push a feature branch explicitly and open a PR."
+          ;;
+        -f) deny "force-push in any form is never allowed ('${words[*]}')." ;;
         --*) : ;; # other long flags: not force
-        -*) case "$t" in *f*) deny "force-push in any form is never allowed ('${toks[*]}')." ;; esac ;;
+        -*) case "$t" in *f*) deny "force-push in any form is never allowed ('${words[*]}')." ;; esac ;;
+        +*) deny "force-push in any form is never allowed ('${words[*]}')." ;;
+        *) nonflag+=("$t") ;;
       esac
     done
 
     # Both modes: pushing the integration branch, main, or dev is denied —
     # those land through a PR. The hotfix escape does not lift this.
-    nonflag=()
-    for t in "${toks[@]:2}"; do
-      case "$t" in -*) : ;; *) nonflag+=("$t") ;; esac
-    done
     dests=()
     if [ "${#nonflag[@]}" -le 1 ]; then
-      dests+=("$branch")
+      [ "$ctx_ok" = 1 ] && dests+=("$branch")
     else
       for t in "${nonflag[@]:1}"; do
         d="${t##*:}"
-        d="${d#+}"
         d="${d#refs/heads/}"
-        [ "$d" = "HEAD" ] && d="$branch"
+        if [ "$d" = "HEAD" ]; then
+          [ "$ctx_ok" = 1 ] || continue
+          d="$branch"
+        fi
         dests+=("$d")
       done
     fi
     for d in "${dests[@]}"; do
-      if [ "$d" = "$base" ] || [ "$d" = "main" ] || [ "$d" = "dev" ]; then
-        deny "git push to '$d' ('${toks[*]}') — '$base', main and dev are never pushed directly; push a feature branch and open a PR."
+      if { [ "$ctx_ok" = 1 ] && [ "$d" = "$base" ]; } || [ "$d" = "main" ] || [ "$d" = "dev" ]; then
+        deny "git push to '$d' ('${words[*]}') — '${base:-the integration branch}', main and dev are never pushed directly; push a feature branch and open a PR."
       fi
     done
   fi
@@ -373,23 +584,21 @@ for raw in "${segments[@]}"; do
   # Mode A: branching FROM main is off-limits unless hotfix-authorized —
   # covers BOTH an explicit start-point of main/origin/main AND the
   # implicit case (no start-point given, HEAD already on main).
-  if [ "$mode_a" = 1 ] && [ "$hotfix" != 1 ]; then
-    sp=$(branch_creation_start_point "${toks[@]}") && case "$sp" in
+  if [ "$ctx_ok" = 1 ] && [ "$mode_a" = 1 ] && [ "$hotfix" != 1 ]; then
+    sp=$(branch_creation_start_point "${ntoks[@]}") && case "$sp" in
       main | origin/main)
-        deny "branching from 'main' — this repo's integration branch is '$base', and main is off-limits unless an authorized hotfix (set CLAUDE_HOTFIX_MAIN_AUTHORIZED=1 to proceed); branch from '$base' instead (e.g. 'git checkout -b <name> $base') ('${toks[*]}')."
+        deny "branching from 'main' — this repo's integration branch is '$base', and main is off-limits unless an authorized hotfix (set CLAUDE_HOTFIX_MAIN_AUTHORIZED=1 to proceed); branch from '$base' instead (e.g. 'git checkout -b <name> $base') ('${words[*]}')."
         ;;
     esac
   fi
 
-  if [ "${toks[0]:-}" = "git" ] && [ "${toks[1]:-}" = "commit" ]; then
+  if [ "$ctx_ok" = 1 ] && [ "$is_git" = 1 ] && [ "$sub" = "commit" ]; then
     # A commit made while completing a merge (SQUASH_MSG/MERGE_HEAD present)
     # is NOT a hand-authored commit on the integration branch — it is the
     # second half of the sanctioned squash-merge flow (or, in Mode A, an
-    # authorized hotfix merge's conflict-resolution commit). Applies
-    # uniformly regardless of trailing flags (`-a`, `--amend`, etc.) — this
-    # hook does not special-case those; whatever `git commit` variant
-    # finishes an in-progress merge is treated the same as a plain commit.
-    if ! merge_in_progress "$cwd"; then
+    # authorized hotfix merge's conflict-resolution commit). Trailing flags
+    # (`-a`, `--amend`, etc.) are not special-cased.
+    if ! merge_in_progress "$eff"; then
       # commit while HEAD is on the integration branch — universal, no exception
       if [ "$on_base" = 1 ]; then
         deny "git commit while HEAD is on the integration branch '$base' — branch first, commit there, then squash-merge back."
@@ -401,10 +610,10 @@ for raw in "${segments[@]}"; do
     fi
   fi
 
-  if [ "${toks[0]:-}" = "git" ] && [ "${toks[1]:-}" = "merge" ]; then
+  if [ "$ctx_ok" = 1 ] && [ "$is_git" = 1 ] && [ "$sub" = "merge" ]; then
     skip=0
     squashed=0
-    for t in "${toks[@]:2}"; do
+    for t in "${ntoks[@]:2}"; do
       case "$t" in
         --abort | --continue | --quit) skip=1 ;;
         --squash) squashed=1 ;;
@@ -413,14 +622,14 @@ for raw in "${segments[@]}"; do
     if [ "$skip" = 0 ]; then
       if [ "$on_base" = 1 ]; then
         # merging into the integration branch — always requires squash
-        [ "$squashed" = 1 ] || deny "non-squash merge into the integration branch '$base' ('${toks[*]}') — squash is universal for this user's repos; use 'git merge --squash <branch>' then commit."
+        [ "$squashed" = 1 ] || deny "non-squash merge into the integration branch '$base' ('${words[*]}') — squash is universal for this user's repos; use 'git merge --squash <branch>' then commit."
       elif [ "$on_main_modeA" = 1 ]; then
         # merging into main, Mode A — off-limits unless hotfix-authorized,
         # and even then must still be squash
         if [ "$hotfix" != 1 ]; then
-          deny "merge into 'main' — this repo's integration branch is '$base', and main is off-limits unless an authorized hotfix (set CLAUDE_HOTFIX_MAIN_AUTHORIZED=1 to proceed) ('${toks[*]}')."
+          deny "merge into 'main' — this repo's integration branch is '$base', and main is off-limits unless an authorized hotfix (set CLAUDE_HOTFIX_MAIN_AUTHORIZED=1 to proceed) ('${words[*]}')."
         fi
-        [ "$squashed" = 1 ] || deny "hotfix merge into 'main' ('${toks[*]}') must still be --squash — squash is universal for this user's repos, with no exception."
+        [ "$squashed" = 1 ] || deny "hotfix merge into 'main' ('${words[*]}') must still be --squash — squash is universal for this user's repos, with no exception."
       fi
     fi
   fi
@@ -428,15 +637,15 @@ for raw in "${segments[@]}"; do
   # gh pr merge without --squash — denied regardless of branch/mode/hotfix
   # (squash is universal, no exception); target-branch awareness (is this
   # PR into main vs dev) is NOT checked — see the KNOWN LIMITATION note.
-  if [ "${toks[0]:-}" = "gh" ] && [ "${toks[1]:-}" = "pr" ] && [ "${toks[2]:-}" = "merge" ]; then
+  if [ "${words[0]:-}" = "gh" ] && [ "${words[1]:-}" = "pr" ] && [ "${words[2]:-}" = "merge" ]; then
     squashed=0
-    for t in "${toks[@]:3}"; do
+    for t in "${words[@]:3}"; do
       case "$t" in
         --squash | --squash=*) squashed=1 ;;
       esac
     done
     if [ "$squashed" = 0 ]; then
-      deny "gh pr merge without --squash ('${toks[*]}') — squash is universal for this user's repos; use 'gh pr merge --squash'."
+      deny "gh pr merge without --squash ('${words[*]}') — squash is universal for this user's repos; use 'gh pr merge --squash'."
     fi
   fi
 done

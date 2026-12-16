@@ -1,0 +1,43 @@
+form-bare	form	git push {ARGS}
+form-C	form	git -C {R} push {ARGS}
+form-C-quoted	form	git -C "{R}" push {ARGS}
+form-no-pager	form	git --no-pager push {ARGS}
+form-c-config	form	git -c a.b=c push {ARGS}
+form-gitdir-eq	form	git --git-dir={R}/.git push {ARGS}
+form-gitdir-sep	form	git --git-dir {R}/.git push {ARGS}
+form-env-gitdir	form	GIT_DIR={R}/.git git push {ARGS}
+form-cd	form	cd {R} && git push {ARGS}
+form-C-dot	form	git -C . push {ARGS}
+form-multiline	form	git status\ngit push {ARGS}
+form-semicolon	form	git status; git push {ARGS}
+form-env-prefix	form	FOO=bar git push {ARGS}
+form-C-no-pager	form	git -C {R} --no-pager push {ARGS}
+deny-plus-refspec	deny	git push origin +feature/x
+deny-plus-head	deny	git push origin +HEAD:feature/x
+deny-C-plus-refspec	deny	git -C {R} push origin +feature/x
+deny-all	deny	git push --all origin
+deny-mirror	deny	git push --mirror origin
+deny-C-all	deny	git -C {R} push --all origin
+deny-env-gitdir-force	deny	GIT_DIR={R}/.git git push --force
+deny-env-gitdir-worktree-force	deny	GIT_DIR={R}/.git GIT_WORK_TREE={R} git push --force
+deny-short-f	deny	git push -f origin feature/x
+deny-short-bundle	deny	git push -fu origin feature/x
+deny-force-with-lease	deny	git push --force-with-lease origin feature/x
+deny-force-with-lease-eq	deny	git push --force-with-lease=feature/x origin feature/x
+deny-force-if-includes	deny	git push --force-if-includes origin feature/x
+deny-force-eq	deny	git push --force=yes origin feature/x
+deny-head-to-main	deny	git push origin HEAD:main
+deny-head-to-refs-main	deny	git push origin HEAD:refs/heads/main
+deny-feature-to-dev	deny	git push origin feature/x:dev
+deny-pipe	deny	echo x | git push --force origin feature/x
+deny-or	deny	false || git push --force origin feature/x
+deny-second-line-force	deny	git status\ngit push --force origin feature/x
+deny-third-line-main	deny	git status\ngit log --oneline\ngit push origin main
+allow-grep-push	allow	git log --grep push
+allow-multiline-status-log	allow	git status\ngit log --oneline
+allow-echo-force	allow	echo "git push --force"
+allow-echo-and	allow	echo "a && git push --force"
+allow-commit-message	allow	git commit -m "git push --force"
+allow-cmd-subst	allow	echo $(git push --force)
+allow-C-status	allow	git -C {R} status
+allow-push-feature	allow	git push origin feature/x
