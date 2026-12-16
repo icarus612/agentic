@@ -5,11 +5,10 @@ set -uo pipefail
 payload=$(cat 2>/dev/null || true)
 [ -n "$payload" ] || exit 0
 flat=${payload//[\"\'\\]/}
-case "$flat" in
-  *art-approval* | *file_path* | *notebook_path* | *.sh* | *.py* | *.js* | *.rb* | *.pl* | *bash* | *python* | *./*) ;;
-  *git*commit* | *git*push* | *gh*pr*create* | *gh*pr*new* | *gh*pr*ready*) ;;
-  *) exit 0 ;;
-esac
+names_store='art-approval|file_path|notebook_path'
+runs_script='\.(sh|py|js|rb|pl)|bash|python|\./'
+sends_git='git.*(commit|push)|gh.*pr.*(create|new|ready)'
+[[ $flat =~ $names_store|$runs_script|$sends_git ]] || exit 0
 
 hookdir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
