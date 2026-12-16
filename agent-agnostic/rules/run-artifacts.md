@@ -2,6 +2,7 @@
 name: run-artifacts
 description: Where workflow-run files live — committed plan records inside the plan's own dir, and one gitignored working home per run (the run dir inside a worktree, or the scratch dir for a worktree-less ship:chat run) for the progress log / contracts / builder exit reports / committee claims — and the scripts that enforce their formats.
 domain: universal
+trigger: always_on
 ---
 
 # Run artifacts

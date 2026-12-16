@@ -2,6 +2,7 @@
 name: model-policy
 description: Each skill declares an Anthropic-first model with a gemini-pro fallback chain.
 domain: universal
+trigger: always_on
 ---
 
 # Model policy
