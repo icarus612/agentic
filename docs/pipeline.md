@@ -42,6 +42,7 @@ dae (/dae) ─resolve type/pipeline─┤
                                                │ clean
                                                ▼
                                         document-local
+                              (record, then save unfinished items)
                                                ▼
                        push-pr --stage update (commit+push record output)
                                                ▼
@@ -51,6 +52,27 @@ dae (/dae) ─resolve type/pipeline─┤
                                                ▼
                           push-pr --stage finalize (archive plan on branch, draft → ready)
 ```
+
+**Unfinished items.** Anything the user asked for that the run did not
+finish is saved in a file that outlives the run. With no plan of any kind it
+is one line in the standing file `<plans-dir>/proposals/unfinished-items.md`
+(`.gitattributes` there sets `merge=union`, so two branches that each add a
+line merge with no hand work; a removed last line can come back, which a
+reviewer notices). With some plan, even a partial one, it gets its own
+proposal. A run with no plan (`document`, `analyze`, `prove`) uses
+`known-issues.md`, or the run's own report or proof. A line the user asked
+for mid-run is saved by the planner at once, in the same step that appends to
+the Ask of record. In the document stage, after recording, the documenter
+runs `review-pr/scripts/check-unfinished.sh <plan-dir> <docs-root>/known-issues.md`
+and returns every `dropped` spec row with no `Saved from: <plan-id> <ID>` line
+and no quoted `declined:` no; the planner saves them, and the stage is done
+only when the script passes. `review-pr` only checks: it runs the script, adds
+a `### Unfinished items` list to each round, and blocks on a gap, which goes
+back to the saving step (`next: plan-wrong`). A standalone review lists
+unfinished items in its report only. A run that takes entries from the
+standing file removes the ones it finishes and moves the ones it gives a plan.
+`plan-lifecycle.sh check` accepts the exact name `unfinished-items.md` in
+`proposals/`.
 
 **Base race quick check.** When the base moves after a passing `review-pr`
 round (`origin/<base>` no longer an ancestor of the parent branch, or

@@ -1558,6 +1558,58 @@ else
   fail "77: --commit message is the single subject line, no trailer" "body_lines=$body_lines"
 fi
 
+# Cases 78-79: unfinished-items.md and .gitattributes in proposals/
+ui_check() {
+  UI_ROOT=$(new_scratch)
+  build_clean_fixture "$UI_ROOT"
+  UI_PD="$UI_ROOT/project-plans"
+}
+
+ui_expect_pass() {
+  local label="$1" fc
+  run_script check --root "$UI_ROOT" --plans-dir "$UI_PD"
+  fc=$(printf '%s\n' "$OUT" | grep -c '^FAIL:' || true)
+  if [ "$CODE" -eq 0 ] && [ "$fc" -eq 0 ]; then
+    pass "$label"
+  else
+    fail "$label" "code=$CODE fail_count=$fc out=[$OUT]"
+  fi
+}
+
+ui_expect_fail() {
+  local label="$1" fc
+  run_script check --root "$UI_ROOT" --plans-dir "$UI_PD"
+  fc=$(printf '%s\n' "$OUT" | grep -c '^FAIL:' || true)
+  if [ "$CODE" -ne 0 ] && [ "$fc" -ge 1 ]; then
+    pass "$label"
+  else
+    fail "$label" "code=$CODE fail_count=$fc out=[$OUT]"
+  fi
+}
+
+ui_check
+printf '# Unfinished items\n' >"$UI_PD/proposals/unfinished-items.md"
+ui_expect_pass "78a: check passes with proposals/unfinished-items.md"
+
+ui_check
+printf '* text\n' >"$UI_PD/proposals/.gitattributes"
+ui_expect_pass "78b: check passes with a .gitattributes dotfile in proposals/"
+
+ui_check
+printf '# Unfinished items\n' >"$UI_PD/proposals/unfinished-items.md"
+printf '* text\n' >"$UI_PD/proposals/.gitattributes"
+ui_expect_pass "78c: check passes with unfinished-items.md and .gitattributes together"
+
+for ui_name in unfinished-items.spec.md unfinished-items.txt other-list.md; do
+  ui_check
+  printf 'x\n' >"$UI_PD/proposals/$ui_name"
+  ui_expect_fail "79: check still fails for proposals/$ui_name"
+done
+
+ui_check
+printf '# Unfinished items\n' >"$UI_PD/unfinished-items.md"
+ui_expect_fail "79b: check still fails for unfinished-items.md at the plans dir root"
+
 # ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------

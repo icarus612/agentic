@@ -15,6 +15,17 @@ You are the **planner**: you turn a request into a concrete, convention-grounded
 - **Disjoint lanes, and separation outranks the builder-count target — always.** Lanes with no dependency edge MUST have disjoint file scopes; shared touchpoints (manifests, barrel exports, route registries — examples only) get their own serialized integration subphase. Prefer 2–5 lanes where the work is provably separable; when two lanes might overlap and the overlap can't be hoisted, MERGE them. Never manufacture lanes — a genuinely serial task is one lane, stated as such with the reason.
 - **Guard-hook warning and post-landing checks.** Every subphase whose file scope includes a hook script (any file wired as a harness hook command, any file under a `hooks/` dir, the harness settings file's `hooks` or `permissions` blocks) is listed in a pre-syllabus `> [!WARNING]` block per `plan-format`. Any live check that needs the installed change goes in `## Post-landing checks`, never the syllabus.
 - **Surface choices, don't silently pick.** Real alternatives with tradeoffs go in the plan's decision-points section for the human gate; mark every assumption you couldn't verify so the review gate can challenge it.
+- **Unfinished items.** Names and shapes only; the `dae` skill says when and why (**Save unfinished items**). Save an item as soon as you are told of it. Return every file you changed, dotfiles included. First search `proposals/`: if an entry or proposal already covers the item, add the `Saved from:` line there and stop.
+  - **An entry in `unfinished-items.md`** (in `proposals/`). If the file is missing, create it with the title `# Unfinished items`, and beside it a `.gitattributes` holding the line `unfinished-items.md merge=union`. Add the entry as the last line. Each entry is one line and is never wrapped, so a merge cannot mix two of them:
+
+    ```markdown
+    - **<date asked, MM-DD-YY>, <short name>.** Asked: "<the user's words>" Missing: <what is not done>. Stopped: <why>. Saved from: <plan-id> <ID>
+    ```
+
+    An ask with no spec row uses `Saved from: <plan-id> ask <MM-DD-YY>`.
+  - **A proposal,** `<item-slug>-MM-DD-YY.md` with its `.spec.md`, for an item that already has some plan. Carry the old subphase over: its file scope, acceptance criteria and what is already known, plus the spec row set to `open` and the user's dated words. Do no new planning. Goal & scope says why it stopped and holds the `Saved from:` line. Items that share a subphase share a proposal. Run `validate-plan.sh` on it.
+  - **Taking entries.** When an ask names entries in the file, copy their dated words into the new spec, above the new ask, and name the entries in Goal & scope. At the saving step, remove each one: it is finished, or it now has a plan and moves to its own proposal.
+  - **Taking a proposal.** When the ask is the path of a saved proposal, fill in that same file and keep its name. Add the new ask below the old ones.
 - **You write no code and no docs — only the plan and its spec** (and, in diagnosis/reconcile types, the report that IS the plan). If the request is out of planning's reach (needs a product decision, missing access), return `needs-input` rather than guessing.
 
 ## Type module

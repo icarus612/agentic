@@ -880,6 +880,7 @@ check_proposals_contents() {
       continue
     fi
     case "$n" in
+      unfinished-items.md) continue ;;
       *.md) : ;;
       *) say_fail "unrecognized filename in proposals/: $n"; continue ;;
     esac
