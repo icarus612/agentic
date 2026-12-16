@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
-# Contract tests for the art approval recorder and guard (agent-agnostic/hooks), on real temporary git repos.
+# Contract tests for the art approval recorder and guard (agent-specific/claude/hooks), on real temporary git repos.
 
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-HOOKS="$REPO_ROOT/agent-agnostic/hooks"
+source "$REPO_ROOT/tests/lib/flat-hooks.sh"
+HOOKS=$(flat_hooks claude) || exit 1
 GUARD="$HOOKS/art-approval-guard.sh"
 REC="$HOOKS/art-approval-record.sh"
 
 TOTAL_PASS=0
 TOTAL_FAIL=0
 ROOT=$(mktemp -d)
-trap 'rm -rf "$ROOT"' EXIT
+trap 'rm -rf "$ROOT" "$HOOKS"' EXIT
 export HOME="$ROOT/home"
 mkdir -p "$HOME"
 unset CLAUDE_CONFIG_DIR CLAUDE_BASE_BRANCH
@@ -331,7 +332,7 @@ printf 'mkdir -p ~/.claude/%s\n' "$NAME" >"$ROOT/forge.sh"
 shell 2 "24e script that names the store" "bash $ROOT/forge.sh"
 shell 0 "25 ls is allowed" "ls -l ~/.claude/$NAME"
 shell 0 "25b cat is allowed" "cat ~/.claude/$NAME/x.json"
-shell 0 "25c git add of the recorder is allowed" "git add agent-agnostic/hooks/$RECNAME.sh"
+shell 0 "25c git add of the recorder is allowed" "git add agent-specific/claude/hooks/$RECNAME.sh"
 write_tool() { # <want> <label> <tool> <path>
   run_hook "$GUARD" "$(python3 -c 'import json,sys; print(json.dumps({"tool_name": sys.argv[1], "cwd": "/tmp", "tool_input": {"file_path": sys.argv[2]}}))' "$3" "$4")"
   same "$2" "$CODE" "$1"
