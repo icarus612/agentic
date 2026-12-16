@@ -1,3 +1,8 @@
+---
+name: ts-async-errors
+description: Use when writing async TypeScript controllers or route handlers that need consistent error handling, such as Express or Fastify.
+domain: typescript
+---
 # Goal
 Write async controllers/functions with consistent error handling.
 

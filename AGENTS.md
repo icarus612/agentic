@@ -18,7 +18,13 @@ agentic/
 │   │                          smart-lint.sh, smart-test.sh, … (wired via settings.json)
 ├── agent-specific/            ← bound to ONE agent tool (never installs to ~/.claude as skills/rules)
 │   ├── claude/                settings.json — versioned source of ~/.claude/settings.json (MERGED, not copied)
-│   └── antigravity/           hooks.json, rules/, skills/ — the Antigravity port
+│   │   ├── hooks/             the Claude-only hooks: claude-install-drift.sh, confirm-check.sh,
+│   │   │                      confirm-record.sh, lane-bind-on-launch.sh, prose-question-guard.sh
+│   │   └── rules/             claude-runtime.md
+│   └── antigravity/           hooks.json, hooks/, rules/, skills/ — the Antigravity port
+│       ├── hooks/             agy-*.sh adapters and guards, plus its own confirm-check.sh
+│       ├── rules/
+│       └── skills/
 ├── tool-based/                ← bound to ONE technology or service
 │   └── <tech>/                svelte, tailwind, typescript, vitest, django, godot, confluence, …
 │       ├── rules/
@@ -37,6 +43,8 @@ thing is bound to:
 |---|---|---|---|
 | `universal` | nothing — any project, any stack | this repo | **user level**: `~/.claude/` (Claude) or `~/.gemini/config/` (Antigravity) |
 | `<tech>` (`svelte`, `django`, `medusa`, `confluence`, …) | one technology or service | this repo | **project level**: the consuming project's `.claude/` / `.agents/` |
+| `claude-code` | the Claude Code tool (its hook payloads, paths, runtime) | this repo, `agent-specific/claude/` | `~/.claude/` |
+| `antigravity` | the Antigravity tool (its hook payloads, paths, runtime) | this repo, `agent-specific/antigravity/` | `~/.gemini/config/` |
 | `<project-name>` (`mythic-made`, …) | one project — its brand tokens, its layout | **that project only** | it's already there |
 
 Everything in `agent-agnostic/` is `domain: universal` — it goes
@@ -88,6 +96,12 @@ to bindings by `domain:`.
   wired globally). Helper
   scripts (`workflow-setup.sh`, `resolve-config.sh`) sit in hook dirs to share
   the `~/.claude/hooks/` (or `~/.gemini/config/hooks/`) install path but are invoked explicitly, never wired.
+  - **Where a new hook goes:** a hook that needs a single tool's payload or
+    paths lives in that tool's folder (`agent-specific/claude/hooks/` or
+    `agent-specific/antigravity/hooks/`); only a hook that works unchanged on
+    both tools goes in `agent-agnostic/hooks/`. The Claude-only hooks are
+    `claude-install-drift.sh`, `confirm-check.sh`, `confirm-record.sh`,
+    `lane-bind-on-launch.sh` and `prose-question-guard.sh`.
 
 Litmus: *"must always hold"* → rule. *"how to do a job"* → skill. *"must happen
 every time, mechanically"* → hook.

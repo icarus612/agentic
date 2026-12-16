@@ -1,3 +1,9 @@
+---
+name: minimal-code-comments
+description: Comment only what the code cannot say; rationale belongs in the docs root and changelog, tests included.
+domain: universal
+trigger: always_on
+---
 # Minimal code comments
 
 Write as few code comments as possible. Explanatory prose, rationale, and "why we did it this way" belong in the docs root (see `doc-format`) and the changelog — never inline.

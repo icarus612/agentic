@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Contract tests for agent-agnostic/hooks/prose-question-guard.sh (Stop hook).
+# Contract tests for agent-specific/claude/hooks/prose-question-guard.sh (Stop hook).
 
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-GUARD="$REPO_ROOT/agent-agnostic/hooks/prose-question-guard.sh"
+GUARD="$REPO_ROOT/agent-specific/claude/hooks/prose-question-guard.sh"
 
 TOTAL_PASS=0
 TOTAL_FAIL=0

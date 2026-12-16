@@ -612,6 +612,40 @@ else
   fail "12: --slug '$raw12' slugifies to '$expected_slug12', matching the A1 formula exactly" "$bad; $(ctx)"
 fi
 
+# --- Case 13: .live is created on in-repo resolution (rung 2) ---------------
+repo13=$(new_scratch)
+init_git_repo "$repo13"
+home13=$(new_scratch)
+root13=$(blank_root)
+run_scratch "$repo13" "$home13" "$root13" "" --slug myslug --runid fx13
+sd13="$(field "$OUT" 'SCRATCHDIR: ')"
+bad=""
+[ "$CODE" -eq 0 ] || bad="exit=$CODE"
+[ -n "$sd13" ] || bad="$bad empty-scratchdir"
+[ -f "$sd13/.live" ] || bad="$bad live-missing"
+[ ! -s "$sd13/.live" ] || bad="$bad live-not-empty"
+if [ -z "$bad" ]; then
+  pass "13: in-repo resolution creates an empty .live in the scratch dir"
+else
+  fail "13: in-repo resolution creates an empty .live in the scratch dir" "$bad; $(ctx)"
+fi
+
+# --- Case 14: no .live in rung 3 (not a git repo) ---------------------------
+cwd14=$(new_scratch)
+home14=$(new_scratch)
+root14=$(blank_root)
+run_scratch "$cwd14" "$home14" "$root14" "" --slug myslug --runid fx14
+sd14="$(field "$OUT" 'SCRATCHDIR: ')"
+bad=""
+[ "$CODE" -eq 0 ] || bad="exit=$CODE"
+[ -d "$sd14" ] || bad="$bad scratchdir-missing"
+[ ! -e "$sd14/.live" ] || bad="$bad live-created-in-rung3"
+if [ -z "$bad" ]; then
+  pass "14: rung 3 (not a git repo) creates no .live"
+else
+  fail "14: rung 3 (not a git repo) creates no .live" "$bad; $(ctx)"
+fi
+
 # ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------

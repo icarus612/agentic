@@ -4,7 +4,8 @@
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-HOOKS_DIR="$REPO_ROOT/agent-agnostic/hooks"
+source "$REPO_ROOT/tests/lib/flat-hooks.sh"
+HOOKS_DIR=$(flat_hooks claude)
 PUSH_MD="$REPO_ROOT/agent-agnostic/skills/push-pr/SKILL.md"
 DAE_MD="$REPO_ROOT/agent-agnostic/skills/dae/SKILL.md"
 BD_MD="$REPO_ROOT/agent-agnostic/skills/dae/build-dispatch.md"
@@ -13,7 +14,7 @@ CHECK="$HOOKS_DIR/confirm-check.sh"
 
 PASS=0
 FAIL=0
-SCRATCH=()
+SCRATCH=("$HOOKS_DIR")
 trap 'for d in "${SCRATCH[@]:-}"; do [ -n "$d" ] && rm -rf "$d"; done' EXIT
 
 pass() { echo "PASS: $1"; PASS=$((PASS + 1)); }

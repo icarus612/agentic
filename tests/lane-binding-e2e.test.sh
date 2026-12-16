@@ -2,11 +2,12 @@
 # End-to-end: captured launch payload -> lane-bind-on-launch.sh -> scope-writes.sh / shell guard.
 set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-H="$REPO_ROOT/agent-agnostic/hooks"
+source "$REPO_ROOT/tests/lib/flat-hooks.sh"
+H=$(flat_hooks claude)
 PASS=0; FAIL=0
 pass() { echo "PASS: $1"; PASS=$((PASS + 1)); }
 fail() { echo "FAIL: $1 ($2)"; FAIL=$((FAIL + 1)); }
-BASE=$(mktemp -d); trap 'rm -rf "$BASE"' EXIT
+BASE=$(mktemp -d); trap 'rm -rf "$BASE" "$H"' EXIT
 export HOME="$BASE/home"; mkdir -p "$HOME"
 MAIN="$BASE/main"; git init -q -b main "$MAIN"
 git -C "$MAIN" -c user.email=t@t -c user.name=T commit -q --allow-empty -m init

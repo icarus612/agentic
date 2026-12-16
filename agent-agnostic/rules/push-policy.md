@@ -2,6 +2,7 @@
 name: push-policy
 description: Claude must strictly follow the enterprise standard — branch from the integration branch (resolved through CLAUDE_BASE_BRANCH), PR into it, squash into it. Nothing is pushed directly to a protected branch. Builder agents never push.
 domain: universal
+trigger: always_on
 ---
 
 # Push policy

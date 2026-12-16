@@ -6,6 +6,7 @@ set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RULE="$REPO_ROOT/agent-agnostic/rules/ask-via-wizard.md"
 CONTROL="$REPO_ROOT/agent-agnostic/rules/verify-dont-assume.md"
+CLAUDE_RT="$REPO_ROOT/agent-specific/claude/rules/claude-runtime.md"
 
 PASS=0; FAIL=0
 SANDBOX=$(mktemp -d)
@@ -38,7 +39,8 @@ else
     || { printf '%s\n' "$front" | grep -qE '^description:[[:space:]]*[>|]' && printf '%s\n' "$front" | grep -A1 '^description:' | tail -1 | grep -q '[^[:space:]]' \
          && ok "description non-empty (block)" || bad "description non-empty" "$front"; }
 
-  grep -q 'AskUserQuestion' "$RULE" && ok "names AskUserQuestion" || bad "names AskUserQuestion"
+  grep -qi 'question wizard' "$RULE" && ok "names the question wizard" || bad "names the question wizard"
+  grep -q 'AskUserQuestion' "$CLAUDE_RT" 2>/dev/null && ok "claude-runtime.md names AskUserQuestion" || bad "claude-runtime.md names AskUserQuestion"
   grep -qiE 'equivalent' "$RULE" && grep -qiE 'structured' "$RULE" \
     && ok "names fallback to harness-equivalent structured-question tool" \
     || bad "names fallback to harness-equivalent structured-question tool" "need 'equivalent' and 'structured'"

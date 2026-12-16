@@ -127,5 +127,67 @@ check "no hand-over, replacing itself: exit 0" "$RC" "0"
 lacks "no hand-over, replacing itself: no shell errors" "$OUT" "syntax error"
 check "no hand-over: installed copy replaced" "$(cmp -s "$H/hooks/sync-install.sh" "$R/agent-agnostic/hooks/sync-install.sh" && echo same)" "same"
 
+echo "== five hooks move into agent-specific/claude/hooks"
+MOVED="claude-install-drift.sh confirm-check.sh confirm-record.sh lane-bind-on-launch.sh prose-question-guard.sh"
+make_move_repo() {
+  local d f; d=$(tmpdir)
+  mkdir -p "$d/agent-agnostic/hooks" "$d/agent-agnostic/rules" "$d/agent-specific/claude/hooks"
+  cp "$NEW_SRC" "$d/agent-agnostic/hooks/sync-install.sh"
+  chmod +x "$d/agent-agnostic/hooks/sync-install.sh"
+  echo a > "$d/agent-agnostic/rules/a.md"
+  for f in $MOVED; do printf '#!/usr/bin/env bash\necho %s\n' "$f" > "$d/agent-agnostic/hooks/$f"; chmod +x "$d/agent-agnostic/hooks/$f"; done
+  git -C "$d" -c init.defaultBranch=main init -q
+  git_ "$d" add -A >/dev/null
+  git_ "$d" commit -qm before >/dev/null
+  for f in $MOVED; do git_ "$d" mv "agent-agnostic/hooks/$f" "agent-specific/claude/hooks/$f"; done
+  git_ "$d" commit -qm moved >/dev/null
+  echo "$d"
+}
+plant_stale() { # <home> <repo>
+  local f
+  mkdir -p "$1/hooks"
+  for f in $MOVED; do { git -C "$2" show "HEAD~1:agent-agnostic/hooks/$f"; echo "# stale"; } > "$1/hooks/$f"; chmod -x "$1/hooks/$f"; done
+}
+
+R=$(make_move_repo); H=$(tmpdir)
+run "$R" "$R/agent-agnostic/hooks/sync-install.sh" --claude --no-caveman --home "$H"
+plant_stale "$H" "$R"
+run "$R" "$R/agent-agnostic/hooks/sync-install.sh" HEAD~1..HEAD --claude --no-caveman --home "$H"
+check "claude range over the move: exit 0" "$RC" "0"
+for f in $MOVED; do
+  check "claude: $f identical to agent-specific source" "$(cmp -s "$H/hooks/$f" "$R/agent-specific/claude/hooks/$f" && echo same)" "same"
+  check "claude: $f executable" "$([ -x "$H/hooks/$f" ] && echo yes)" "yes"
+done
+run "$R" "$R/agent-agnostic/hooks/sync-install.sh" --check --claude --no-caveman --home "$H"
+check "claude --check clean: exit 0" "$RC" "0"
+has "claude --check clean: message" "$OUT" "clean"
+
+R=$(make_move_repo); H=$(tmpdir)
+run "$R" "$R/agent-agnostic/hooks/sync-install.sh" --agy --no-caveman --home "$H"
+plant_stale "$H" "$R"
+run "$R" "$R/agent-agnostic/hooks/sync-install.sh" HEAD~1..HEAD --agy --no-caveman --home "$H"
+check "agy range over the move: exit 0" "$RC" "0"
+for f in $MOVED; do
+  check "agy: $f removed" "$([ -e "$H/hooks/$f" ] && echo present || echo gone)" "gone"
+done
+run "$R" "$R/agent-agnostic/hooks/sync-install.sh" --check --agy --no-caveman --home "$H"
+check "agy --check clean: exit 0" "$RC" "0"
+has "agy --check clean: message" "$OUT" "clean"
+
+echo "== registered scripts exist in the flat layouts"
+source "$REPO_ROOT/tests/lib/flat-hooks.sh"
+FC=$(flat_hooks claude); SCRATCH+=("$FC")
+FA=$(flat_hooks agy); SCRATCH+=("$FA")
+missing=""
+for tok in $(jq -r '.. | .command? // empty' "$REPO_ROOT/agent-specific/claude/settings.json"); do
+  case "$tok" in "~/.claude/hooks/"*) [ -f "$FC/${tok#"~/.claude/hooks/"}" ] || missing="$missing $tok" ;; esac
+done
+check "settings.json scripts all exist in flat claude layout" "$missing" ""
+missing=""
+for tok in $(jq -r '.. | .command? // empty' "$REPO_ROOT/agent-specific/antigravity/hooks.json"); do
+  case "$tok" in "~/.gemini/config/hooks/"*) [ -f "$FA/${tok#"~/.gemini/config/hooks/"}" ] || missing="$missing $tok" ;; esac
+done
+check "antigravity hooks.json scripts all exist in flat agy layout" "$missing" ""
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" = 0 ]

@@ -1,3 +1,9 @@
+---
+name: optional-inputs-are-not-dead-code
+description: An optional input that no current caller passes is not dead code; never flag it for removal.
+domain: universal
+trigger: always_on
+---
 # Optional inputs are not dead code
 
 A prop, argument, parameter, or option that no current caller passes is **not** unused code. Optional inputs exist for flexibility: a component or function does not have to be exercised in every way by every page or caller that uses it today.

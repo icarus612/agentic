@@ -58,6 +58,20 @@
       }
     ]
   },
+  "fork-guard": {
+    "PreToolUse": [
+      {
+        "matcher": "read_file|view_file|run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/guard-run.sh ~/.gemini/config/hooks/agy-fork-guard.sh",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  },
   "write-guards": {
     "PreToolUse": [
       {
@@ -119,11 +133,6 @@
             "type": "command",
             "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/smart-test.sh",
             "timeout": 660
-          },
-          {
-            "type": "command",
-            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/claude-install-drift.sh",
-            "timeout": 30
           },
           {
             "type": "command",
