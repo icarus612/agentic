@@ -25,6 +25,14 @@ When executing skills or agents written with Claude Code terminology on Antigrav
 - `~/.claude/skills/` → `~/.gemini/config/skills/`
 - Bare `mark-spec.sh` (e.g. in `pixel-art`) → `~/.gemini/config/hooks/mark-spec.sh`; use `BypassSandbox: true` only for the first-run `go install` of private tools.
 
+## Shared Terms
+
+- the question wizard → `ask_question`
+- spawn the `<name>` agent → `define_subagent`, then `invoke_subagent`, then register it
+- message the agent → `send_message`
+- stop the agent → `manage_subagents`
+- invoke the `<name>` skill → a fresh subagent if it says `context: fork`, else read its `SKILL.md`
+
 ## Bootstrapping `dae` Worker Agents
 
 Antigravity does not auto-discover `~/.gemini/config/agents/*.md`. Before invoking any named worker (`planner`, `builder`, `coder`, `contract-tester`, `documenter`, `committee`) in a session:

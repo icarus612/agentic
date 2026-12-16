@@ -31,6 +31,6 @@ The run dir has no var of its own — it is `.artifacts/` inside the worktree th
 The first scope that DEFINES the key wins — per-key fallback, not "whichever settings.json exists wins wholesale."
 
 ## The env-block gotcha
-Claude Code's `env` block does NOT deep-merge across scopes: a higher-precedence settings file's `env` block WHOLESALE-REPLACES a lower one, not per key (code.claude.com/docs/en/configuration.md). A plain `${CLAUDE_DOCS_DIR:-...}` Bash read only sees whatever Claude Code itself merged into the process at session start — if a project's `.claude/settings.json` defines an `env` block AT ALL (even for unrelated keys), it can silently hide a global-only value for a key the project never mentions. The inherited process `$VAR` is NOT a substitute for this resolution chain; always resolve via `resolve-config.sh`, which reads the JSON files directly.
+Settings values are always resolved via `resolve-config.sh`, which reads the JSON files directly. The inherited process `$VAR` is NOT a substitute for this resolution chain.
 
 Never save these artifacts anywhere else, and don't consult `docs/AGENTS.md` or anything else for their locations.

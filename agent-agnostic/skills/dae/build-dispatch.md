@@ -17,7 +17,7 @@ The syllabus's `(after:)` edges ARE the schedule — read once from the plan's s
 4. **Push the parent branch**: `push-pr --stage update` — the only push mechanism at this event, per D4; no direct `git push` from the router, no helper script. It holds no confirmation (D1) and opens no PR. This step runs ONLY after a verified merge and progress-log update for the lane — it never fires past a stopped or conflicted merge (step 2's scope-violation stop applies transitively: no merge, no push). If no PR exists yet (because `open-draft` was declined or impossible earlier), `update` still opens none: a declined or failed open is retried only by re-running `open-draft` after a new confirmation. The stage returns one of three outcomes — succeeded, failed or declined, or publishing impossible for this run (see `push-pr`'s contract) — which the next step, cleanup, branches on.
 5. **Clean up the lane, branching on the push outcome** (amendment A1 — cleanup happens only AFTER the push, never before: the child worktree and branch are the only place a lane's work exists outside the parent's local history, so nothing ephemeral is deleted until that work is on the remote):
    - **Succeeded** → clean up immediately, in this order:
-     1. Read `<run-dir>/lanes/<lane-id>.agent` and stop that agent with TaskStop (builders run in the background and may still be working after hand-back).
+     1. Read `<run-dir>/lanes/<lane-id>.agent` and stop that agent (builders run in the background and may still be working after hand-back).
      2. Run `git worktree remove <child-path>`, `git worktree prune`, and delete the child branch.
      3. Run `git -C <parent> status --porcelain`: a non-empty result stops the schedule and its paths are surfaced as an unclaimed write, the way step 1 treats UNREPORTED files.
    - **Failed or declined** → do NOT clean up. Keep the child worktree and branch; record a deferred cleanup in the progress log naming the lane id, its worktree path, and its branch. Carry straight on to the frontier re-scan — the schedule is not blocked (D5's non-blocking rule is unchanged; only the cleanup waits, never the dispatch).
@@ -35,7 +35,7 @@ In both variants the base-sync lane's changed-file set for `test-scope` is the i
 
 ## Test command
 
-Before the first dispatch, resolve the affected-only test command once per run, in `test-scope` order: the stack rule's native affected-only command, else a project selector named in the project's instruction file, else ask the user once via `AskUserQuestion` with three options: name a selector command now; run only the test files the changed-file set itself contains; run the full suite for this run only. Record the result with `progress-log.sh --set <run-dir> "Test command" "<command or answer>"`. On resume, read it back from the progress log and never re-ask.
+Before the first dispatch, resolve the affected-only test command once per run, in `test-scope` order: the stack rule's native affected-only command, else a project selector named in the project's instruction file, else ask the user once through the question wizard with three options: name a selector command now; run only the test files the changed-file set itself contains; run the full suite for this run only. Record the result with `progress-log.sh --set <run-dir> "Test command" "<command or answer>"`. On resume, read it back from the progress log and never re-ask.
 
 ## Builder dispatch prompt
 
@@ -50,7 +50,7 @@ run-dir: <absolute run dir>
 
 The builder writes its two lane files with the **Write tool** (never the shell — `lane-artifact-shell-guard.sh` denies shell writes to them) at these absolute paths: `<run-dir>/contracts/l<n>.md` and `<run-dir>/reports/l<n>-exit.md`. Its hand-off notes go in `<run-dir>/notes/l<n>/` (Write tool, shell writes denied).
 
-**You launch builders yourself, in the background** (the orchestrator's own `Agent` call, `run_in_background`). On such a launch the PostToolUse hook `lane-bind-on-launch.sh` reads the two own-line fields and binds the new agent id to the lane automatically. If the hook failed to bind (exit 2 from `lane-bind-on-launch.sh`, no `<run-dir>/lanes/l<n>.agent`), bind manually from the main session: `lane-bind.sh <run-dir> l<n> <agentId>`. A launch missing the own-line `lane-id:`/`run-dir:` is denied by `builder-launch-guard.sh`; fix it by relaunching with the two lines, not by manual binding. Record the bound agent id in the progress log's lane row.
+**You launch builders yourself, in the background** (the orchestrator's own agent spawn, in the background). On such a launch the PostToolUse hook `lane-bind-on-launch.sh` reads the two own-line fields and binds the new agent id to the lane automatically. If the hook failed to bind (exit 2 from `lane-bind-on-launch.sh`, no `<run-dir>/lanes/l<n>.agent`), bind manually from the main session: `lane-bind.sh <run-dir> l<n> <agentId>`. A launch missing the own-line `lane-id:`/`run-dir:` is denied by `builder-launch-guard.sh`; fix it by relaunching with the two lines, not by manual binding. Record the bound agent id in the progress log's lane row.
 
 ## Failure paths
 
