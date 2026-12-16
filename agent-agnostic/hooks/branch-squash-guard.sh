@@ -69,24 +69,13 @@
 #   missed one here; the settings.json allow/deny/ask lists remain the real
 #   backstop for Claude Code.
 #
-#   The command text is JSON-decoded (a newline separates commands like
-#   `;`) and split on &&, ||, ;, |, newline with quotes respected, then each
-#   segment is tokenised and checked independently. Tokenising uses python3;
-#   if it is unavailable the older whitespace split is used instead.
-#   Leading VAR=value words are skipped (GIT_DIR=<path> acts like --git-dir).
-#   For `git` segments the real subcommand is found by skipping global
-#   options, and the repo judged is the one the segment actually targets:
-#   `-C <dir>` (applied in order), `--git-dir`, `GIT_DIR`, or a preceding
-#   `cd`, falling back to the payload cwd. If that repo cannot be resolved,
-#   the repo-dependent checks have no opinion; the push rules (force, `+`,
-#   --all, --mirror, a literal main/dev destination) still apply.
+#   Segments are split and tokenised with quotes respected (python3, with a
+#   whitespace-split fallback); each is judged in the repo it really targets.
 #
 #   Write-tool git context comes from the TARGET FILE's path, never from
 #   the tool call's "cwd" — a session's shell cwd is unrelated to what path
 #   a Write/Edit/write_to_file call targets. Shell commands use the
-#   directory the command executes in. One exception to the write denial: an
-#   untracked file under <checkout>/.artifacts/reports/ (real path, no
-#   symlinked .artifacts or reports dir) is allowed on the integration branch.
+#   directory the command executes in.
 #
 #   KNOWN LIMITATION: `gh pr merge` cannot be checked against "is this PR
 #   targeting main" from the command string alone (the target/base branch
