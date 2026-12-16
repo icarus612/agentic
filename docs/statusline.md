@@ -2,11 +2,11 @@
 
 Single status-line script for both **Claude Code** and **Antigravity CLI (`agy`)**, installed to `~/.claude/hooks/statusline.py` and `~/.gemini/config/hooks/statusline.py` by `sync-install.sh`.
 
-Displays model and branch/directory on row 1, and context-window fill plus **5-hour (`5h`)** and **1-week (`1w`)** quota usage with reset countdowns on row 2:
+Displays context-window fill plus **5-hour (`5h`)** and **1-week (`1w`)** quota usage with reset countdowns on row 1, and model and branch/directory on row 2. A payload with only one row prints just that row:
 
 ```text
-Gemini 4 Neon (High) │ main*
 ctx 24% │ 5h 14% (1h39m) │ 1w 4% (6d20h)
+Gemini 4 Neon (High) │ main*
 ```
 
 Percentages default to **% used** on both CLIs (green `< 60%`, yellow `60–79%`, red `≥ 80%`).

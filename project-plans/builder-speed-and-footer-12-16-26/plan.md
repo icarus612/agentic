@@ -10,19 +10,19 @@
 ## Phase syllabus
 
 - [ ] Phase 1: Agent instructions
-  - [ ] 1.1: Edit/Write only, and no pgrep -f wait loops, in the three agent files   (lane 1)
-  - [ ] 1.2: Build once at the integration pass                                        (lane 1, after: 1.1)
+  - [x] 1.1: Edit/Write only, and no pgrep -f wait loops, in the three agent files   (lane 1)
+  - [x] 1.2: Build once at the integration pass                                        (lane 1, after: 1.1)
 - [ ] Phase 2: Wait-loop guard
-  - [ ] 2.1: pgrep-loop-guard.sh and its test                                          (lane 2)
+  - [x] 2.1: pgrep-loop-guard.sh and its test                                          (lane 2)
 - [ ] Phase 3: Permissions and wiring
-  - [ ] 3.1: Claude settings: deny in-place sed/awk, wire the guard                    (lane 2, after: 2.1)
-  - [ ] 3.2: Antigravity: deny in-place sed/awk, wire the guard                        (lane 2, after: 2.1)
+  - [x] 3.1: Claude settings: deny in-place sed/awk, wire the guard                    (lane 2, after: 2.1)
+  - [x] 3.2: Antigravity: deny in-place sed/awk, wire the guard                        (lane 2, after: 2.1)
 - [ ] Phase 4: Status-line footer
-  - [ ] 4.1: Usage row first, model and branch under it                                (lane 3)
+  - [x] 4.1: Usage row first, model and branch under it                                (lane 3)
 - [ ] Phase 5: Tool-based guidance for turbo and pnpm workspaces
-  - [ ] 5.1: New turbo layer: worktree cache rule and affected-checks rule             (lane 4)
-  - [ ] 5.2: pnpm workspace affected-checks rule in the typescript layer               (lane 4)
-  - [ ] 5.3: Reconcile the Vitest rule, and the contract test for all three            (lane 4, after: 5.1, 5.2)
+  - [x] 5.1: New turbo layer: worktree cache rule and affected-checks rule             (lane 4)
+  - [x] 5.2: pnpm workspace affected-checks rule in the typescript layer               (lane 4)
+  - [x] 5.3: Reconcile the Vitest rule, and the contract test for all three            (lane 4, after: 5.1, 5.2)
 
 ## Goal & scope
 

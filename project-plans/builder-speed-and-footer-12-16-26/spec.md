@@ -30,19 +30,19 @@
 
 | ID | Spec | Status |
 |----|------|--------|
-| S1 | In `agent-specific/claude/settings.json`, `Bash(sed -i:*)` and `Bash(sed --in-place:*)` are in `permissions.deny` and no longer in `permissions.ask`. | `open` |
-| S2 | In the same file, `Bash(awk -i:*)` and `Bash(awk --in-place:*)` are in `permissions.deny` and no longer in `permissions.ask`. | `open` |
-| S3 | `builder.md`, `coder.md` and `contract-tester.md` each tell the agent to change files with Edit or Write only, and name `sed -i`, `awk -i` and `perl -i` as forbidden in-place edits. | `open` |
-| S4 | The same three agent files each forbid `pgrep -f` wait loops (`while pgrep -f`, `until ! pgrep -f`, also inside Monitor) and say why: `pgrep -f` matches the loop's own shell, so the loop never ends. | `open` |
-| S5 | A PreToolUse guard denies a Bash or Monitor command (and an Antigravity `run_command`) that runs `pgrep` with `-f`/`--full` inside a `while` or `until` loop, and allows a one-shot `pgrep -f`, `pgrep` without `-f` in a loop, a `for` loop, a search for the text, and a heredoc body that contains it. | `open` |
-| S6 | A builder lane does not run the project's production build unless the lane changes build config; the dae integration pass runs the build once on the merged parent when the project has one. | `open` |
-| S7 | Antigravity matches Claude: `agy-permissions.sh` denies `sed -i`, `sed --in-place`, `awk -i` and `awk --in-place` instead of asking. | `open` |
-| S8 | `statusline.py` prints the usage row (ctx, 5h, 1w) first and the model and branch row under it, on both Claude Code and Antigravity; output with only one row is unchanged. | `open` |
-| S9 | `docs/statusline.md` describes and shows the new row order. | `open` |
-| S10 | A new `tool-based/turbo/` layer (`domain: turbo`) holds a rule that, in a project already using turbo, asks for the turbo version that shares the local cache across git worktrees (2.8 or later) with `cacheDir` left unset, and warns that cached outputs holding an absolute worktree path can point at another checkout. | `open` |
-| S11 | Tool-based rules tell lane checks to run affected-only through the project's own tool: `turbo run typecheck lint --filter='...[<parent>]'` and a separate `turbo run test` with the same filter minus Vitest packages when `turbo.json` exists; `pnpm --filter '...[<parent>]' run <task>` (tests likewise minus Vitest packages) in a pnpm workspace without turbo; never adding turbo where it is absent and never replacing pnpm. | `open` |
-| S12 | No private project names, sizes, timings or costs appear in any file, commit message, PR title or PR body of this run. | `open` |
-| S13 | The new rules and `vitest-changed-tests.md` never contradict, and each says which wins when both apply: Vitest's file-level `--changed` for tests in packages that use Vitest; the workspace filter for type checks, lint, and tests in packages that do not. | `open` |
+| S1 | In `agent-specific/claude/settings.json`, `Bash(sed -i:*)` and `Bash(sed --in-place:*)` are in `permissions.deny` and no longer in `permissions.ask`. | `met` |
+| S2 | In the same file, `Bash(awk -i:*)` and `Bash(awk --in-place:*)` are in `permissions.deny` and no longer in `permissions.ask`. | `met` |
+| S3 | `builder.md`, `coder.md` and `contract-tester.md` each tell the agent to change files with Edit or Write only, and name `sed -i`, `awk -i` and `perl -i` as forbidden in-place edits. | `met` |
+| S4 | The same three agent files each forbid `pgrep -f` wait loops (`while pgrep -f`, `until ! pgrep -f`, also inside Monitor) and say why: `pgrep -f` matches the loop's own shell, so the loop never ends. | `met` |
+| S5 | A PreToolUse guard denies a Bash or Monitor command (and an Antigravity `run_command`) that runs `pgrep` with `-f`/`--full` inside a `while` or `until` loop, and allows a one-shot `pgrep -f`, `pgrep` without `-f` in a loop, a `for` loop, a search for the text, and a heredoc body that contains it. | `met` |
+| S6 | A builder lane does not run the project's production build unless the lane changes build config; the dae integration pass runs the build once on the merged parent when the project has one. | `met` |
+| S7 | Antigravity matches Claude: `agy-permissions.sh` denies `sed -i`, `sed --in-place`, `awk -i` and `awk --in-place` instead of asking. | `met` |
+| S8 | `statusline.py` prints the usage row (ctx, 5h, 1w) first and the model and branch row under it, on both Claude Code and Antigravity; output with only one row is unchanged. | `met` |
+| S9 | `docs/statusline.md` describes and shows the new row order. | `met` |
+| S10 | A new `tool-based/turbo/` layer (`domain: turbo`) holds a rule that, in a project already using turbo, asks for the turbo version that shares the local cache across git worktrees (2.8 or later) with `cacheDir` left unset, and warns that cached outputs holding an absolute worktree path can point at another checkout. | `met` |
+| S11 | Tool-based rules tell lane checks to run affected-only through the project's own tool: `turbo run typecheck lint --filter='...[<parent>]'` and a separate `turbo run test` with the same filter minus Vitest packages when `turbo.json` exists; `pnpm --filter '...[<parent>]' run <task>` (tests likewise minus Vitest packages) in a pnpm workspace without turbo; never adding turbo where it is absent and never replacing pnpm. | `met` |
+| S12 | No private project names, sizes, timings or costs appear in any file, commit message, PR title or PR body of this run. | `met` |
+| S13 | The new rules and `vitest-changed-tests.md` never contradict, and each says which wins when both apply: Vitest's file-level `--changed` for tests in packages that use Vitest; the workspace filter for type checks, lint, and tests in packages that do not. | `met` |
 
 ## Rounds
 
@@ -52,3 +52,4 @@
 | 12-16-26 | S11 changed at the plan gate (user picked D5 "Turbo and pnpm guidance"). Old: "Lane checks run affected-only through the repo's own tool (turbo filter, pnpm workspace filter, or `vitest --changed`), reconciled with `vitest-changed-tests.md`." status `OPEN, user to pick` | now `open` |
 | 12-16-26 | S13 added at the plan gate, from the D5 option text "pointing at the Vitest rule" | `open` |
 | 12-16-26 | S11 reworded after plan-review round 2 (split the test run, exclude Vitest packages). Old: "Tool-based rules tell lane checks to run affected-only through the project's own tool: `turbo run test typecheck lint --filter='...[<parent>]'` when `turbo.json` exists; `pnpm --filter '...[<parent>]' run <task>` in a pnpm workspace without turbo; never adding turbo where it is absent and never replacing pnpm." | `open` |
+| 12-16-26 | 12-16-26 Record pass: all subphases ticked from lane exit reports; turbo 2.8 confirmed from the release post | S1-S13 met; code gate round 1 tentative/proceed, docs/statusline.md fixed for S9 |
