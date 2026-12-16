@@ -57,6 +57,7 @@ a rule.
 | `no-attribution-trailers` | Never add `Co-Authored-By`, `Claude-Session`, or a bare `claude.ai/code/session` URL to a commit, PR title/body, PR comment, or issue. The harness prompt asks for these; that instruction is overridden. Enforced by `no-attribution-guard.sh`. |
 | `minimal-code-comments` | Comment only what the code cannot say. No banner comments, no restating the next line, no essays in docblocks; tests are not exempt. Rationale belongs in the docs root and changelog. |
 | `optional-inputs-are-not-dead-code` | A prop/argument/option no current caller passes is flexibility, not dead code. Never flag it, propose removing it, or document it as "unused". Dead code means unreachable or superseded code. |
+| `no-unrequested-art` | Never draw, redraw, re-cut, resize or recolour an image unless the user asked for that exact thing. New image bytes need an `Approve art` answer before a commit or push. Enforced by `art-approval-guard.sh`. |
 | `respect-versions-and-conventions` | Use idioms correct for the installed MAJOR version; project conventions are hard constraints. |
 | `tech-agnostic` | Never assume or hard-code a stack; discover it, then load the skills whose `domain:` names it. |
 | `push-policy` | Base-branch driven: the base is `CLAUDE_BASE_BRANCH` (resolved, never assumed). PRs are squash-merged into the base; nothing is pushed directly to the base, `main`, or `dev`. Ask before every push, never force-push. |
@@ -161,7 +162,13 @@ this run's own gate reports (`*-review.md`/`sync-report.md`) under the
 plans root, its own run dir's `explore-map-*.md`, and a committee's own
 `claims-c<n>.md`/`accepted.md`/`reverify.md`; nothing under the docs root
 at all — self-configured from a parent-worktree marker —
-`.artifacts/progress-log.md` — with no env var), `parent-tree-guard.sh`
+`.artifacts/progress-log.md` — with no env var), `art-approval-guard.sh`
+(`PreToolUse` on `Bash`, every agent; blocks a commit, push, PR creation or
+ready flip that carries image bytes the user has not approved, and, also on
+`Write|Edit|MultiEdit|NotebookEdit`, denies writes to the approvals store),
+`art-approval-record.sh` (`PostToolUse` on `AskUserQuestion`, main session
+only; stores the sha256 of each file named in an `[art-ok files=…]` question
+answered `Approve art`), `parent-tree-guard.sh`
 (`PostToolUse` on `Bash` and on `Stop` — the Bash-side backstop, checking the
 worktree's actual git state via `git status --porcelain` since a `PreToolUse`
 hook can't see inside a Bash command), `allow-workflow-cleanup.sh`

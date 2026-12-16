@@ -30,11 +30,13 @@ W="$H/guard-run.sh"
 TABLE="\
 ${PRE_BASH}${T}${W} ${H}/no-attribution-guard.sh${T}30
 ${PRE_BASH}${T}${W} ${H}/pr-ready-hygiene-guard.sh${T}120
+${PRE_BASH}${T}${W} ${H}/art-approval-guard.sh${T}120
 ${PRE_BASH}${T}${W} ${H}/allow-workflow-cleanup.sh${T}30
 ${PRE_BASH}${T}${W} ${H}/branch-squash-guard.sh${T}30
 ${PRE_BASH}${T}${W} ${H}/lane-artifact-shell-guard.sh${T}30
 ${PRE_WRITE}${T}${W} ${H}/branch-squash-guard.sh${T}30
 ${PRE_WRITE}${T}${W} ${H}/scope-writes.sh${T}30
+${PRE_WRITE}${T}${W} ${H}/art-approval-guard.sh${T}30
 ${PRE_AGENT}${T}${W} ${H}/builder-launch-guard.sh${T}30
 ${PRE_ASK}${T}${H}/plan-gate-warning.sh${T}30
 ${POST_WRITE}${T}${H}/smart-lint.sh${T}300
@@ -47,6 +49,7 @@ ${POST_BASH}${T}${H}/guard-audit.sh${T}30
 ${POST_AGENT}${T}${H}/lane-bind-on-launch.sh${T}30
 ${POST_AGENT}${T}${H}/guard-audit.sh${T}30
 ${POST_ASK}${T}${H}/confirm-record.sh${T}30
+${POST_ASK}${T}${H}/art-approval-record.sh${T}30
 ${STOP}${T}${H}/ntfy-notifier.sh notification${T}30
 ${STOP}${T}${H}/parent-tree-guard.sh${T}60
 ${STOP}${T}${H}/workflow-diff-check.sh${T}600
@@ -55,14 +58,14 @@ ${STOP}${T}${H}/guard-audit.sh${T}30"
 
 # group<TAB>expected handler count
 COUNTS="\
-${PRE_BASH}${T}6
-${PRE_WRITE}${T}2
+${PRE_BASH}${T}7
+${PRE_WRITE}${T}3
 ${PRE_AGENT}${T}1
 ${PRE_ASK}${T}1
 ${POST_WRITE}${T}5
 ${POST_BASH}${T}2
 ${POST_AGENT}${T}2
-${POST_ASK}${T}1
+${POST_ASK}${T}2
 ${STOP}${T}5"
 
 echo "hook registrations contract"
@@ -149,9 +152,11 @@ unscoped() {
 }
 unscoped PreToolUse Bash "$W $H/no-attribution-guard.sh"
 unscoped PreToolUse Bash "$W $H/pr-ready-hygiene-guard.sh"
+unscoped PreToolUse Bash "$W $H/art-approval-guard.sh"
 unscoped PreToolUse Bash "$W $H/branch-squash-guard.sh"
 unscoped PreToolUse Bash "$W $H/lane-artifact-shell-guard.sh"
 unscoped PreToolUse "Write|Edit|MultiEdit|NotebookEdit" "$W $H/scope-writes.sh"
+unscoped PreToolUse "Write|Edit|MultiEdit|NotebookEdit" "$W $H/art-approval-guard.sh"
 unscoped PreToolUse "Write|Edit|MultiEdit|NotebookEdit" "$W $H/branch-squash-guard.sh"
 unscoped PostToolUse "Write|Edit|MultiEdit" "$H/smart-lint.sh"
 unscoped PostToolUse "Write|Edit|MultiEdit" "$H/smart-test.sh"
@@ -168,6 +173,7 @@ unscoped PostToolUse Agent "$H/guard-audit.sh"
 unscoped PreToolUse Agent "$W $H/builder-launch-guard.sh"
 unscoped PreToolUse AskUserQuestion "$H/plan-gate-warning.sh"
 unscoped PostToolUse AskUserQuestion "$H/confirm-record.sh"
+unscoped PostToolUse AskUserQuestion "$H/art-approval-record.sh"
 
 # --- 6: allow-workflow-cleanup keeps exactly its two if values ---------------
 cleanup_rows=$(sel PreToolUse Bash "$W $H/allow-workflow-cleanup.sh")

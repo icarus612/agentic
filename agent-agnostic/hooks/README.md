@@ -137,6 +137,23 @@ Reports a guard killed by its hook timeout (which fails open). Wired on `PostToo
 - If any are found, prints a `systemMessage` banner, `GUARD-HOOK EDITS NEED AUTHORIZATION: subphases <ids>`, in bold yellow unless `NO_COLOR` is set, so the user sees that the plan edits guard hooks before approving it.
 - Requires `python3`; any parse failure is silent.
 
+### `art-approval-guard.sh`
+`PreToolUse` hook on `Bash`, for the main session and every subagent. Backs the `no-unrequested-art` rule: blocks new or changed image bytes the user has not approved.
+- On `git commit` it checks the staged images, plus the ones the same command picks up through `git add`, `-a` or commit pathspecs.
+- On `git push`, `gh pr create` and `gh pr ready` it checks every image added or modified between the merge base with `origin/<base>` and the commit being sent, so commits made inside scripts are caught. The base comes from `resolve-config.sh CLAUDE_BASE_BRANCH --base-branch-default`.
+- Image types: png, jpg, jpeg, gif, webp, bmp, ico, svg, aseprite, ase, psd, tga and `*.sprite.json`.
+- Allowed without approval: deletions, renames and copies, any file version already in the history of `origin/<base>`, and approved bytes.
+- A block lists each file and prints the exact question to ask.
+- Fails closed: when it cannot read the repo or an image, it blocks and says why. It also blocks a command that writes an image and commits it, and one that runs a script or a merge and then pushes. Run those as separate commands.
+
+### `art-approval-record.sh`
+`PostToolUse` hook on `AskUserQuestion`, main session only. Always exits 0.
+- The question carries one tag: `[art-ok files=<abs path>[,<abs path>...]]`. In a path, `%`, `,` and `]` are written `%25`, `%2C` and `%5D`; the guard prints them that way.
+- When the answer is exactly `Approve art`, it stores the sha256 of each file's current bytes in `~/.claude/art-approvals/<sha256>.json`, with the path, session id, tool use id and time.
+- Any other answer, a subagent payload, a pre-filled answer, or a question missing from the session transcript stores nothing.
+- An approval does not expire. It covers those exact bytes only.
+- `art-approval-guard.sh` also denies agent writes to the store and direct runs of the recorder. It is registered on `Write|Edit|MultiEdit|NotebookEdit` for that. Read-only commands are allowed.
+
 ### `dae-run-detect.sh`
 Sourced helper, not wired and not executable on its own. A dae run is a linked worktree under the workflows dir on a `<type>/<name>` (parent) or `<type>/<name>-l<n>` (lane) branch, where `<type>` is `feature|bug|hotfix|docs|sync`.
 - `dae_workflows_dir <main-root>` resolves `CLAUDE_WORKFLOWS_DIR` through `resolve-config.sh` (default `.workflows`) to an absolute path.

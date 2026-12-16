@@ -150,6 +150,11 @@
           },
           {
             "type": "command",
+            "command": "~/.claude/hooks/guard-run.sh ~/.claude/hooks/art-approval-guard.sh",
+            "timeout": 120
+          },
+          {
+            "type": "command",
             "command": "~/.claude/hooks/guard-run.sh ~/.claude/hooks/allow-workflow-cleanup.sh",
             "if": "Bash(git branch:*)",
             "timeout": 30
@@ -183,6 +188,11 @@
           {
             "type": "command",
             "command": "~/.claude/hooks/guard-run.sh ~/.claude/hooks/scope-writes.sh",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/guard-run.sh ~/.claude/hooks/art-approval-guard.sh",
             "timeout": 30
           }
         ]
@@ -275,6 +285,11 @@
           {
             "type": "command",
             "command": "~/.claude/hooks/confirm-record.sh",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/art-approval-record.sh",
             "timeout": 30
           }
         ]
