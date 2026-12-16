@@ -1,27 +1,29 @@
-#!/bin/bash
+#!/usr/bin/env bash
+set -uo pipefail
 
 if ! command -v jq >/dev/null 2>&1; then
-    # Graceful degradation
-    echo '{"decision": "ask"}'
-    exit 0
+  echo '{"decision": "ask", "reason": "jq not installed"}'
+  exit 0
 fi
 
 input=$(cat)
 
-tool=$(echo "$input" | jq -r '.tool_name // .toolCall.name // empty')
-cmd=$(echo "$input" | jq -r '.tool_arguments.CommandLine // .toolCall.arguments.CommandLine // empty')
-cwd=$(echo "$input" | jq -r '.tool_arguments.Cwd // .toolCall.arguments.Cwd // empty')
+tool=$(printf '%s' "$input" | jq -r '.toolCall.name // .tool_name // empty')
+cmd=$(printf '%s' "$input" | jq -r '.toolCall.args.CommandLine // .toolCall.arguments.CommandLine // .tool_arguments.CommandLine // empty')
+cwd=$(printf '%s' "$input" | jq -r '.cwd // .toolCall.args.Cwd // .toolCall.arguments.Cwd // .tool_arguments.Cwd // empty')
 
-if [ "$tool" != "default_api:run_command" ]; then
-    # Allowlist all other tools since they aren't raw bash execution
+case "$tool" in
+  run_command|default_api:run_command) ;;
+  *)
     echo '{"decision": "allow"}'
     exit 0
-fi
+    ;;
+esac
 
-# Deny list first (most specific overrides)
 if [[ "$cmd" == "git clean -f"* ]] || \
    [[ "$cmd" == "git clean -fd"* ]] || \
    [[ "$cmd" == "git push --force"* ]] || \
+   [[ "$cmd" == "git push --force-with-lease"* ]] || \
    [[ "$cmd" == "git push -f"* ]] || \
    [[ "$cmd" == "git branch --delete --force"* ]] || \
    [[ "$cmd" == "git config"* ]] || \
@@ -32,51 +34,47 @@ if [[ "$cmd" == "git clean -f"* ]] || \
    [[ "$cmd" == "git reflog expire"* ]] || \
    [[ "$cmd" == "git gc --prune"* ]] || \
    [[ "$cmd" == "git filter-branch"* ]] || \
-   [[ "$cmd" == "git push origin --delete"* ]] || \
    [[ "$cmd" == "git reset --mixed HEAD~"* ]] || \
    [[ "$cmd" == "git reset --soft HEAD~"* ]] || \
    [[ "$cmd" == "git submodule deinit"* ]] || \
    [[ "$cmd" == "git rm --cached"* ]] || \
    [[ "$cmd" == "git update-ref -d"* ]]; then
-    echo '{"decision": "deny"}'
-    exit 0
+  echo '{"decision": "deny", "reason": "Command blocked by agy-permissions deny list"}'
+  exit 0
 fi
 
-# Mutation Commands
 if [[ "$cmd" == "rm "* ]] || [[ "$cmd" == "rm" ]] || \
    [[ "$cmd" == "mv "* ]] || [[ "$cmd" == "mv" ]] || \
    [[ "$cmd" == "cp "* ]] || [[ "$cmd" == "cp" ]] || \
    [[ "$cmd" == "mkdir "* ]] || [[ "$cmd" == "mkdir" ]] || \
    [[ "$cmd" == "touch "* ]] || [[ "$cmd" == "touch" ]]; then
-    if [[ "$cwd" == "$HOME/repos/"*/.worktrees/* ]] || [[ "$cwd" == "$HOME/repos/"*/.workflows/* ]]; then
-        if [[ "$cmd" != *" /"* ]] && [[ "$cmd" != *"~/"* ]] && [[ "$cmd" != *"../"* ]]; then
-            echo '{"decision": "allow"}'
-            exit 0
-        fi
+  if [[ "$cwd" == "$HOME/repos/"*/.worktrees/* ]] || [[ "$cwd" == "$HOME/repos/"*/.workflows/* ]]; then
+    if [[ "$cmd" != *" /"* ]] && [[ "$cmd" != *"~/"* ]] && [[ "$cmd" != *"../"* ]]; then
+      echo '{"decision": "allow"}'
+      exit 0
     fi
+  fi
 fi
 
-# Ask list (specific overrides)
-# `git branch -D` ASKS, it is not denied: `push-policy` makes SQUASH the universal
-# integration route, and a squash merge leaves no merge ancestry, so `git branch -d`
-# refuses EVERY landed branch however completely its content merged. Denying `-D` too
-# left no way to delete a landed branch at all. The prompt is the safety check. Only
-# the long form `git branch --delete --force` stays on the deny list, and force-PUSH
-# remains denied in every form.
 if [[ "$cmd" == "git push"* ]] || \
    [[ "$cmd" == "sed -i"* ]] || \
    [[ "$cmd" == "sed --in-place"* ]] || \
    [[ "$cmd" == "awk -i"* ]] || \
    [[ "$cmd" == "awk --in-place"* ]] || \
    [[ "$cmd" == "git worktree remove"* ]] || \
-   [[ "$cmd" == "git branch -D"* ]]; then
-    echo '{"decision": "ask"}'
-    exit 0
+   [[ "$cmd" == "git branch -D"* ]] || \
+   [[ "$cmd" == "git push origin --delete"* ]] || \
+   [[ "$cmd" == "git push origin -d"* ]] || \
+   [[ "$cmd" == "git push --delete"* ]] || \
+   [[ "$cmd" == "git push -d"* ]]; then
+  echo '{"decision": "ask"}'
+  exit 0
 fi
 
-# Allow list (broad prefixes based on settings.json)
 if [[ "$cmd" == "$HOME/.gemini/config/hooks/"* ]] || \
    [[ "$cmd" == "~/.gemini/config/hooks/"* ]] || \
+   [[ "$cmd" == "$HOME/.claude/hooks/"* ]] || \
+   [[ "$cmd" == "~/.claude/hooks/"* ]] || \
    [[ "$cmd" == "locate "* ]] || [[ "$cmd" == "locate" ]] || \
    [[ "$cmd" == "fd "* ]] || [[ "$cmd" == "fd" ]] || \
    [[ "$cmd" == "xargs "* ]] || [[ "$cmd" == "xargs" ]] || \
@@ -114,6 +112,10 @@ if [[ "$cmd" == "$HOME/.gemini/config/hooks/"* ]] || \
    [[ "$cmd" == "docker ps"* ]] || \
    [[ "$cmd" == "kubectl get"* ]] || \
    [[ "$cmd" == "go test"* ]] || \
+   [[ "$cmd" == "godot4 --headless"* ]] || \
+   [[ "$cmd" == "godot4 --version" ]] || \
+   [[ "$cmd" == "GODOT_BIN=godot4 libs/scripts/run_tests.sh"* ]] || \
+   [[ "$cmd" == "python3 -m pytest"* ]] || \
    [[ "$cmd" == "cd "* ]] || [[ "$cmd" == "cd" ]] || \
    [[ "$cmd" == "pushd "* ]] || [[ "$cmd" == "pushd" ]] || \
    [[ "$cmd" == "popd "* ]] || [[ "$cmd" == "popd" ]] || \
@@ -131,9 +133,8 @@ if [[ "$cmd" == "$HOME/.gemini/config/hooks/"* ]] || \
    [[ "$cmd" == "gh repo view"* ]] || \
    [[ "$cmd" == "gh search"* ]] || \
    [[ "$cmd" == "gh auth status"* ]]; then
-    echo '{"decision": "allow"}'
-    exit 0
+  echo '{"decision": "allow"}'
+  exit 0
 fi
 
-# Fallback for unrecognized bash commands
 echo '{"decision": "ask"}'

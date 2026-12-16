@@ -65,7 +65,82 @@ def read_only(text):
             return False
     return True
 
-if re.search(r"\bconfirmations\b|confirm-record", cmd) and not read_only(cmd):
+MOVE_FROM = "agent-agnostic/hooks/confirm-record.sh"
+MOVE_TO = "agent-specific/claude/hooks/confirm-record.sh"
+MOVE_PATH = re.compile(r"[A-Za-z0-9_./-]+")
+MOVE_LIMIT = 4096
+READ_LIMIT = 100000
+mv_paths = None
+
+def git_out(folder, *args):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env["GIT_CONFIG_GLOBAL"] = "/dev/null"
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    r = subprocess.run(["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+                        "-C", folder, *args],
+                       capture_output=True, text=True, timeout=3, env=env)
+    return r.stdout.strip() if r.returncode == 0 else None
+
+def move_within(path, root):
+    return path == root or path.startswith(root.rstrip("/") + "/")
+
+def move_paths(text):
+    if len(text) > MOVE_LIMIT or ".." in text:
+        return None
+    words = text.split(" ")
+    folder = None
+    if len(words) == 4 and words[:2] == ["git", "mv"]:
+        src, dst = words[2], words[3]
+    elif len(words) == 6 and words[:2] == ["git", "-C"] and words[3] == "mv":
+        folder, src, dst = words[2], words[4], words[5]
+    else:
+        return None
+    if not all(MOVE_PATH.fullmatch(p) for p in [src, dst] + ([folder] if folder else [])):
+        return None
+    base = vcwd
+    if folder:
+        base = folder if folder[0] == "/" else (posixpath.join(vcwd, folder) if vcwd else None)
+    if base is None:
+        return None
+    src_abs = posixpath.normpath(posixpath.join(base, src))
+    dst_abs = posixpath.normpath(posixpath.join(base, dst))
+    if os.path.lexists(dst_abs):
+        return None
+    src_real = os.path.realpath(src_abs)
+    dst_dir = os.path.realpath(posixpath.dirname(dst_abs))
+    dst_real = posixpath.join(dst_dir, posixpath.basename(dst_abs))
+    base_real = os.path.realpath(base)
+    if src_real != src_abs or dst_dir != posixpath.dirname(dst_abs):
+        return None
+    if not os.path.isfile(src_real) or not os.path.isdir(dst_dir):
+        return None
+    top = os.path.realpath(git_out(posixpath.dirname(src_real), "rev-parse", "--show-toplevel"))
+    for folder_real in (dst_dir, base_real):
+        if os.path.realpath(git_out(folder_real, "rev-parse", "--show-toplevel")) != top:
+            return None
+    if posixpath.relpath(src_real, top) != MOVE_FROM or posixpath.relpath(dst_real, top) != MOVE_TO:
+        return None
+    for p in (src_abs, dst_abs, src_real, dst_real, top, base_real):
+        if any(c in (".artifacts", "confirmations") for c in p.split("/")):
+            return None
+    home = os.path.realpath(os.path.expanduser("~"))
+    for sub in (".claude", ".gemini"):
+        for root in (home + "/" + sub, os.path.realpath(home + "/" + sub)):
+            if move_within(top, root):
+                return None
+    if git_out(top, "ls-files", "--error-unmatch", "--", posixpath.relpath(src_real, top)) is None:
+        return None
+    return (src_abs, dst_abs, src_real, dst_real)
+
+def move_allowed(text):
+    global mv_paths
+    try:
+        mv_paths = move_paths(text)
+    except Exception:
+        mv_paths = None
+    return mv_paths is not None
+
+if re.search(r"\bconfirmations\b|confirm-record", cmd) and not move_allowed(cmd) and (len(cmd) > READ_LIMIT or not read_only(cmd)):
     sys.stderr.write(
         "lane-artifact-shell-guard: BLOCKED - the command names the confirmation record "
         "(confirmations / confirm-record).\n\n"
@@ -259,6 +334,14 @@ def bind_deny():
 
 for body in heredoc_texts:
     check_text(body, "heredoc body")
+
+if mv_paths is not None and lane_agent:
+    try:
+        for p in mv_paths:
+            check_parent_scope(p)
+    except Exception:
+        sys.stderr.write("lane-artifact-shell-guard: BLOCKED - the recorder move could not be checked.\n")
+        sys.exit(2)
 
 segments, current = [], []
 for tok in tokens:

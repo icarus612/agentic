@@ -5,7 +5,7 @@ set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 HOOKS_JSON="$REPO_ROOT/agent-specific/antigravity/hooks.json"
-ADAPTER="$REPO_ROOT/agent-agnostic/hooks/agy-hook-adapter.sh"
+ADAPTER="$REPO_ROOT/agent-specific/antigravity/hooks/agy-hook-adapter.sh"
 
 TOTAL_PASS=0
 TOTAL_FAIL=0

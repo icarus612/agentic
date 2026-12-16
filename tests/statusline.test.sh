@@ -57,7 +57,7 @@ out_no_limits=$(NO_COLOR=1 STATUSLINE_NOW="$NOW" python3 "$SCRIPT" <<EOF
 }
 EOF
 )
-check_eq "claude without rate_limits omits quota" "$out_no_limits" "Sonnet 4.6 │ ctx 12%"
+check_eq "claude without rate_limits stacks model and ctx on 2 rows" "$out_no_limits" $'Sonnet 4.6\nctx 12%'
 
 FAKE_AGY="$TMP/fake-agy"
 cat > "$FAKE_AGY" <<'SH'
@@ -110,6 +110,7 @@ check_has "agy dirty branch" "$out_agy_gem" "main*"
 check_has "agy ctx" "$out_agy_gem" "ctx 31%"
 check_has "agy gemini 5h used" "$out_agy_gem" "5h 14% (1h40m)"
 check_has "agy gemini 1w used" "$out_agy_gem" "1w 4% (6d20h)"
+check_eq "agy stacks row 1 (model+branch) and row 2 (ctx+5h+1w)" "$out_agy_gem" $'Gemini 4 Neon (High) │ main*\nctx 31% │ 5h 14% (1h40m) │ 1w 4% (6d20h)'
 
 out_agy_3p=$(NO_COLOR=1 STATUSLINE_NOW="$AGY_NOW" STATUSLINE_AGY_CACHE="$CACHE" STATUSLINE_AGY_TTL=9999 python3 "$SCRIPT" <<'EOF'
 {
@@ -142,7 +143,7 @@ out_compact=$(NO_COLOR=1 STATUSLINE_NOW="$AGY_NOW" STATUSLINE_AGY_CACHE="$CACHE"
 }
 EOF
 )
-check_eq "narrow terminal omits reset deltas" "$out_compact" "Gemini 4 Neon │ 5h 14% │ 1w 4%"
+check_eq "narrow terminal omits reset deltas on row 2" "$out_compact" $'Gemini 4 Neon\n5h 14% │ 1w 4%'
 
 out_color=$(STATUSLINE_NOW="$NOW" python3 "$SCRIPT" <<EOF
 {

@@ -1,0 +1,58 @@
+# Spec: antigravity-port-fixes
+
+### Ask of record
+
+**12-15-26 - original question**
+
+I need some help. recenly we made a pr using goolge antigravity to get the current /dae skill working for agy/antigravity. i want to know 3 things. 1. does it work, 2. will it not break anything in claude code (the main way i use dae) 3. what are the items in agent agnostic that are actually claude specific? what is needed to properly segrigate claude items from agnostic ones?
+
+**12-15-26 - the ask for this plan, after reading the audit**
+
+ok make a plan to fix all of this. do it on pr #9 though (not a new pr)
+
+**12-15-26 - appended, mid-build, answer to the updated plan decision D1**
+
+Both (Recommended)
+
+**12-15-26 - appended, mid-build, answer on the amended plan**
+
+approve
+
+## Specs
+
+"Item n" is the numbering of the audit answer the user had read when asking for "all of this".
+
+| ID | Spec | Status |
+|----|------|--------|
+| S1 | Item 1. Every rule file that installs to Antigravity starts with frontmatter holding a trigger Antigravity accepts (`always_on`, or `glob` with `globs:`), and the Claude install still gets the same rule text. | `open` |
+| S2 | Item 1. Each rule file is at most 24,000 bytes, and the `always_on` set together stays under an estimated 20,000 tokens. | `open` |
+| S3 | Items 1 and 4. A live Antigravity session started on this branch's install logs no "Invalid rule trigger" line and no skill parse failure, and can repeat a fact found only in a global rule. | `open` |
+| S4 | Item 2. On Antigravity, a skill marked `context: fork` runs in a new subagent conversation, shown by a review's report being written by a conversation other than the orchestrator's. | `open` |
+| S5 | Item 3. A registered Antigravity worker keeps its role whichever folder its session sits in: a shell write from its lane into the parent's product files is denied before it runs, including when the command reaches the lane with `cd <lane> && ...`, and its own lane writes still work. | `open` |
+| S6 | Item 4. `ts-async-errors`, `python-data-structs`, `go-table-tests` and `godot-safe-signals` have valid skill frontmatter (`name` and `description`). | `open` |
+| S7 | Item 5. After this PR, an outdated installed `sync-install.sh` hands over to the repo copy, and a range sync installs any source file the install is missing, so a range sync can no longer leave either tool without its guards. The one landing that still starts from the old copy has a written, rehearsed recovery. | `open` |
+| S8 | Item 6. One full live `/dae` build runs on Antigravity from this branch before merge, through plan, build, the review gates and `push-pr`, and its result is recorded. | `open` |
+| S9 | Item 7. The five Claude-only hooks live in `agent-specific/claude/hooks/`, not `agent-agnostic/hooks/`. A Claude sync installs all five at the same `~/.claude/hooks/` paths as today, and an Antigravity sync installs none of them. | `open` |
+| S10 | Item 8. Tests, docs, repo guides and Antigravity's `hooks.json` name the new locations, and no reference to an old path is left outside history. | `open` |
+| S11 | Item 9. Shared rules, skills and agents use neutral terms for tool names, and each tool has one translation file that defines every term. Install paths keep their `~/.claude/...` text, so every command on Claude's permission list is still written exactly as listed, and Antigravity's file translates the paths. | `open` |
+| S12 | Item 10. No `CLAUDE_*` setting name is renamed or removed. | `open` |
+| S13 | Item 11. `branch-squash-guard.sh` denies a force push, and a direct push to the base, `main` or `dev`, whichever git global options come before `push`, and also when the push sits in a subshell, a command substitution, a wrapper such as `env` or `timeout`, or `bash -c` text. Feature-branch pushes written the same ways stay allowed. Proven with a Claude payload and an Antigravity payload. | `open` |
+| S14 | Item 11. `agy-permissions.sh` asks before any `git push`, including `cd X && git push` and `git -C X push`, and still allows ordinary read-only commands without asking. | `open` |
+| S15 | Item 12. A chat-only run's marker in the main checkout never blocks a lane's writes, and the run removes its own marker when it ends. Guards for real runs deny everything they deny today. | `open` |
+| S16 | Item 13. A chat-only run can use the Write tool inside its own notes folder while the checkout is on `main`. Every other write on `main` stays denied. | `open` |
+| S17 | Claude Code does not regress: every Claude hook still installs and is wired, `agent-specific/claude/settings.json` is unchanged, and each changed shared guard passes its existing suite plus new Claude-payload cases. | `open` |
+| S18 | All of this lands on branch `feature/antigravity-port` in PR #9, with no new PR. | `open` |
+| S19 | Needed to move one hook for item 7 and to run the tests for items 2, 3, 7, 11 and 12. `lane-artifact-shell-guard.sh` allows a plain `git mv` of the repo's own copy of the confirmation recorder, and still denies everything else it denies today, including any shell write to a real confirmation record, run file, lane binding or installed recorder hook. The blocked repo tests run only through `tests/run-isolated.sh`, at the SHA-256 the user approved. Its own test shows that a test inside cannot write the checkout, the shared `.git`, or a file or socket the caller left open, and can reach no outside socket, network or process. | `open` |
+
+## Rounds
+
+| Date | Change | Result |
+|------|--------|--------|
+| 12-15-26 | S11 changed after plan review round 1. Old value: "Item 9. Shared rules, skills and agents use neutral terms for tool names and install paths, and each tool has one translation file that defines every term." | Neutral paths could cause new permission prompts in Claude. Plan decision D4 puts this to the user. |
+| 12-15-26 | S19 added after plan review round 1. | The plan no longer works around the live shell guard; it corrects the guard's two false alarms. |
+| 12-15-26 | Plan review round 2: nine smaller findings folded into the plan. | Passed with 0 blocking. No spec row changed. |
+| 12-15-26 | S19 changed after the security review of 1.2. Old value: "Needed to move one hook for item 7 and to run the tests for items 2, 3, 7, 11 and 12. `lane-artifact-shell-guard.sh` allows a plain `git mv` of the repo's own copy of the confirmation recorder, and allows a repo test file to run when the disk is read-only to it. It still denies everything it denies today, including any shell write to a real confirmation record, run file, lane binding or installed recorder hook." | The guard code for tests could be made to fail open, and the box let a test reach outside sockets. The guard now allows only the move. Plan decision D1 goes back to the user. |
+| 12-15-26 | S5 changed after the live probe in 1.1. Old value: "Item 3. A registered Antigravity worker keeps its role inside its lane folder: a shell write from the lane into the parent's product files is denied before it runs, and its own lane writes still work." | Antigravity no longer sends a folder with each command; the model writes `cd <folder> && ...` instead. |
+| 12-15-26 | S19 changed after plan review round 3. Old value of its last sentence: "The blocked repo tests run only through `tests/run-isolated.sh`, where a test can change nothing outside its box and can reach no outside socket, network or process." | The box let through files and sockets the caller had left open, and nothing fixed the runner's version. Both are now covered. |
+| 12-15-26 | S13 changed after a further round on 2.1. Old value: "Item 11. `branch-squash-guard.sh` denies a force push, and a direct push to the base, `main` or `dev`, whichever git global options come before `push`. Feature-branch pushes written the same ways stay allowed. Proven with a Claude payload and an Antigravity payload." | A push inside a subshell, substitution, wrapper or `bash -c` also slipped past. |
+| 12-15-26 | Plan review round 4: smaller findings folded into the plan, and D1 recorded as answered. | Passed with 0 blocking. No spec row changed. |

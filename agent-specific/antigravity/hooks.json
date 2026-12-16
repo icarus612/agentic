@@ -1,16 +1,20 @@
 {
-  "claude-compatibility-shim": {
-    "PreInvocation": [
+  "session-start": {
+    "SessionStart": [
       {
         "type": "command",
-        "command": "echo '{\"injectSteps\":[{\"ephemeralMessage\":\"<system_instructions>Agent tool maps to define_subagent/invoke_subagent. Bash maps to run_command.</system_instructions>\"}]}'"
+        "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/worktree-reminder.sh"
+      },
+      {
+        "type": "command",
+        "command": "~/.gemini/config/hooks/agy-session-check.sh"
       }
     ]
   },
   "permissions": {
     "PreToolUse": [
       {
-        "matcher": "run_command|write_to_file|replace_file_content|multi_replace_file_content|invoke_subagent",
+        "matcher": "run_command",
         "hooks": [
           {
             "type": "command",
@@ -20,91 +24,175 @@
       }
     ]
   },
-  "allow-workflow-cleanup": {
+  "bash-guards": {
     "PreToolUse": [
       {
         "matcher": "run_command",
         "hooks": [
           {
             "type": "command",
-            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/allow-workflow-cleanup.sh"
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/guard-run.sh ~/.gemini/config/hooks/no-attribution-guard.sh",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/guard-run.sh ~/.gemini/config/hooks/pr-ready-hygiene-guard.sh",
+            "timeout": 120
+          },
+          {
+            "type": "command",
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/guard-run.sh ~/.gemini/config/hooks/allow-workflow-cleanup.sh",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/guard-run.sh ~/.gemini/config/hooks/branch-squash-guard.sh",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/guard-run.sh ~/.gemini/config/hooks/lane-artifact-shell-guard.sh",
+            "timeout": 30
           }
         ]
       }
     ]
   },
-  "branch-squash-guard": {
+  "write-guards": {
     "PreToolUse": [
       {
-        "matcher": "run_command|write_to_file|replace_file_content|multi_replace_file_content",
+        "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
         "hooks": [
           {
             "type": "command",
-            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/branch-squash-guard.sh"
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/guard-run.sh ~/.gemini/config/hooks/branch-squash-guard.sh",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/guard-run.sh ~/.gemini/config/hooks/scope-writes.sh",
+            "timeout": 30
           }
         ]
       }
     ]
   },
-  "post-tool-checks": {
+  "agent-guards": {
+    "PreToolUse": [
+      {
+        "matcher": "invoke_subagent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/guard-run.sh ~/.gemini/config/hooks/builder-launch-guard.sh",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  },
+  "plan-gate-warning": {
+    "PreToolUse": [
+      {
+        "matcher": "ask_question",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/plan-gate-warning.sh",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  },
+  "post-write-checks": {
     "PostToolUse": [
       {
-        "matcher": "write_to_file|replace_file_content|multi_replace_file_content",
+        "matcher": "write_file|edit_file|write_to_file|replace_file_content|multi_replace_file_content",
         "hooks": [
           {
             "type": "command",
-            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/smart-lint.sh"
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/smart-lint.sh",
+            "timeout": 300
           },
           {
             "type": "command",
-            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/smart-test.sh"
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/smart-test.sh",
+            "timeout": 660
           },
           {
             "type": "command",
-            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/claude-install-drift.sh"
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/claude-install-drift.sh",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/parent-tree-guard.sh",
+            "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/guard-audit.sh",
+            "timeout": 30
           }
         ]
       }
     ]
   },
-  "session-start": {
-    "PreInvocation": [
+  "post-bash-checks": {
+    "PostToolUse": [
+      {
+        "matcher": "run_command",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/parent-tree-guard.sh",
+            "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/guard-audit.sh",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  },
+  "post-agent-checks": {
+    "PostToolUse": [
+      {
+        "matcher": "invoke_subagent",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/guard-audit.sh",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  },
+  "stop-checks": {
+    "Stop": [
       {
         "type": "command",
-        "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/worktree-reminder.sh"
+        "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/ntfy-notifier.sh notification",
+        "timeout": 30
       },
       {
         "type": "command",
-        "command": "~/.gemini/config/hooks/agy-hook-adapter.sh 'cd ~/repos/agentic 2>/dev/null && ~/.gemini/config/hooks/sync-install.sh --check >&2 || true'"
-      }
-    ]
-  },
-  "scope-writes": {
-    "PreToolUse": [
-      {
-        "matcher": "write_to_file|replace_file_content|multi_replace_file_content",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/scope-writes.sh"
-          }
-        ]
-      }
-    ]
-  },
-  "workflow-diff-check": {
-    "Stop": [
+        "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/parent-tree-guard.sh",
+        "timeout": 60
+      },
       {
         "type": "command",
-        "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/workflow-diff-check.sh"
-      }
-    ]
-  },
-  "stop-notifier": {
-    "Stop": [
+        "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/workflow-diff-check.sh",
+        "timeout": 600
+      },
       {
         "type": "command",
-        "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/ntfy-notifier.sh notification"
+        "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/guard-audit.sh",
+        "timeout": 30
       }
     ]
   }

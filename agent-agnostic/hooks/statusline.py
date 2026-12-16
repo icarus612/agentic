@@ -293,29 +293,30 @@ def render(data):
         or "vcs" in data
     )
 
-    segments = []
+    row1 = []
+    row2 = []
 
     model_info = data.get("model") if isinstance(data.get("model"), dict) else {}
     model_name = model_info.get("display_name") or model_info.get("id") or ""
     if model_name:
-        segments.append(paint(model_name, CYAN))
+        row1.append(paint(model_name, CYAN))
 
     vcs = data.get("vcs") if isinstance(data.get("vcs"), dict) else {}
     if vcs.get("branch"):
         dirty = "*" if vcs.get("dirty") else ""
-        segments.append(f"{vcs['branch']}{dirty}")
+        row1.append(f"{vcs['branch']}{dirty}")
     else:
         ws = data.get("workspace") if isinstance(data.get("workspace"), dict) else {}
         cwd = ws.get("current_dir") or data.get("cwd") or ""
         if cwd:
             branch = read_git_branch(cwd)
             base = os.path.basename(os.path.normpath(cwd))
-            segments.append(f"{base} ({branch})" if branch and not compact else (branch or base))
+            row1.append(f"{base} ({branch})" if branch and not compact else (branch or base))
 
     ctx = data.get("context_window") if isinstance(data.get("context_window"), dict) else {}
     ctx_used = ctx.get("used_percentage")
     if isinstance(ctx_used, (int, float)):
-        segments.append(f"{paint('ctx', DIM)} {paint(f'{round(ctx_used)}%', pct_color(ctx_used))}")
+        row2.append(f"{paint('ctx', DIM)} {paint(f'{round(ctx_used)}%', pct_color(ctx_used))}")
 
     rate_limits = data.get("rate_limits") if isinstance(data.get("rate_limits"), dict) else {}
     rendered_limits = False
@@ -324,7 +325,7 @@ def render(data):
         win = rate_limits.get(key)
         if isinstance(win, dict) and isinstance(win.get("used_percentage"), (int, float)):
             reset_ts = parse_reset_ts(win.get("resets_at"))
-            segments.append(fmt_window(label, win["used_percentage"], reset_ts, current_ts, mode, compact))
+            row2.append(fmt_window(label, win["used_percentage"], reset_ts, current_ts, mode, compact))
             rendered_limits = True
 
     if not rendered_limits and is_agy:
@@ -339,19 +340,20 @@ def render(data):
                         if lbl in wins:
                             used_pct, reset_ts = wins[lbl]
                             parts.append(fmt_window(f"{tag}:{lbl}", used_pct, reset_ts, current_ts, mode, compact))
-                    segments.extend(parts)
+                    row2.extend(parts)
             else:
                 group = pick_agy_group(groups, model_info)
                 wins = extract_bucket_windows(group) if group else {}
                 for lbl in ("5h", "1w"):
                     if lbl in wins:
                         used_pct, reset_ts = wins[lbl]
-                        segments.append(fmt_window(lbl, used_pct, reset_ts, current_ts, mode, compact))
+                        row2.append(fmt_window(lbl, used_pct, reset_ts, current_ts, mode, compact))
         else:
-            segments.append(paint("5h … │ 1w …", DIM))
+            row2.append(paint("5h … │ 1w …", DIM))
 
     sep = paint(" │ ", DIM)
-    return sep.join(segments)
+    rows = [sep.join(r) for r in (row1, row2) if r]
+    return "\n".join(rows)
 
 
 def main():

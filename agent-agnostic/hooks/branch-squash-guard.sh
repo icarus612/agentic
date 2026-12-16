@@ -22,7 +22,7 @@
 #     - `git merge` into the integration branch, or an authorized hotfix
 #       merge into main, must be --squash
 #     - `gh pr merge` must be --squash
-#     - force-push, in any form, is always denied
+#     - force-push, in any form (including a `+refspec`), is always denied
 #
 #   Mode is NOT a static config toggle — it is detected per invocation from
 #   the target repo (see mode detection below), so the same installed hook
@@ -63,24 +63,22 @@
 # DESCRIPTION
 #   Conservative by design, matching this repo's other Bash-parsing
 #   PreToolUse hooks (allow-workflow-cleanup.sh, scope-writes.sh): anything
-#   this script cannot confidently reason about — command substitution, no
-#   git repo, detached HEAD, an unresolvable base branch — gets NO OPINION
+#   this script cannot confidently reason about — no git repo, detached HEAD,
+#   an unresolvable base branch, substitutions on the text-split fallback — gets NO OPINION
 #   (exit 0) rather than a block. A wrongly-blocked command is worse than a
 #   missed one here; the settings.json allow/deny/ask lists remain the real
 #   backstop for Claude Code.
 #
-#   Chained commands (&&, ||, ;, |) are split on those operators (a plain
-#   text split, not a real shell parser — same limitation as this repo's
-#   other hooks) and each segment is checked independently.
+#   Segments are split and tokenised with quotes respected (python3, with a
+#   whitespace-split fallback); each is judged in the repo it really targets.
+#   Substitution bodies, ( ) / { } groups, shell keywords, env/command/timeout/
+#   nohup/time/nice/exec/sudo wrappers and bash|sh|zsh|dash -c / eval strings
+#   are analysed as their own commands (depth cap 8); heredoc bodies are data.
 #
 #   Write-tool git context comes from the TARGET FILE's path, never from
 #   the tool call's "cwd" — a session's shell cwd is unrelated to what path
-#   a Write/Edit/write_to_file call targets. (An earlier version of this
-#   hook used cwd for writes too and denied a legitimate write into an
-#   unrelated feature-branch worktree because the session's shell happened
-#   to be sitting on a DIFFERENT repo's main branch at the time — caught
-#   live while building this hook, see the build report.) Shell commands
-#   keep using cwd, since that IS the directory the command executes in.
+#   a Write/Edit/write_to_file call targets. Shell commands use the
+#   directory the command executes in.
 #
 #   KNOWN LIMITATION: `gh pr merge` cannot be checked against "is this PR
 #   targeting main" from the command string alone (the target/base branch
@@ -115,6 +113,22 @@ deny() {
 tool=$(field tool_name)
 [ -n "$tool" ] || exit 0
 
+# ctx_gitdir, when set, makes every repo read use --git-dir instead of -C.
+ctx_gitdir=""
+ctx_key=""
+ctx_rc=1
+
+# gitc <dir> <git args...> — git against <dir>, or against $ctx_gitdir if set.
+gitc() {
+  local d="$1"
+  shift
+  if [ -n "$ctx_gitdir" ]; then
+    git --git-dir="$ctx_gitdir" "$@"
+  else
+    git -C "$d" "$@"
+  fi
+}
+
 # ref_exists <root> <name> — true if <name> exists as a local branch or an
 # origin-tracking branch (covers a worktree that hasn't locally checked out
 # a branch that exists on the remote).
@@ -129,9 +143,9 @@ ref_exists() {
 # no opinion) if branch/base can't be resolved.
 resolve_ctx() {
   local dir="$1" common root branch base mode_a=0 hotfix=0 hv hookdir
-  common=$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
+  common=$(gitc "$dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
   root=$(dirname "$common")
-  branch=$(git -C "$dir" rev-parse --abbrev-ref HEAD 2>/dev/null) || return 1
+  branch=$(gitc "$dir" rev-parse --abbrev-ref HEAD 2>/dev/null) || return 1
   [ -n "$branch" ] && [ "$branch" != "HEAD" ] || return 1 # detached HEAD: no opinion
   hookdir=$(dirname "$0")
   base=$("$hookdir/resolve-config.sh" CLAUDE_BASE_BRANCH --base-branch-default --root "$root" 2>/dev/null) || return 1
@@ -169,9 +183,23 @@ resolve_ctx() {
 # hook's own process cwd differs from <dir>, i.e. almost always).
 merge_in_progress() {
   local dir="$1" p
-  p=$(git -C "$dir" rev-parse --path-format=absolute --git-path SQUASH_MSG 2>/dev/null) && [ -f "$p" ] && return 0
-  p=$(git -C "$dir" rev-parse --path-format=absolute --git-path MERGE_HEAD 2>/dev/null) && [ -f "$p" ] && return 0
+  p=$(gitc "$dir" rev-parse --path-format=absolute --git-path SQUASH_MSG 2>/dev/null) && [ -f "$p" ] && return 0
+  p=$(gitc "$dir" rev-parse --path-format=absolute --git-path MERGE_HEAD 2>/dev/null) && [ -f "$p" ] && return 0
   return 1
+}
+
+# reports_write_allowed <target> — true for an untracked file whose real path
+# is inside <checkout>/.artifacts/reports/, with neither dir a symlink.
+reports_write_allowed() {
+  local t="$1" anc top co real
+  anc=$(dirname "$t")
+  while [ ! -d "$anc" ] && [ "$anc" != / ]; do anc=$(dirname "$anc"); done
+  top=$(git -C "$anc" rev-parse --show-toplevel 2>/dev/null) || return 1
+  co=$(realpath "$top" 2>/dev/null) || return 1
+  real=$(realpath -m -- "$t" 2>/dev/null) || return 1
+  case "$real" in "$co/.artifacts/reports/"*) : ;; *) return 1 ;; esac
+  [ ! -L "$co/.artifacts" ] && [ ! -L "$co/.artifacts/reports" ] || return 1
+  ! git -C "$co" ls-files --error-unmatch -- "$real" >/dev/null 2>&1
 }
 
 # --- write tools: no direct edits on the integration branch (either mode),
@@ -190,8 +218,10 @@ case "$tool" in
     ctx=$(resolve_ctx "$(dirname "$target")") || exit 0
     { read -r branch; read -r base; read -r mode_a; read -r hotfix; } <<<"$ctx"
     if [ "$branch" = "$base" ]; then
+      reports_write_allowed "$target" && exit 0
       deny "file write to '$target' while its repo's HEAD is on the integration branch '$base' — branch first, commit and squash-merge back rather than editing '$base' directly."
     elif [ "$mode_a" = 1 ] && [ "$branch" = "main" ] && [ "$hotfix" != 1 ]; then
+      reports_write_allowed "$target" && exit 0
       deny "file write to '$target' while its repo's HEAD is on 'main' — this repo's integration branch is '$base', and main is off-limits unless an authorized hotfix (set CLAUDE_HOTFIX_MAIN_AUTHORIZED=1 to proceed)."
     fi
     exit 0
@@ -210,7 +240,7 @@ cwd=$(field cwd)
 [ -n "$cwd" ] || cwd=$(pwd)
 
 # set_ctx <dir> — resolve the git context for <dir> into the globals the
-# segment loop reads. Returns non-zero when <dir> is not a git repo.
+# segment loop reads. Returns non-zero (globals cleared) when unresolvable.
 #
 # RECURRING BUG CLASS — resolve git state from the directory the command
 # ACTUALLY runs in, never from the payload's cwd alone. This has now bitten
@@ -221,7 +251,10 @@ cwd=$(field cwd)
 # this specific thing run in?" before reading git state.
 set_ctx() {
   local d="$1" c
-  c=$(resolve_ctx "$d") || return 1
+  c=$(resolve_ctx "$d") || {
+    branch="" base="" mode_a=0 hotfix=0 on_base=0 on_main_modeA=0
+    return 1
+  }
   { read -r branch; read -r base; read -r mode_a; read -r hotfix; } <<<"$c"
   on_base=0
   [ "$branch" = "$base" ] && on_base=1
@@ -230,23 +263,478 @@ set_ctx() {
   return 0
 }
 
-set_ctx "$cwd" || exit 0
-cur_dir="$cwd"
+# ensure_ctx <dir> — set_ctx, cached per (ctx_gitdir, dir); the cache is
+# cleared (ctx_cache_reset) after any git subcommand that may move refs/config.
+# git subcommands that neither move refs/config nor consult the resolved context
+RO_SUBS=" status log diff show rev-parse ls-files ls-tree blame grep add describe shortlog cat-file "
+declare -A ctx_cache=()
+ctx_cache_reset() {
+  ctx_cache=()
+  ctx_key=""
+}
+ensure_ctx() {
+  local key="$ctx_gitdir|$1" ent
+  if [ "$key" = "$ctx_key" ]; then
+    return "$ctx_rc"
+  fi
+  ctx_key="$key"
+  if [ -n "${ctx_cache[$key]+x}" ]; then
+    ent="${ctx_cache[$key]}"
+    ctx_rc="${ent%%$'\x1f'*}"
+    ent="${ent#*$'\x1f'}"
+    branch="${ent%%$'\x1f'*}"
+    ent="${ent#*$'\x1f'}"
+    base="${ent%%$'\x1f'*}"
+    ent="${ent#*$'\x1f'}"
+    mode_a="${ent%%$'\x1f'*}"
+    hotfix="${ent#*$'\x1f'}"
+    on_base=0
+    [ "$ctx_rc" = 0 ] && [ "$branch" = "$base" ] && on_base=1
+    on_main_modeA=0
+    [ "$mode_a" = 1 ] && [ "$branch" = "main" ] && on_main_modeA=1
+    return "$ctx_rc"
+  fi
+  set_ctx "$1"
+  ctx_rc=$?
+  ctx_cache[$key]="$ctx_rc"$'\x1f'"$branch"$'\x1f'"$base"$'\x1f'"$mode_a"$'\x1f'"$hotfix"
+  return "$ctx_rc"
+}
 
-cmd=$(field command)
-[ -n "$cmd" ] || cmd=$(field CommandLine)
-[ -n "$cmd" ] || exit 0
+# join_path <base> <p> — absolute form of <p> (relative to <base>); fails when
+# it cannot be resolved confidently (variable in the path, no base).
+join_path() {
+  case "$2" in
+    *'$'*) return 1 ;;
+    /*) printf '%s\n' "$2" ;;
+    '~' | '~/'*) printf '%s\n' "$HOME${2#\~}" ;;
+    *)
+      [ -n "$1" ] || return 1
+      printf '%s\n' "$1/$2"
+      ;;
+  esac
+}
 
-# command substitution can hide anything — no opinion rather than guess
-case "$cmd" in
-  *'$('* | *'`'*) exit 0 ;;
-esac
+# Output: one record per segment (tokens end in \x1f, records in \x1e); a lone
+# "(" or ")" record opens or closes a subshell scope.
+read -r -d '' PY_TOKENIZE <<'PY'
+import json, re, sys
 
-# split on chain operators (plain text split, not a real shell parser)
-segments=()
-while IFS= read -r line; do
-  segments+=("$line")
-done < <(printf '%s\n' "$cmd" | sed -E 's/&&|\|\||;|\|/\n/g')
+MAXD = 8
+ASSIGN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+SUBST = re.compile(r"\\.|\$\(|`", re.S)
+KEYWORDS = {"{", "!", "if", "then", "else", "elif", "while", "until", "do"}
+SHELLS = {"bash", "sh", "zsh", "dash"}
+WRAPPERS = {
+    "env": {"-u", "-C", "-S", "--unset", "--chdir", "--split-string"},
+    "command": set(),
+    "timeout": {"-s", "-k", "--signal", "--kill-after"},
+    "nohup": set(),
+    "time": set(),
+    "nice": {"-n", "--adjustment"},
+    "exec": {"-a"},
+    "sudo": {"-u", "-g", "-C", "-h", "-p", "-r", "-t", "-U", "-D", "-R", "-T"},
+}
+
+
+class Unbalanced(Exception):
+    pass
+
+
+def find(o, keys):
+    if isinstance(o, dict):
+        for k in keys:
+            if isinstance(o.get(k), str):
+                return o[k]
+        for v in o.values():
+            r = find(v, keys)
+            if r is not None:
+                return r
+    elif isinstance(o, list):
+        for v in o:
+            r = find(v, keys)
+            if r is not None:
+                return r
+    return None
+
+
+def base(w):
+    return w.rsplit("/", 1)[-1]
+
+
+def skip_paren(s, i):
+    n = len(s)
+    st = ["c"]
+    while i < n:
+        ch = s[i]
+        top = st[-1]
+        if ch == "\\":
+            i += 2
+            continue
+        if top == "d":
+            if ch == '"':
+                st.pop()
+            elif ch == "$" and s.startswith("(", i + 1):
+                st.append("c")
+                i += 1
+            elif ch == "`":
+                st.append("b")
+        elif top == "b":
+            if ch == "`":
+                st.pop()
+        elif ch == "'":
+            j = s.find("'", i + 1)
+            if j < 0:
+                return n
+            i = j
+        elif ch == '"':
+            st.append("d")
+        elif ch == "`":
+            st.append("b")
+        elif ch == "(":
+            st.append("c")
+        elif ch == ")":
+            st.pop()
+            if not st:
+                return i
+        i += 1
+    return n
+
+
+def find_bt(s, i):
+    n = len(s)
+    while i < n:
+        if s[i] == "\\":
+            i += 2
+        elif s[i] == "`":
+            return i
+        else:
+            i += 1
+    return n
+
+
+def skip_opts(toks, j, valued):
+    n = len(toks)
+    while j < n:
+        t = toks[j]
+        if t == "--":
+            return j + 1
+        if len(t) < 2 or t[0] != "-":
+            return j
+        j += 2 if t in valued else 1
+    return j
+
+
+def skip_wrapper(w, toks, j, assigns):
+    n = len(toks)
+    valued = WRAPPERS[w]
+    if w in ("env", "sudo"):
+        while j < n:
+            j = skip_opts(toks, j, valued)
+            if j < n and ASSIGN.match(toks[j]):
+                assigns.append(toks[j])
+                j += 1
+                continue
+            break
+        return j
+    j = skip_opts(toks, j, valued)
+    if w == "timeout" and j < n:
+        j += 1
+    return j
+
+
+def shell_string(toks, j):
+    n = len(toks)
+    while j < n:
+        t = toks[j]
+        if t in ("-o", "-O", "+o", "+O", "--rcfile", "--init-file"):
+            j += 2
+        elif len(t) > 1 and t[0] == "-" and t[1] != "-" and "c" in t:
+            return toks[j + 1] if j + 1 < n else None
+        elif len(t) > 1 and t[0] in "-+":
+            j += 1
+        else:
+            return None
+    return None
+
+
+SPLIT = re.compile(r"&&|\|\||;|\||&|\n|\(|\)|\{|\}|\$\(|`")
+SKIP = KEYWORDS | SHELLS | {"eval"} | set(WRAPPERS)
+
+
+def flat(s):
+    out = []
+    for part in SPLIT.split(s):
+        toks = [t for t in part.replace("'", "").replace('"', "").replace("\\", "").split() if t]
+        i = 0
+        while i < len(toks) and (
+            toks[i] in SKIP or toks[i][0] == "-" or toks[i].isdigit() or ASSIGN.match(toks[i])
+        ):
+            i += 1
+        if i < len(toks) and base(toks[i]) in ("git", "gh", "cd", "pushd"):
+            rest = toks[i:]
+            rest[0] = base(rest[0])
+            out.append("".join(x + "\x1f" for x in rest))
+    return out
+
+
+def nested(s, depth, out):
+    out.append("(")
+    if depth >= MAXD:
+        out.extend(flat(s))
+    else:
+        try:
+            out.extend(analyze(s, depth + 1))
+        except Unbalanced:
+            out.extend(naive(s, depth + 1))
+    out.append(")")
+
+
+def naive(s, depth):
+    out = []
+    for part in re.split(r"&&|\|\||;|\||\n|\(|\)|\$\(|`", s):
+        words = part.split()
+        if words:
+            expand(words, depth, out)
+    return out
+
+
+def expand(toks, depth, out):
+    n = len(toks)
+    i = 0
+    assigns = []
+    while i < n:
+        t = toks[i]
+        if t in KEYWORDS:
+            i += 1
+            continue
+        if ASSIGN.match(t):
+            assigns.append(t)
+            i += 1
+            continue
+        w = base(t)
+        if w in WRAPPERS:
+            i = skip_wrapper(w, toks, i + 1, assigns)
+            continue
+        if w in SHELLS:
+            s = shell_string(toks, i + 1)
+            if s is not None:
+                nested(s, depth, out)
+            return
+        if w == "eval":
+            nested(" ".join(toks[i + 1:]), depth, out)
+            return
+        break
+    if i < n and base(toks[i]) in ("git", "gh", "cd", "pushd"):
+        rest = toks[i:]
+        rest[0] = base(rest[0])
+        out.append("".join(x + "\x1f" for x in assigns + rest))
+
+
+def analyze(cmd, depth):
+    out, toks, cur, pend = [], [], [], []
+    have = False
+    q = None
+    opens = 0
+    n = len(cmd)
+
+    def flush_word():
+        nonlocal have
+        if have:
+            toks.append("".join(cur))
+            cur.clear()
+            have = False
+
+    def flush_seg():
+        flush_word()
+        if toks:
+            expand(toks, depth, out)
+            toks.clear()
+
+    def subst(start, backtick):
+        if backtick:
+            e = find_bt(cmd, start)
+            body = cmd[start:e].replace("\\`", "`")
+        else:
+            e = skip_paren(cmd, start)
+            body = cmd[start:e]
+        nested(body, depth, out)
+        return min(e + 1, n)
+
+    def heredoc_bodies(pos):
+        for delim, quoted, strip in pend:
+            body_start = pos
+            body_end = n
+            while pos < n:
+                line_start = pos
+                e = cmd.find("\n", pos)
+                if e < 0:
+                    e = n
+                pos = min(e + 1, n)
+                line = cmd[line_start:e]
+                if (line.lstrip("\t") if strip else line) == delim:
+                    body_end = line_start
+                    break
+            if not quoted:
+                body = cmd[body_start:body_end]
+                k = 0
+                while True:
+                    m = SUBST.search(body, k)
+                    if not m:
+                        break
+                    if m.group() == "$(":
+                        e = skip_paren(body, m.end())
+                        nested(body[m.end():e], depth, out)
+                        k = e + 1
+                    elif m.group() == "`":
+                        e = find_bt(body, m.end())
+                        nested(body[m.end():e].replace("\\`", "`"), depth, out)
+                        k = e + 1
+                    else:
+                        k = m.end()
+        pend.clear()
+        return pos
+
+    i = 0
+    while i < n:
+        c = cmd[i]
+        if q == "'":
+            j = cmd.find("'", i)
+            if j < 0:
+                raise Unbalanced()
+            cur.append(cmd[i:j])
+            i = j + 1
+            q = None
+            continue
+        if q == '"':
+            if c == '"':
+                q = None
+            elif c == "\\" and i + 1 < n and cmd[i + 1] in '"\\$`':
+                i += 1
+                cur.append(cmd[i])
+            elif c == "$" and cmd.startswith("(", i + 1):
+                i = subst(i + 2, False)
+                cur.append("$")
+                continue
+            elif c == "`":
+                i = subst(i + 1, True)
+                cur.append("$")
+                continue
+            else:
+                cur.append(c)
+            i += 1
+            continue
+        if c == "\\" and i + 1 < n:
+            i += 1
+            if cmd[i] != "\n":
+                cur.append(cmd[i])
+                have = True
+        elif c in "'\"":
+            q = c
+            have = True
+        elif c == "$" and cmd.startswith("(", i + 1):
+            i = subst(i + 2, False)
+            cur.append("$")
+            have = True
+            continue
+        elif c in "<>" and cmd.startswith("(", i + 1):
+            i = subst(i + 2, False)
+            cur.append("$")
+            have = True
+            continue
+        elif c == "`":
+            i = subst(i + 1, True)
+            cur.append("$")
+            have = True
+            continue
+        elif c == "<" and cmd.startswith("<<", i) and not cmd.startswith("<<<", i):
+            flush_word()
+            j = i + 2
+            strip = j < n and cmd[j] == "-"
+            if strip:
+                j += 1
+            while j < n and cmd[j] in " \t":
+                j += 1
+            d, quoted = [], False
+            while j < n and cmd[j] not in " \t\n;&|()<>":
+                ch = cmd[j]
+                if ch in "'\"":
+                    k = cmd.find(ch, j + 1)
+                    if k < 0:
+                        raise Unbalanced()
+                    quoted = True
+                    d.append(cmd[j + 1:k])
+                    j = k + 1
+                elif ch == "\\" and j + 1 < n:
+                    quoted = True
+                    d.append(cmd[j + 1])
+                    j += 2
+                else:
+                    d.append(ch)
+                    j += 1
+            pend.append(("".join(d), quoted, strip))
+            i = j
+            continue
+        elif c in " \t":
+            flush_word()
+        elif c == "\n":
+            flush_seg()
+            if pend:
+                i = heredoc_bodies(i + 1)
+                continue
+        elif c == ";":
+            flush_seg()
+        elif c in "&|":
+            if i + 1 < n and cmd[i + 1] == c:
+                i += 1
+            flush_seg()
+        elif c == "(" and not have and not toks:
+            opens += 1
+            out.append("(")
+        elif c == ")":
+            flush_seg()
+            if opens > 0:
+                opens -= 1
+                out.append(")")
+        else:
+            cur.append(c)
+            have = True
+        i += 1
+    if q is not None:
+        raise Unbalanced()
+    flush_seg()
+    out.extend(")" * opens)
+    return out
+
+
+cmd = find(json.loads(sys.stdin.read()), ("command", "CommandLine"))
+if not cmd:
+    sys.exit(3)
+cmd = cmd.replace("\x00", " ")
+try:
+    recs = analyze(cmd, 0)
+except Unbalanced:
+    sys.exit(4)
+sys.stdout.write("".join(r + "\x1e" for r in recs))
+PY
+
+records=()
+if tokenized=$(printf '%s' "$input" | python3 -c "$PY_TOKENIZE" 2>/dev/null); then
+  mapfile -d $'\x1e' -t records < <(printf '%s' "$tokenized")
+else
+  cmd=$(field command)
+  [ -n "$cmd" ] || cmd=$(field CommandLine)
+  [ -n "$cmd" ] || exit 0
+  # the text split cannot see inside substitutions — no opinion rather than guess
+  case "$cmd" in *'$('* | *'`'*) exit 0 ;; esac
+  while IFS= read -r line; do
+    read -ra words <<<"$line"
+    rec=""
+    for w in "${words[@]}"; do rec+="$w"$'\x1f'; done
+    records+=("$rec")
+  done < <(printf '%s\n' "$cmd" | sed -E 's/&&|\|\||;|\|/\n/g')
+fi
+
+[ "${#records[@]}" -ge 1 ] || exit 0
 
 # branch_creation_start_point <tok...> — for a segment that creates a new
 # branch (git checkout -b/-B, git switch -c/-C, git branch <name>, git
@@ -300,72 +788,163 @@ branch_creation_start_point() {
   return 1
 }
 
-for raw in "${segments[@]}"; do
-  # shellcheck disable=SC2206
-  toks=($raw)
-  [ "${#toks[@]}" -ge 1 ] || continue
+# cur_dir is the directory the next segment runs in; empty = unresolvable.
+cur_dir="$cwd"
+branch="" base="" mode_a=0 hotfix=0 on_base=0 on_main_modeA=0
+# cur_dir saved at each "(" record, restored at its ")": a cd inside a subshell
+# group or substitution does not reach later segments.
+scope_stack=()
+
+for rec in "${records[@]}"; do
+  case "$rec" in
+    "(")
+      scope_stack+=("$cur_dir")
+      continue
+      ;;
+    ")")
+      if [ "${#scope_stack[@]}" -gt 0 ]; then
+        cur_dir="${scope_stack[$((${#scope_stack[@]} - 1))]}"
+        unset "scope_stack[$((${#scope_stack[@]} - 1))]"
+      fi
+      continue
+      ;;
+  esac
+  IFS=$'\x1f'
+  set -f
+  toks=($rec)
+  set +f
+  IFS=$' \t\n'
+  [ "${toks[0]:-}" = git ] && [[ "$RO_SUBS" == *" ${toks[1]:-?} "* ]] && continue
+
+  seg_gitdir=""
+  while [ "${#toks[@]}" -gt 0 ]; do
+    case "${toks[0]}" in
+      GIT_DIR=*) seg_gitdir="${toks[0]#GIT_DIR=}" ;;
+      [A-Za-z_]*=*)
+        case "${toks[0]%%=*}" in *[!A-Za-z0-9_]*) break ;; esac
+        ;;
+      *) break ;;
+    esac
+    toks=("${toks[@]:1}")
+  done
+  words=("${toks[@]}")
+  [ "${#words[@]}" -ge 1 ] || continue
 
   # `cd <dir> && git ...` — every segment after the cd runs in a DIFFERENT
-  # repo/branch than the payload's cwd. Re-resolve so the checks below judge
-  # the right repository. When the target can't be resolved confidently
-  # (variables, missing dir, non-repo), allow rather than guess: a missed
-  # block is far cheaper than blocking legal work.
-  case "${toks[0]}" in
-    cd|pushd)
-      nd="${toks[1]:-}"
+  # repo/branch than the payload's cwd. When the target can't be resolved
+  # confidently (variables, missing dir), later repo-dependent checks have
+  # no opinion rather than guessing.
+  case "${words[0]}" in
+    cd | pushd)
+      nd="${words[1]:-}"
       [ -n "$nd" ] || continue
-      case "$nd" in
-        -*) continue ;;
-        *'$'*) exit 0 ;;
-      esac
-      nd=${nd%\"}; nd=${nd#\"}; nd=${nd%\'}; nd=${nd#\'}
-      case "$nd" in
-        /*) : ;;
-        '~'|'~/'*) nd="$HOME${nd#\~}" ;;
-        *) nd="$cur_dir/$nd" ;;
-      esac
-      [ -d "$nd" ] || exit 0
-      cur_dir="$nd"
-      set_ctx "$cur_dir" || exit 0
-      continue ;;
+      case "$nd" in -*) continue ;; esac
+      if nd=$(join_path "$cur_dir" "$nd") && [ -d "$nd" ]; then
+        cur_dir="$nd"
+      else
+        cur_dir=""
+      fi
+      continue
+      ;;
   esac
+
+  ntoks=("${words[@]}")
+  is_git=0
+  cpaths=()
+  gd_opt=""
+  if [ "${words[0]}" = "git" ]; then
+    is_git=1
+    gi=1
+    gn=${#words[@]}
+    while [ "$gi" -lt "$gn" ]; do
+      case "${words[gi]}" in
+        -C)
+          cpaths+=("${words[gi + 1]:-}")
+          gi=$((gi + 2))
+          ;;
+        --git-dir)
+          gd_opt="${words[gi + 1]:-}"
+          gi=$((gi + 2))
+          ;;
+        -c | --work-tree | --namespace | --exec-path | --config-env | --super-prefix | --attr-source)
+          gi=$((gi + 2))
+          ;;
+        --git-dir=*)
+          gd_opt="${words[gi]#--git-dir=}"
+          gi=$((gi + 1))
+          ;;
+        -*) gi=$((gi + 1)) ;;
+        *) break ;;
+      esac
+    done
+    ntoks=(git "${words[@]:gi}")
+  fi
+  sub="${ntoks[1]:-}"
+
+  # effective repo for this one command: cd dir, then each -C in order, or
+  # the --git-dir / GIT_DIR repo
+  ctx_ok=0
+  eff="$cur_dir"
+  if [ "$is_git" = 1 ] && [[ "$RO_SUBS" != *" $sub "* ]]; then
+    for p in "${cpaths[@]}"; do
+      eff=$(join_path "$eff" "$p") || {
+        eff=""
+        break
+      }
+    done
+    gd="${gd_opt:-$seg_gitdir}"
+    if [ -n "$gd" ]; then
+      if gd=$(join_path "$eff" "$gd") && [ -d "$gd" ]; then
+        ctx_gitdir="$gd"
+        ensure_ctx "$gd" && ctx_ok=1
+      fi
+    elif [ -n "$eff" ] && [ -d "$eff" ]; then
+      ctx_gitdir=""
+      ensure_ctx "$eff" && ctx_ok=1
+    fi
+  fi
 
   # force-push, any form — denied regardless of branch/mode/hotfix (defense
   # in depth; settings.json already denies this for Claude, but Antigravity
   # has no equivalent permission system, so this hook is its only backstop)
-  if [ "${toks[0]:-}" = "git" ] && [ "${toks[1]:-}" = "push" ]; then
-    for t in "${toks[@]:2}"; do
+  if [ "$is_git" = 1 ] && [ "$sub" = "push" ]; then
+    rest=("${ntoks[@]:2}")
+    nonflag=()
+    for t in "${rest[@]}"; do
       case "$t" in
         --force | --force=* | --force-with-lease | --force-with-lease=* | --force-if-includes | --force-if-includes=*)
-          deny "force-push in any form is never allowed ('${toks[*]}')."
+          deny "force-push in any form is never allowed ('${words[*]}')."
           ;;
-        -f) deny "force-push in any form is never allowed ('${toks[*]}')." ;;
+        --all | --mirror)
+          deny "git push $t ('${words[*]}') can push '$base', main or dev — push a feature branch explicitly and open a PR."
+          ;;
+        -f) deny "force-push in any form is never allowed ('${words[*]}')." ;;
         --*) : ;; # other long flags: not force
-        -*) case "$t" in *f*) deny "force-push in any form is never allowed ('${toks[*]}')." ;; esac ;;
+        -*) case "$t" in *f*) deny "force-push in any form is never allowed ('${words[*]}')." ;; esac ;;
+        +*) deny "force-push in any form is never allowed ('${words[*]}')." ;;
+        *) nonflag+=("$t") ;;
       esac
     done
 
     # Both modes: pushing the integration branch, main, or dev is denied —
     # those land through a PR. The hotfix escape does not lift this.
-    nonflag=()
-    for t in "${toks[@]:2}"; do
-      case "$t" in -*) : ;; *) nonflag+=("$t") ;; esac
-    done
     dests=()
     if [ "${#nonflag[@]}" -le 1 ]; then
-      dests+=("$branch")
+      [ "$ctx_ok" = 1 ] && dests+=("$branch")
     else
       for t in "${nonflag[@]:1}"; do
         d="${t##*:}"
-        d="${d#+}"
         d="${d#refs/heads/}"
-        [ "$d" = "HEAD" ] && d="$branch"
+        if [ "$d" = "HEAD" ]; then
+          [ "$ctx_ok" = 1 ] || continue
+          d="$branch"
+        fi
         dests+=("$d")
       done
     fi
     for d in "${dests[@]}"; do
-      if [ "$d" = "$base" ] || [ "$d" = "main" ] || [ "$d" = "dev" ]; then
-        deny "git push to '$d' ('${toks[*]}') — '$base', main and dev are never pushed directly; push a feature branch and open a PR."
+      if { [ "$ctx_ok" = 1 ] && [ "$d" = "$base" ]; } || [ "$d" = "main" ] || [ "$d" = "dev" ]; then
+        deny "git push to '$d' ('${words[*]}') — '${base:-the integration branch}', main and dev are never pushed directly; push a feature branch and open a PR."
       fi
     done
   fi
@@ -373,23 +952,21 @@ for raw in "${segments[@]}"; do
   # Mode A: branching FROM main is off-limits unless hotfix-authorized —
   # covers BOTH an explicit start-point of main/origin/main AND the
   # implicit case (no start-point given, HEAD already on main).
-  if [ "$mode_a" = 1 ] && [ "$hotfix" != 1 ]; then
-    sp=$(branch_creation_start_point "${toks[@]}") && case "$sp" in
+  if [ "$ctx_ok" = 1 ] && [ "$mode_a" = 1 ] && [ "$hotfix" != 1 ]; then
+    sp=$(branch_creation_start_point "${ntoks[@]}") && case "$sp" in
       main | origin/main)
-        deny "branching from 'main' — this repo's integration branch is '$base', and main is off-limits unless an authorized hotfix (set CLAUDE_HOTFIX_MAIN_AUTHORIZED=1 to proceed); branch from '$base' instead (e.g. 'git checkout -b <name> $base') ('${toks[*]}')."
+        deny "branching from 'main' — this repo's integration branch is '$base', and main is off-limits unless an authorized hotfix (set CLAUDE_HOTFIX_MAIN_AUTHORIZED=1 to proceed); branch from '$base' instead (e.g. 'git checkout -b <name> $base') ('${words[*]}')."
         ;;
     esac
   fi
 
-  if [ "${toks[0]:-}" = "git" ] && [ "${toks[1]:-}" = "commit" ]; then
+  if [ "$ctx_ok" = 1 ] && [ "$is_git" = 1 ] && [ "$sub" = "commit" ]; then
     # A commit made while completing a merge (SQUASH_MSG/MERGE_HEAD present)
     # is NOT a hand-authored commit on the integration branch — it is the
     # second half of the sanctioned squash-merge flow (or, in Mode A, an
-    # authorized hotfix merge's conflict-resolution commit). Applies
-    # uniformly regardless of trailing flags (`-a`, `--amend`, etc.) — this
-    # hook does not special-case those; whatever `git commit` variant
-    # finishes an in-progress merge is treated the same as a plain commit.
-    if ! merge_in_progress "$cwd"; then
+    # authorized hotfix merge's conflict-resolution commit). Trailing flags
+    # (`-a`, `--amend`, etc.) are not special-cased.
+    if ! merge_in_progress "$eff"; then
       # commit while HEAD is on the integration branch — universal, no exception
       if [ "$on_base" = 1 ]; then
         deny "git commit while HEAD is on the integration branch '$base' — branch first, commit there, then squash-merge back."
@@ -401,10 +978,10 @@ for raw in "${segments[@]}"; do
     fi
   fi
 
-  if [ "${toks[0]:-}" = "git" ] && [ "${toks[1]:-}" = "merge" ]; then
+  if [ "$ctx_ok" = 1 ] && [ "$is_git" = 1 ] && [ "$sub" = "merge" ]; then
     skip=0
     squashed=0
-    for t in "${toks[@]:2}"; do
+    for t in "${ntoks[@]:2}"; do
       case "$t" in
         --abort | --continue | --quit) skip=1 ;;
         --squash) squashed=1 ;;
@@ -413,14 +990,14 @@ for raw in "${segments[@]}"; do
     if [ "$skip" = 0 ]; then
       if [ "$on_base" = 1 ]; then
         # merging into the integration branch — always requires squash
-        [ "$squashed" = 1 ] || deny "non-squash merge into the integration branch '$base' ('${toks[*]}') — squash is universal for this user's repos; use 'git merge --squash <branch>' then commit."
+        [ "$squashed" = 1 ] || deny "non-squash merge into the integration branch '$base' ('${words[*]}') — squash is universal for this user's repos; use 'git merge --squash <branch>' then commit."
       elif [ "$on_main_modeA" = 1 ]; then
         # merging into main, Mode A — off-limits unless hotfix-authorized,
         # and even then must still be squash
         if [ "$hotfix" != 1 ]; then
-          deny "merge into 'main' — this repo's integration branch is '$base', and main is off-limits unless an authorized hotfix (set CLAUDE_HOTFIX_MAIN_AUTHORIZED=1 to proceed) ('${toks[*]}')."
+          deny "merge into 'main' — this repo's integration branch is '$base', and main is off-limits unless an authorized hotfix (set CLAUDE_HOTFIX_MAIN_AUTHORIZED=1 to proceed) ('${words[*]}')."
         fi
-        [ "$squashed" = 1 ] || deny "hotfix merge into 'main' ('${toks[*]}') must still be --squash — squash is universal for this user's repos, with no exception."
+        [ "$squashed" = 1 ] || deny "hotfix merge into 'main' ('${words[*]}') must still be --squash — squash is universal for this user's repos, with no exception."
       fi
     fi
   fi
@@ -428,17 +1005,19 @@ for raw in "${segments[@]}"; do
   # gh pr merge without --squash — denied regardless of branch/mode/hotfix
   # (squash is universal, no exception); target-branch awareness (is this
   # PR into main vs dev) is NOT checked — see the KNOWN LIMITATION note.
-  if [ "${toks[0]:-}" = "gh" ] && [ "${toks[1]:-}" = "pr" ] && [ "${toks[2]:-}" = "merge" ]; then
+  if [ "${words[0]:-}" = "gh" ] && [ "${words[1]:-}" = "pr" ] && [ "${words[2]:-}" = "merge" ]; then
     squashed=0
-    for t in "${toks[@]:3}"; do
+    for t in "${words[@]:3}"; do
       case "$t" in
         --squash | --squash=*) squashed=1 ;;
       esac
     done
     if [ "$squashed" = 0 ]; then
-      deny "gh pr merge without --squash ('${toks[*]}') — squash is universal for this user's repos; use 'gh pr merge --squash'."
+      deny "gh pr merge without --squash ('${words[*]}') — squash is universal for this user's repos; use 'gh pr merge --squash'."
     fi
   fi
+
+  [[ "$RO_SUBS" == *" $sub "* ]] || ctx_cache_reset
 done
 
 exit 0
