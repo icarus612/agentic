@@ -137,6 +137,15 @@ grep -qF '`Agent`' "$CRT" 2>/dev/null && ok "claude-runtime.md names backticked 
 for n in ask_question define_subagent invoke_subagent send_message manage_subagents read_file; do
   grep -qF -- "$n" "$ART" 2>/dev/null && ok "antigravity-runtime.md names $n" || bad "antigravity-runtime.md names $n"
 done
+grep -qF -- 'spawn ... in the background' "$CRT" 2>/dev/null && grep -qF -- 'run_in_background: true' "$CRT" 2>/dev/null \
+  && ok "claude-runtime.md maps the background launch to run_in_background: true" \
+  || bad "claude-runtime.md maps the background launch to run_in_background: true"
+grep -qF -- 'spawn ... in the background' "$ART" 2>/dev/null && grep -qF -- 'invoke_subagent' "$ART" 2>/dev/null \
+  && ok "antigravity-runtime.md defines the background launch" \
+  || bad "antigravity-runtime.md defines the background launch"
+grep -qF -- 'includeCoAuthoredBy' "$CRT" 2>/dev/null && grep -qF -- 'not a default' "$CRT" 2>/dev/null \
+  && ok "claude-runtime.md keeps the includeCoAuthoredBy preference sentence" \
+  || bad "claude-runtime.md keeps the includeCoAuthoredBy preference sentence"
 printf 'a ask_question row\n' > "$SANDBOX/t.md"
 grep -qF -- 'ask_question' "$SANDBOX/t.md" && ok "control: name grep hits a known string" || bad "control: name grep hits a known string"
 

@@ -29,6 +29,7 @@ When executing skills or agents written with Claude Code terminology on Antigrav
 
 - the question wizard → `ask_question`
 - spawn the `<name>` agent → `define_subagent`, then `invoke_subagent`, then register it
+- spawn ... in the background → `invoke_subagent`, which returns the `conversationId` while the worker keeps running; no extra option
 - message the agent → `send_message`
 - stop the agent → `manage_subagents`
 - invoke the `<name>` skill → a fresh subagent if it says `context: fork`, else read its `SKILL.md`
