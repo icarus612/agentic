@@ -13,6 +13,8 @@ decides where it installs:
 |---|---|---|
 | `universal` | nothing — works on any project, any stack | **user level**: `~/.claude/` (Claude) or `~/.gemini/config/` (Antigravity) |
 | `<tech>` (`svelte`, `django`, `medusa`, `confluence`, …) | one technology or service | **project level**: that project's `.claude/` / `.agents/` |
+| `claude-code` | the Claude Code tool (its hook payloads, paths, runtime) | **user level**: `~/.claude/` |
+| `antigravity` | the Antigravity tool (its hook payloads, paths, runtime) | **user level**: `~/.gemini/config/` |
 | `<project-name>` (`mythic-made`, …) | one project — brand tokens, its own layout | lives only in that project; **never in this repo** |
 
 `domain:` is the only classifier, and it's the only one that survives: the
@@ -37,7 +39,10 @@ agentic/
 ├── agent-specific/            # bound to ONE agent tool               (never a skill/rule install)
 │   ├── claude/                #   settings.json — versioned source of ~/.claude/settings.json
 │   │                          #   (MERGED into the install, never copied over it)
-│   └── antigravity/           #   hooks.json, rules/, skills/ — the Antigravity port
+│   │   ├── hooks/             #   Claude-only: claude-install-drift.sh, confirm-check.sh,
+│   │   │                      #   confirm-record.sh, lane-bind-on-launch.sh, prose-question-guard.sh
+│   │   └── rules/             #   claude-runtime.md
+│   └── antigravity/           #   hooks.json, hooks/, rules/, skills/ — the Antigravity port
 ├── tool-based/                # bound to ONE technology              (domain: <tech>)
 │   └── <tech>/                #   svelte, tailwind, typescript, django, godot, confluence, …
 │       ├── rules/
@@ -95,7 +100,8 @@ every time, mechanically"* → hook.
    into your `CLAUDE.md` context (or `~/.gemini/config/rules/`).
 2. Copy each `tool-based/<tech>/` layer your project uses into that **project's**
    `.claude/` (or `.agents/`).
-3. Hooks (`agent-agnostic/hooks/`) go to `~/.claude/hooks/` (or `~/.gemini/config/hooks/`) —
+3. Hooks (`agent-agnostic/hooks/`, plus `agent-specific/claude/hooks/` for Claude Code or
+   `agent-specific/antigravity/hooks/` for Antigravity) go to `~/.claude/hooks/` (or `~/.gemini/config/hooks/`) —
    automated by Nix home-manager in this setup; copy them manually otherwise.
 4. Grant the install standing permission in **`~/.claude/settings.json`** (global,
    not a project file) for Claude Code, or wire up `agent-specific/antigravity/hooks.json` for Antigravity. Copying the payload in is not enough: every `Skill`

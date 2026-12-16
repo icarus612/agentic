@@ -311,5 +311,52 @@ case16() {
 }
 case16
 
+ADAPTER="$REPO_ROOT/agent-specific/antigravity/hooks/agy-hook-adapter.sh"
+
+case17() {
+  local m at out err code
+  for m in 0 1; do
+    if [ "$m" = 1 ]; then
+      mkdir -p "$REPO/.artifacts"
+      printf 'chat marker\n' >"$REPO/.artifacts/progress-log.md"
+    fi
+    for at in "" builder coder contract-tester; do
+      expect "17 [marker=$m ${at:-none}]: real lane product write allowed" 0 "$LANE/src/m-lane-$m.js" "$at"
+      expect "17 [marker=$m ${at:-none}]: real lane plans-shaped write denied" 2 "$LANE/project-plans/p.md" "${at:-builder}"
+    done
+    expect "17 [marker=$m]: orchestrator parent product write denied" 2 "$PARENT/src/app.js"
+    expect "17 [marker=$m]: planner parent plans write allowed" 0 "$PARENT/project-plans/plan.md" planner
+    expect "17 [marker=$m]: planner parent product write denied" 2 "$PARENT/src/app.js" planner
+
+    out=$(mktemp); err=$(mktemp)
+    printf '{"toolCall":{"name":"write_to_file","id":"c1","arguments":{"TargetFile":"%s","Cwd":"%s"}},"cwd":"%s","conversationId":"cv1"}' \
+      "$LANE/src/agy-$m.js" "$LANE" "$LANE" | HOME="$HOME_DIR" bash "$ADAPTER" "$SCOPE_WRITES" >"$out" 2>"$err"
+    code=$?
+    if [ "$code" -eq 0 ]; then
+      pass "17 [marker=$m]: Antigravity lane write via adapter allowed"
+    else
+      fail "17 [marker=$m]: Antigravity lane write via adapter allowed" "code=$code err=[$(cat "$err")]"
+    fi
+    rm -f "$out" "$err"
+
+    printf 'echo dirty\n' >"$PARENT/src/app.js"
+    run_guard "$LANE"
+    if [ "$PTG_CODE" -eq 0 ]; then
+      pass "17 [marker=$m]: guard run from the lane ignores the dirty parent"
+    else
+      fail "17 [marker=$m]: guard run from the lane ignores the dirty parent" "code=$PTG_CODE err=[$PTG_ERR]"
+    fi
+    run_guard "$PARENT"
+    if [ "$PTG_CODE" -eq 2 ]; then
+      pass "17 [marker=$m]: guard run from the parent flags the dirty product file"
+    else
+      fail "17 [marker=$m]: guard run from the parent flags the dirty product file" "code=$PTG_CODE err=[$PTG_ERR]"
+    fi
+    git -C "$PARENT" checkout -q -- src/app.js
+  done
+  rm -f "$REPO/.artifacts/progress-log.md"
+}
+case17
+
 echo "$TOTAL_PASS passed, $TOTAL_FAIL failed"
 [ "$TOTAL_FAIL" -eq 0 ]

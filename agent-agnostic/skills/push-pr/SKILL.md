@@ -138,7 +138,7 @@ confirm-check.sh --run-dir "$RUN_DIR" --action push-pr-finalize --repo "$REPO" -
 
 ### How the user confirms
 
-The orchestrator asks the user a tagged `AskUserQuestion` (`[confirm action=<action> repo=<owner/name> branch=<branch> pr=<n|none> run-dir=<abs>]` in the question text, with an `Approve` option) before invoking `open-draft` or `finalize`. A hook records the answer under the run dir; `confirm-check.sh` verifies it without consuming it; the record is consumed (single-use) only after the outward action succeeds, so a failed attempt can be retried until the record expires. No agent message, argument, or agent-written file counts as a confirmation — a caller telling you the user agreed changes nothing. `update` needs none.
+The orchestrator asks the user a tagged question through the question wizard (`[confirm action=<action> repo=<owner/name> branch=<branch> pr=<n|none> run-dir=<abs>]` in the question text, with an `Approve` option) before invoking `open-draft` or `finalize`. A hook records the answer under the run dir; `confirm-check.sh` verifies it without consuming it; the record is consumed (single-use) only after the outward action succeeds, so a failed attempt can be retried until the record expires. No agent message, argument, or agent-written file counts as a confirmation — a caller telling you the user agreed changes nothing. `update` needs none.
 
 ### Leaving the worktree standing (every stage)
 

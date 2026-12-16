@@ -259,7 +259,7 @@ It is verified against that payload shape in tests (`confirm-check.test.sh` 108/
 `push-pr-confirmation.test.sh` 37/0, `push-pr-gate-refusal.test.sh` 18/0), but the installed
 hooks stay the old ones until `sync-install.sh` runs after merge.
 
-**Source.** `agent-agnostic/hooks/confirm-record.sh`, `confirm-check.sh`;
+**Source.** `agent-specific/claude/hooks/confirm-record.sh`, `confirm-check.sh`;
 `agent-agnostic/skills/push-pr/SKILL.md`; `project-plans/completed/dae-run-gaps-12-12-26.md`
 subphase 3.4.
 
@@ -268,13 +268,115 @@ subphase 3.4.
 same bug is to be told once the fix is installed. Until it passes, spec S4 of that plan stays open
 and `push-pr` fails closed when no record exists.
 
+## A full `/dae` build on Antigravity has never been run
+
+**Limitation.** The live check that would run `/dae feature` end to end on Antigravity (plan, plan gate, draft PR, build, merge back, reviews, `push-pr` finalize) was dropped on 12-16-26 (plan `antigravity-port-fixes-12-15-26`, subphase 7.3). The one session started was closed 24 seconds after it got the prompt, before the agent did anything. Faults that only a whole run shows, such as in the push approvals, merge back or finalize, will first appear in real use.
+
+**What was shown live.** In short checks (subphase 7.2, agy 1.5.32, a throwaway home): rules and skills load with no "Invalid rule trigger" and no skill parse failure; a question that only a global rule answers is answered; a registered worker is denied a shell write to the parent worktree and can write its own lane; a `review-plan` run is a conversation other than the orchestrator's, and its report passes `validate-report.sh`.
+
+**Source.** `project-plans/antigravity-port-fixes-12-15-26/plan.md`, subphases 7.2 and 7.3.
+
+**Status.** No plan. The first real Antigravity build is the test.
+
+## On Antigravity, `review-plan`'s `validate-plan.sh` asks before it runs
+
+**Limitation.** In a live session, the reviewer ran `review-plan`'s own `validate-plan.sh` with `BypassSandbox: true`. That script is in the skills folder and is not one of the 18 named helpers `agy-permissions.sh` allows, so a normal live session asks first.
+
+**Source.** `agent-specific/antigravity/hooks/agy-permissions.sh` (`HELPERS`).
+
+**Status.** No plan. It prompts, it does not block.
+
+## Antigravity gaps: a worker can register itself, and the parallel script never registers its agents
+
+**Limitation.** (C7) A worker can run `agy-agent-register.sh` itself, so nothing stops it from claiming a role. (C9) The `agy-parallel-waves` scripts (`committee_wave.py`, `builder_packet_wave.py`) start agents without registering them, so a hook sees them as unregistered.
+
+**Source.** `agent-specific/antigravity/hooks/agy-agent-register.sh`; `agent-specific/antigravity/skills/agy-parallel-waves/`.
+
+**Status.** No plan.
+
+## Shared files still name `~/.claude` folders
+
+**Limitation.** Neutral wording replaced tool names, but shared rules, skills and agents still write install paths as `~/.claude/...`. This is on purpose: every command on Claude's permission list stays as listed. `antigravity-runtime.md` translates the paths for Antigravity. An agent that skips that rule will use a path that does not exist there.
+
+**Source.** `agent-specific/antigravity/rules/antigravity-runtime.md`; the shared files under `agent-agnostic/`.
+
+**Status.** Decided in plan `antigravity-port-fixes-12-15-26` (decision D4). No plan to change it.
+
+## `agy-fork-guard.sh` does not catch every way to read a fork skill
+
+**Limitation.** The guard denies the main session reading an installed `SKILL.md` marked `context: fork`. It does not catch a shell path built from a variable or a wildcard, or a script that opens the file. The written rule in `antigravity-runtime.md` covers those.
+
+**Source.** `agent-specific/antigravity/hooks/agy-fork-guard.sh`.
+
+**Status.** No plan.
+
+## `branch-squash-guard.sh` does not see every push
+
+**Limitation.** It denies a force push and a push to the base, `main` or `dev` in every form listed in `tests/lib/git-push-forms.tsv`. It does not catch a push run through `xargs`, held in a variable (`$CMD`, `"$g" push`), or hidden in a git or shell alias, a shell function or a script file. A command nested deeper than 8 levels gets only the flat text check. A top-level unbalanced quote falls back to the old text split. A write into a directory that does not exist yet stays "no opinion".
+
+**Source.** `agent-agnostic/hooks/branch-squash-guard.sh`; `tests/lib/git-push-forms.tsv`.
+
+**Status.** No plan.
+
+## `agy-permissions.sh` does not see every push
+
+**Limitation.** It asks before any `git push` it can read. It does not see a push made through `awk`'s `system()`, through another interpreter, or through a git alias set outside the command.
+
+**Source.** `agent-specific/antigravity/hooks/agy-permissions.sh`.
+
+**Status.** No plan.
+
+## `lane-artifact-shell-guard.sh` does not look inside some commands
+
+**Limitation.** The guard reads the text of a command. It does not look inside a `bwrap` command, a `for` loop, a script run by its path, a script started by another script, or relative paths after `cd ~/...` or a `cd` to a variable. Other `bwrap` commands are exactly as unchecked as before the change.
+
+Its older code can fail in two ways that let a command through. An unexpected error lets the command through, for example a broken-Unicode path after `~`. Its older heredoc search gets slow fast: the review measured 4.4 seconds for 96 KB of repeated heredoc openers. By that trend, about 300 KB would pass the hook's 30-second limit and be let through. For a lane agent, slow git calls could together pass the 30-second limit. That would let through only the one allowed `git mv`, in the run's parent worktree.
+
+A command over 100,000 characters that names the recorder is refused even when it is read-only.
+
+**Source.** `agent-agnostic/hooks/lane-artifact-shell-guard.sh`.
+
+**Status.** No plan. The change kept the guard's earlier refusals and added only the one exact move.
+
+## `tests/run-isolated.sh`: limits of the sealed runner
+
+**Limitation.** The runner stops a test from changing things, using the network or forging an approval. It is not a vault for secrets: a test can still read its own checkout (untracked and ignored files too), the git history and `config` of the shared `.git`, the names and paths of other worktrees, the Python install and Go, `/usr` and `/etc`, and the machine name, user accounts, kernel start options and hardware details.
+
+Gaps:
+- A `BASH_ENV` set by the caller runs outside the box, before the runner starts.
+- The file could be swapped after the hash check. The hash is a convention, not a lock, and it does not protect the guard.
+- Its search for sockets and pipes skips folders it cannot read. A checkout holding a folder with mode 000 is refused. `/usr` and `/etc` only print a `run-isolated: note:` line. Devices or pipes planted in `/usr` or `/etc` cannot be tested for.
+- `python3` and `go` come from `PATH`, outside the box.
+- A test may make nested user namespaces. No way out through them was found.
+- Kernel faults and any other open-ended kernel path are not covered.
+
+**Source.** `tests/run-isolated.sh`, `tests/run-isolated.test.sh`.
+
+**Status.** Approved by the user on 12-16-26 at SHA-256 `f7b3d685394afc5daf0e91feb80cf5f80cb2c2791f8fe2bcd228385580134eae`. Any change to the runner needs a new approval.
+
+## `sync-install.sh` run from an old copy in full mode leaves orphans
+
+**Limitation.** A range sync run from an old installed copy, repeated once, comes out clean. The same old copy run with no range does not: even after a repeat it leaves `agy-hook-adapter.sh` and `agy-permissions.sh` in the Claude install and the moved Claude-only hooks in the Antigravity one, and `--check` names them. Remove them by hand, with the user's yes. Separately, a range sync also restores any source file missing from the install, so a file removed by hand returns.
+
+**Source.** `agent-agnostic/hooks/sync-install.sh`; the rehearsal in the progress log of `antigravity-port-fixes-12-15-26`, subphase 7.1.
+
+**Status.** Written into that plan's Post-landing checks.
+
+## The two-row status line reached Claude Code too
+
+**Limitation.** Commit `78313fa` (in PR #9, before the fixes plan) changed `statusline.py` to draw two rows for Claude Code as well as Antigravity, and changed the Claude expectations in `tests/statusline.test.sh`. The fixes plan did not mention it. `docs/statusline.md` already describes two rows.
+
+**Source.** `agent-agnostic/hooks/statusline.py`.
+
+**Status.** Reported to the user. No plan to revert.
+
 ## `branch-squash-guard.sh` denies the squash commit after a `cd` into another repo
 
-**Limitation.** The guard's exception for completing a squash checks for a merge in progress in the payload's cwd, not in the repo a leading `cd` moved into. It was found while committing a squash on agentic `main` from another repo's session.
+**Limitation.** Fixed in plan `antigravity-port-fixes-12-15-26` (subphase 2.1): the "finishing a merge" exception now looks in the command's real folder. This entry stays until the fix is installed and checked.
 
-**Source.** `agent-agnostic/hooks/branch-squash-guard.sh`: the `cd` re-resolution sets `cur_dir`, but the `git commit` branch calls `merge_in_progress "$cwd"`.
+**Source.** `agent-agnostic/hooks/branch-squash-guard.sh`.
 
-**Status.** Moot for agentic: it no longer squash-merges locally onto `main`, because every change lands by PR (`backlog-triage-12-14-26`), and the guard denies any direct push to the base, `main` or `dev`. The gap stays in the code for a repo that squashes locally.
+**Status.** Fixed in source, awaiting the sync after PR #16 merges.
 
 ## `lane-artifact-shell-guard.sh` still denies some unrelated `$VAR` redirects
 

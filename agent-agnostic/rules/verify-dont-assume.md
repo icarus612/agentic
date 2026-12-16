@@ -2,6 +2,7 @@
 name: verify-dont-assume
 description: Read the real code, config, and docs before asserting; ask when unsure rather than guess.
 domain: universal
+trigger: always_on
 ---
 
 # Verify, don't assume

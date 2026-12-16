@@ -31,16 +31,19 @@ mkrepo() {
   git -C "$dir" -c user.name=t -c user.email=t@example.com commit -q -m init
 }
 
+mv_of() { echo "git mv $1/$MVA $1/$MVB"; }
+
 R="$SCRATCH/repo"
 mkrepo "$R"
-SRC="$R/$MVA"
-DST="$R/$MVB"
+MV=$(mv_of "$R")
 
 run_claude() {
   python3 -I -c '
 import json, sys
 cmd, cwd, builder = sys.argv[1], sys.argv[2], sys.argv[3] == "1"
-p = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": cwd, "tool_input": {"command": cmd}}
+p = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "tool_input": {"command": cmd}}
+if cwd != "-":
+    p["cwd"] = cwd
 if builder:
     p["agent_id"] = "ab0dc0b94f1af8740"
     p["agent_type"] = "builder"
@@ -80,92 +83,127 @@ expect_builder() {
   record "claude builder: $label" "$want" "$(run_claude "$cmd" "$cwd" 1)"
 }
 
-echo "== allowed =="
-expect "absolute git mv" allow "git mv $SRC $DST"
-expect "git -C with relative paths" allow "git -C $R mv $MVA $MVB" /tmp
-expect "relative paths from the checkout cwd" allow "git mv $MVA $MVB"
-expect "relative cwd" deny "git mv $MVA $MVB" .
-expect_builder "builder, absolute git mv" allow "git mv $SRC $DST"
-expect_builder "builder, git -C form" allow "git -C $R mv $MVA $MVB" /tmp
+echo "== allowed: the one spelling =="
+expect "absolute git mv" allow "$MV"
+expect "cwd in a subfolder of the checkout" allow "$MV" "$R/other"
+expect_builder "builder, own checkout" allow "$MV"
 
-echo "== refused =="
-mkrepo "$SCRATCH/rev"
-git -C "$SCRATCH/rev" mv "$MVA" "$MVB"
-expect "reverse direction" deny "git mv $SCRATCH/rev/$MVB $SCRATCH/rev/$MVA"
-mkdir -p "$R/.claude/hooks" "$R/other/hooks"
-expect "to .claude/hooks in the same checkout" deny "git mv $SRC $R/.claude/hooks/confirm-record.sh"
-expect "to another hooks folder" deny "git mv $SRC $R/other/hooks/confirm-record.sh"
-expect "different destination name" deny "git mv $SRC $R/agent-specific/claude/hooks/other.sh"
-expect "different source name" deny "git mv $R/agent-agnostic/hooks/other.sh $DST"
-expect "force option" deny "git mv -f $SRC $DST"
-expect "second command" deny "git mv $SRC $DST && true"
-expect "second command after a semicolon" deny "git mv $SRC $DST ; ls"
-expect "redirect after the move" deny "git mv $SRC $DST > $R/other/log"
-expect "extra operand" deny "git mv $SRC $DST $R/other"
-expect "quoted path" deny "git mv '$SRC' $DST"
-expect "dollar in a path" deny "git mv \$HOME/$MVA $DST"
-expect "tilde in a path" deny "git mv ~/$MVA $DST"
-expect "dot-dot in a path" deny "git mv $R/other/../$MVA $DST"
-expect "copy instead of move" deny "cp $SRC $DST"
-expect "link instead of move" deny "ln -s $SRC $DST"
-expect_builder "builder, second command" deny "git mv $SRC $DST && true"
-expect_builder "builder, reverse direction" deny "git mv $SCRATCH/rev/$MVB $SCRATCH/rev/$MVA"
+echo "== refused: any other spelling =="
+expect "git -C with a doubled space" deny "git -C  mv $MVA $MVB"
+expect "git -C with relative paths" deny "git -C $R mv $MVA $MVB"
+expect "relative paths" deny "git mv $MVA $MVB"
+expect "doubled space after git" deny "git  mv $R/$MVA $R/$MVB"
+expect "doubled space after mv" deny "git mv  $R/$MVA $R/$MVB"
+expect "doubled space between paths" deny "git mv $R/$MVA  $R/$MVB"
+expect "tab between words" deny "$(printf 'git\tmv %s/%s %s/%s' "$R" "$MVA" "$R" "$MVB")"
+expect "leading space" deny " $MV"
+expect "trailing space" deny "$MV "
+expect "trailing newline" deny "$MV
+"
+expect "second command" deny "$MV && true"
+expect "second command after a semicolon" deny "$MV ; ls"
+expect "redirect after the move" deny "$MV > $R/other/log"
+expect "extra operand" deny "$MV $R/other"
+expect "force option" deny "git mv -f $R/$MVA $R/$MVB"
+expect "quoted path" deny "git mv '$R/$MVA' $R/$MVB"
+expect "dollar in a path" deny "git mv \$HOME/$MVA $R/$MVB"
+expect "tilde in a path" deny "git mv ~/$MVA $R/$MVB"
+expect "dot-dot in a path" deny "git mv $R/other/../$MVA $R/$MVB"
+expect "dot segment in a path" deny "git mv $R/./$MVA $R/./$MVB"
+expect "doubled slash in a path" deny "git mv $R//$MVA $R//$MVB"
+expect "copy instead of move" deny "cp $R/$MVA $R/$MVB"
+expect "link instead of move" deny "ln -s $R/$MVA $R/$MVB"
+expect "reverse direction" deny "git mv $R/$MVB $R/$MVA"
+expect "to .claude/hooks" deny "git mv $R/$MVA $R/.claude/hooks/confirm-record.sh"
+expect "to another hooks folder" deny "git mv $R/$MVA $R/other/hooks/confirm-record.sh"
+expect "different destination name" deny "git mv $R/$MVA $R/agent-specific/claude/hooks/other.sh"
+expect "different source name" deny "git mv $R/agent-agnostic/hooks/other.sh $R/$MVB"
+expect "installed hooks as destination" deny "git mv $R/$MVA $HOME/.claude/hooks/confirm-record.sh"
+expect "installed hooks as source" deny "git mv $HOME/.claude/hooks/confirm-record.sh $R/$MVB"
+expect_builder "builder, second command" deny "$MV && true"
+expect_builder "builder, doubled space" deny "git  mv $R/$MVA $R/$MVB"
 
 echo "== other checkouts and files =="
+mkrepo "$SCRATCH/otherbase"
+expect "cwd in another checkout" deny "$MV" "$SCRATCH/otherbase"
+expect "cwd outside every checkout" deny "$MV" /tmp
+expect "no cwd at all" deny "$MV" -
+expect "two different checkouts in one command" deny "git mv $R/$MVA $SCRATCH/otherbase/$MVB"
+
 mkrepo "$SCRATCH/untracked"
 git -C "$SCRATCH/untracked" rm -q --cached "$MVA"
-expect "untracked source" deny "git mv $SCRATCH/untracked/$MVA $SCRATCH/untracked/$MVB" "$SCRATCH/untracked"
+expect "untracked source" deny "$(mv_of "$SCRATCH/untracked")" "$SCRATCH/untracked"
 
 mkrepo "$SCRATCH/both"
 printf 'x\n' >"$SCRATCH/both/$MVB"
-expect "onto an existing file" deny "git mv $SCRATCH/both/$MVA $SCRATCH/both/$MVB" "$SCRATCH/both"
+expect "onto an existing file" deny "$(mv_of "$SCRATCH/both")" "$SCRATCH/both"
 
 mkrepo "$SCRATCH/dangling"
 ln -s /nonexistent "$SCRATCH/dangling/$MVB"
-expect "onto a dangling link" deny "git mv $SCRATCH/dangling/$MVA $SCRATCH/dangling/$MVB" "$SCRATCH/dangling"
+expect "onto a dangling link" deny "$(mv_of "$SCRATCH/dangling")" "$SCRATCH/dangling"
 
 mkrepo "$SCRATCH/linksrc"
 rm "$SCRATCH/linksrc/$MVA"
 ln -s ../../other/plain.sh "$SCRATCH/linksrc/$MVA"
 git -C "$SCRATCH/linksrc" add -A agent-agnostic
-expect "link source" deny "git mv $SCRATCH/linksrc/$MVA $SCRATCH/linksrc/$MVB" "$SCRATCH/linksrc"
+expect "link source" deny "$(mv_of "$SCRATCH/linksrc")" "$SCRATCH/linksrc"
 
-mkrepo "$SCRATCH/linkdir"
-ln -s "$SCRATCH/linkdir/agent-agnostic" "$SCRATCH/linkdir/alias"
-expect "source through a linked folder inside the checkout" deny "git mv $SCRATCH/linkdir/alias/hooks/confirm-record.sh $SCRATCH/linkdir/$MVB" "$SCRATCH/linkdir"
-ln -s "$SCRATCH/linkdir/agent-specific/claude" "$SCRATCH/linkdir/alias2"
-expect "destination through a linked folder inside the checkout" deny "git mv $SCRATCH/linkdir/$MVA $SCRATCH/linkdir/alias2/hooks/confirm-record.sh " "$SCRATCH/linkdir"
+mkrepo "$SCRATCH/linkdst"
+rm -rf "$SCRATCH/linkdst/agent-specific/claude"
+mkdir -p "$SCRATCH/linkdst/claude2/hooks"
+ln -s ../claude2 "$SCRATCH/linkdst/agent-specific/claude"
+expect "destination folder is a link inside the checkout" deny "$(mv_of "$SCRATCH/linkdst")" "$SCRATCH/linkdst"
 
 mkrepo "$SCRATCH/leave"
 mkrepo "$SCRATCH/elsewhere"
 rm -rf "$SCRATCH/leave/agent-specific/claude"
 ln -s "$SCRATCH/elsewhere/agent-specific/claude" "$SCRATCH/leave/agent-specific/claude"
-expect "destination through a linked folder that leaves the checkout" deny "git mv $SCRATCH/leave/$MVA $SCRATCH/leave/$MVB" "$SCRATCH/leave"
+expect "destination folder is a link leaving the checkout" deny "$(mv_of "$SCRATCH/leave")" "$SCRATCH/leave"
+
+mkrepo "$SCRATCH/linksrcdir"
+mv "$SCRATCH/linksrcdir/agent-agnostic" "$SCRATCH/linksrcdir/real-agnostic"
+ln -s real-agnostic "$SCRATCH/linksrcdir/agent-agnostic"
+expect "source folder is a link" deny "$(mv_of "$SCRATCH/linksrcdir")" "$SCRATCH/linksrcdir"
 
 mkrepo "$SCRATCH/nested"
 git -C "$SCRATCH/nested/agent-specific/claude" init -q
-expect "destination folder is its own checkout" deny "git mv $SCRATCH/nested/$MVA $SCRATCH/nested/$MVB" "$SCRATCH/nested"
+expect "destination folder is its own checkout" deny "$(mv_of "$SCRATCH/nested")" "$SCRATCH/nested"
 
-mkrepo "$SCRATCH/otherbase"
-expect "git -C names another checkout" deny "git -C $SCRATCH/otherbase mv $SRC $DST" /tmp
+mkrepo "$SCRATCH/sub"
+mkdir -p "$SCRATCH/sub/inner/agent-agnostic/hooks" "$SCRATCH/sub/inner/agent-specific/claude/hooks"
+cp "$SCRATCH/sub/$MVA" "$SCRATCH/sub/inner/$MVA"
+git -C "$SCRATCH/sub" add inner
+expect "the pair sits in a subfolder of a checkout" deny "$(mv_of "$SCRATCH/sub/inner")" "$SCRATCH/sub/inner"
 
 mkdir -p "$SCRATCH/plain/agent-agnostic/hooks" "$SCRATCH/plain/agent-specific/claude/hooks"
 printf 'x\n' >"$SCRATCH/plain/$MVA"
-expect "not inside any checkout" deny "git mv $SCRATCH/plain/$MVA $SCRATCH/plain/$MVB" "$SCRATCH/plain"
+expect "not inside any checkout" deny "$(mv_of "$SCRATCH/plain")" "$SCRATCH/plain"
 
 mkrepo "$SCRATCH/d\$lar"
-expect "literal dollar in the checkout path" deny "git mv $SCRATCH/d\$lar/$MVA $SCRATCH/d\$lar/$MVB" "$SCRATCH/d\$lar"
-mkdir -p "$SCRATCH/w"
-mkrepo "$SCRATCH/w/~co"
-expect "literal tilde in the folder" deny "git -C ~co mv $MVA $MVB" "$SCRATCH/w"
+expect "literal dollar in the checkout path" deny "$(mv_of "$SCRATCH/d\$lar")" "$SCRATCH/d\$lar"
+
+mkrepo "$SCRATCH/chain"
+python3 -I -c '
+import os, sys
+root = sys.argv[1]
+os.rename(root + "/agent-agnostic", root + "/c1200")
+os.symlink("c1", root + "/c0")
+for i in range(1, 1200):
+    os.symlink("c%d" % (i + 1), root + "/c%d" % i)
+os.symlink("c0", root + "/agent-agnostic")
+' "$SCRATCH/chain" 2>/dev/null
+
+DEEP="$SCRATCH/deep"
+for _ in $(seq 1 16); do DEEP="$DEEP/$(printf 'd%.0s' $(seq 1 240))"; done
+mkdir -p "$DEEP" 2>/dev/null
+mkrepo "$DEEP" 2>/dev/null
 
 echo "== installed hook folders =="
 mkrepo "$HOME/.claude"
 mkrepo "$SCRATCH/gemini-real"
 ln -s "$SCRATCH/gemini-real" "$HOME/.gemini"
-expect "checkout under ~/.claude" deny "git mv $HOME/.claude/$MVA $HOME/.claude/$MVB"
-expect "checkout under ~/.gemini through a link" deny "git mv $HOME/.gemini/$MVA $HOME/.gemini/$MVB"
-expect "checkout reached by its real path behind ~/.gemini" deny "git mv $SCRATCH/gemini-real/$MVA $SCRATCH/gemini-real/$MVB"
+expect "checkout under ~/.claude" deny "$(mv_of "$HOME/.claude")" "$HOME/.claude"
+expect "checkout behind a ~/.gemini link" deny "$(mv_of "$SCRATCH/gemini-real")" "$SCRATCH/gemini-real"
 
 echo "== errors refuse =="
 raw_code() {
@@ -178,19 +216,10 @@ print(json.dumps(p))
 }
 BADDIR="$SCRATCH/bad"
 mkrepo "$BADDIR$(printf '\377')"
-record "broken unicode in a path" 2 "$(raw_code "'git mv $BADDIR' + chr(0xdcff) + '/$MVA $BADDIR' + chr(0xdcff) + '/$MVB'")"
-record "NUL in a path" 2 "$(raw_code "'git mv $SRC ' + chr(0) + '$DST'")"
-
-mkrepo "$SCRATCH/chain"
-python3 -I -c '
-import os, sys
-root = sys.argv[1]
-os.rename(root + "/agent-agnostic", root + "/c1200")
-for i in range(1200):
-    os.symlink("c%d" % (i + 1), root + "/c%d" % i) if i else os.symlink("c1", root + "/c0")
-os.symlink("c0", root + "/agent-agnostic")
-' "$SCRATCH/chain" 2>/dev/null
-record "source behind a 1200-link chain" 2 "$(raw_code "'git mv $SCRATCH/chain/$MVA $SCRATCH/chain/$MVB'")"
+BADMV="'git mv $BADDIR' + chr(0xdcff) + '/$MVA $BADDIR' + chr(0xdcff) + '/$MVB'"
+record "broken unicode in a path" 2 "$(raw_code "$BADMV")"
+record "NUL in a path" 2 "$(raw_code "'git mv $R/' + chr(0) + '$MVA $R/$MVB'")"
+record "source behind a 1200-link chain" 2 "$(raw_code "'$(mv_of "$SCRATCH/chain")'")"
 
 BIN="$SCRATCH/bin"
 mkdir -p "$BIN"
@@ -200,16 +229,19 @@ nogit() {
   python3 -I -c '
 import json, sys
 print(json.dumps({"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": sys.argv[2], "tool_input": {"command": sys.argv[1]}}))
-' "git mv $SRC $DST" "$R" | env PATH="$BIN" /bin/bash "${G:-$GUARD}" >/dev/null 2>&1
+' "$MV" "$R" | env PATH="$BIN" /bin/bash "${G:-$GUARD}" >/dev/null 2>&1
   echo $?
 }
 record "git missing" 2 "$(nogit)"
 
 echo "== long and huge commands =="
-LONG=$(python3 -I -c 'print("./" * 2100, end="")')
-expect "valid move over 4096 characters" deny "git mv $LONG$MVA $MVB" "$R"
+if [ -d "$DEEP/agent-agnostic" ]; then
+  expect "valid move in a checkout whose command is over 4096 characters" deny "$(mv_of "$DEEP")" "$DEEP"
+else
+  echo "FAIL: deep checkout could not be built"; TOTAL_FAIL=$((TOTAL_FAIL + 1))
+fi
 start=$(date +%s%N)
-huge_code=$(raw_code "'git mv $SRC $DST ' + 'x' * 1048576")
+huge_code=$(raw_code "'$MV ' + 'x' * 1048576")
 elapsed=$(( ($(date +%s%N) - start) / 1000000 ))
 record "move followed by one megabyte is refused" 2 "$huge_code"
 [ "$elapsed" -lt 5000 ] && record "one megabyte answered in ${elapsed} ms" ok ok || record "one megabyte answered in ${elapsed} ms" ok slow
@@ -222,7 +254,7 @@ git -C "$SCRATCH/fsm" config core.fsmonitor "$SCRATCH/fsm.sh"
 git -C "$SCRATCH/fsm" status >/dev/null 2>&1
 if [ -e "$SCRATCH/fsm.sh.ran" ]; then record "control: plain git status runs the repo program" ok ok; else record "control: plain git status runs the repo program" ok none; fi
 rm -f "$SCRATCH/fsm.sh.ran"
-expect "move in a repo that names a watcher program" allow "git mv $SCRATCH/fsm/$MVA $SCRATCH/fsm/$MVB" "$SCRATCH/fsm"
+expect "move in a repo that names a watcher program" allow "$(mv_of "$SCRATCH/fsm")" "$SCRATCH/fsm"
 if [ -e "$SCRATCH/fsm.sh.ran" ]; then record "repo-named program stayed unrun" ok ran; else record "repo-named program stayed unrun" ok ok; fi
 
 mkrepo "$SCRATCH/usr"
@@ -232,11 +264,11 @@ chmod +x "$SCRATCH/usr.sh"
 git -C "$SCRATCH/usr" status >/dev/null 2>&1
 if [ -e "$SCRATCH/usr.sh.ran" ]; then record "control: plain git status runs the user-config program" ok ok; else record "control: plain git status runs the user-config program" ok none; fi
 rm -f "$SCRATCH/usr.sh.ran"
-expect "move with a program named in the user git settings" allow "git mv $SCRATCH/usr/$MVA $SCRATCH/usr/$MVB" "$SCRATCH/usr"
+expect "move with a program named in the user git settings" allow "$(mv_of "$SCRATCH/usr")" "$SCRATCH/usr"
 if [ -e "$SCRATCH/usr.sh.ran" ]; then record "user-named program stayed unrun" ok ran; else record "user-named program stayed unrun" ok ok; fi
 rm -f "$HOME/.gitconfig"
 
-record "inherited GIT_DIR is ignored" allow "$(XENV="GIT_DIR=$SCRATCH/nowhere" run_claude "git mv $SRC $DST" "$R" 0)"
+record "inherited GIT_DIR is ignored" allow "$(XENV="GIT_DIR=$SCRATCH/nowhere" run_claude "$MV" "$R" 0)"
 
 echo "== ordinary bwrap commands answer as before =="
 OLD="$SCRATCH/old-guard.sh"
@@ -271,40 +303,46 @@ must_allow() {
   record "without the check, wrongly allowed: $label" allow "$(G="$MUT" run_claude "$cmd" "$cwd" 0)"
 }
 
-mutant length 'len(text) > MOVE_LIMIT or ' '' && must_allow "length limit" "git mv $LONG$MVA $MVB" "$R"
-mutant dotdot ' or ".." in text' '' && must_allow "dot-dot" "git mv $R/other/../$MVA $DST"
-mutant shape 'len(words) == 4 and' 'len(words) >= 4 and' && must_allow "shape: second command" "git mv $SRC $DST && true"
-mutant charset 'MOVE_PATH.fullmatch(p)' 'True' && must_allow "path characters: dollar" "git mv $SCRATCH/d\$lar/$MVA $SCRATCH/d\$lar/$MVB" "$SCRATCH/d\$lar"
-mutant charset2 'MOVE_PATH.fullmatch(p)' 'True' && must_allow "path characters: tilde" "git -C ~co mv $MVA $MVB" "$SCRATCH/w"
-mutant exists 'os.path.lexists(dst_abs)' 'False' && must_allow "existing destination" "git mv $SCRATCH/both/$MVA $SCRATCH/both/$MVB" "$SCRATCH/both"
-mutant exists2 'os.path.lexists(dst_abs)' 'False' && must_allow "dangling-link destination" "git mv $SCRATCH/dangling/$MVA $SCRATCH/dangling/$MVB" "$SCRATCH/dangling"
-mutant srcreal 'src_real != src_abs or ' '' && must_allow "source through a linked folder" "git mv $SCRATCH/linkdir/alias/hooks/confirm-record.sh $SCRATCH/linkdir/$MVB" "$SCRATCH/linkdir"
-mutant dstreal ' or dst_dir != posixpath.dirname(dst_abs)' '' && must_allow "destination through a linked folder" "git mv $SCRATCH/linkdir/$MVA $SCRATCH/linkdir/alias2/hooks/confirm-record.sh" "$SCRATCH/linkdir"
-mutant relpair 'posixpath.relpath(src_real, top) != MOVE_FROM or posixpath.relpath(dst_real, top) != MOVE_TO' 'False' && {
-  must_allow "exact pair: reverse direction" "git mv $SCRATCH/rev/$MVB $SCRATCH/rev/$MVA" "$SCRATCH/rev"
-  must_allow "exact pair: other destination" "git mv $SRC $R/other/hooks/confirm-record.sh"
+mutant length 'if len(text) > MOVE_LIMIT:
+        return None
+' '' && must_allow "length limit" "$(mv_of "$DEEP")" "$DEEP"
+mutant shape 'm = MOVE_RE.fullmatch(text)' 'm = MOVE_RE.match(text)' && {
+  must_allow "text after the move" "$MV && true"
+  must_allow "extra operand" "$MV $R/other"
+  must_allow "trailing newline" "$MV
+"
 }
-mutant nested 'for folder_real in (dst_dir, base_real):' 'for folder_real in (base_real,):' && must_allow "nested destination checkout" "git mv $SCRATCH/nested/$MVA $SCRATCH/nested/$MVB" "$SCRATCH/nested"
-mutant basetop 'for folder_real in (dst_dir, base_real):' 'for folder_real in (dst_dir,):' && must_allow "-C names another checkout" "git -C $SCRATCH/otherbase mv $SRC $DST" /tmp
-mutant tracked 'git_out(top, "ls-files", "--error-unmatch", "--", posixpath.relpath(src_real, top)) is None' 'False' && must_allow "untracked source" "git mv $SCRATCH/untracked/$MVA $SCRATCH/untracked/$MVB" "$SCRATCH/untracked"
-mutant homeclaude 'if move_within(top, root):' 'if False:' && must_allow "checkout under ~/.claude" "git mv $HOME/.claude/$MVA $HOME/.claude/$MVB" "$HOME/.claude"
-mutant homelink 'for root in (home + "/" + sub, os.path.realpath(home + "/" + sub)):' 'for root in (home + "/" + sub,):' && must_allow "checkout behind a ~/.gemini link" "git mv $SCRATCH/gemini-real/$MVA $SCRATCH/gemini-real/$MVB" "$SCRATCH/gemini-real"
+mutant space1 'r"git mv (/' 'r"git +mv +(/' && {
+  must_allow "doubled space after git" "git  mv $R/$MVA $R/$MVB"
+  must_allow "doubled space after mv" "git mv  $R/$MVA $R/$MVB"
+}
+mutant space2 ' (/[A-Za-z0-9_./-]*)/" + re.escape(MOVE_TO)' ' +(/[A-Za-z0-9_./-]*)/" + re.escape(MOVE_TO)' && must_allow "doubled space between paths" "git mv $R/$MVA  $R/$MVB"
+mutant tab 'r"git mv (/' 'r"git[ \t]mv (/' && must_allow "tab between words" "$(printf 'git\tmv %s/%s %s/%s' "$R" "$MVA" "$R" "$MVB")"
+mutant sametop 'm.group(1) != m.group(2)' 'False' && must_allow "two different checkouts" "git mv $R/$MVA $SCRATCH/otherbase/$MVB"
+mutant charset '[A-Za-z0-9_./-]*)/" + re.escape(MOVE_FROM)' '[^ ]*)/" + re.escape(MOVE_FROM)' '[A-Za-z0-9_./-]*)/" + re.escape(MOVE_TO)' '[^ ]*)/" + re.escape(MOVE_TO)' && must_allow "dollar in the checkout path" "$(mv_of "$SCRATCH/d\$lar")" "$SCRATCH/d\$lar"
+mutant exists 'os.path.lexists(dst_abs) or ' '' && {
+  must_allow "existing destination" "$(mv_of "$SCRATCH/both")" "$SCRATCH/both"
+  must_allow "dangling-link destination" "$(mv_of "$SCRATCH/dangling")" "$SCRATCH/dangling"
+}
+mutant srcreal ' or os.path.realpath(src_abs) != src_abs' '' && must_allow "link source" "$(mv_of "$SCRATCH/linksrc")" "$SCRATCH/linksrc"
+mutant dstreal 'os.path.realpath(dst_dir) != dst_dir or ' '' && must_allow "destination folder is a link inside the checkout" "$(mv_of "$SCRATCH/linkdst")" "$SCRATCH/linkdst"
+mutant top2 'for folder in (dst_dir, os.path.realpath(vcwd)):' 'for folder in (os.path.realpath(vcwd),):' && must_allow "nested destination checkout" "$(mv_of "$SCRATCH/nested")" "$SCRATCH/nested"
+mutant top3 'for folder in (dst_dir, os.path.realpath(vcwd)):' 'for folder in (dst_dir,):' && must_allow "cwd in another checkout" "$MV" "$SCRATCH/otherbase"
+mutant tracked 'git_out(top, "ls-files", "--error-unmatch", "--", MOVE_FROM) is None' 'False' && must_allow "untracked source" "$(mv_of "$SCRATCH/untracked")" "$SCRATCH/untracked"
+mutant homeclaude 'if move_within(top, root):' 'if False:' && must_allow "checkout under ~/.claude" "$(mv_of "$HOME/.claude")" "$HOME/.claude"
+mutant homelink 'for root in (home + "/" + sub, os.path.realpath(home + "/" + sub)):' 'for root in (home + "/" + sub,):' && must_allow "checkout behind a ~/.gemini link" "$(mv_of "$SCRATCH/gemini-real")" "$SCRATCH/gemini-real"
 mutant excepts 'except Exception:
         mv_paths = None' 'except ZeroDivisionError:
-        mv_paths = None' && {
-  record "without the catch, git missing is not refused" ok "$(G="$MUT" nogit | sed 's/^2$/refused/;s/^[01]$/ok/')"
-}
+        mv_paths = None' && record "without the catch, git missing is not refused" ok "$(G="$MUT" nogit | sed 's/^2$/refused/;s/^[01]$/ok/')"
 mutant excepts2 'except Exception:
         mv_paths = None' 'except ZeroDivisionError:
-        mv_paths = None' 'MOVE_PATH.fullmatch(p)' 'True' && {
-  record "without the catch and the character check, a NUL is not refused" ok "$(G="$MUT" raw_code "'git mv $SRC ' + chr(0) + '$DST'" | sed 's/^2$/refused/;s/^[01]$/ok/')"
-  record "without the catch and the character check, broken unicode is not refused" ok "$(G="$MUT" raw_code "'git mv $BADDIR' + chr(0xdcff) + '/$MVA $BADDIR' + chr(0xdcff) + '/$MVB'" | sed 's/^2$/refused/;s/^[01]$/ok/')"
+        mv_paths = None' '[A-Za-z0-9_./-]*)/" + re.escape(MOVE_FROM)' '[^ ]*)/" + re.escape(MOVE_FROM)' '[A-Za-z0-9_./-]*)/" + re.escape(MOVE_TO)' '[^ ]*)/" + re.escape(MOVE_TO)' && {
+  record "without the catch and the character check, broken unicode is not refused" ok "$(G="$MUT" raw_code "$BADMV" | sed 's/^2$/refused/;s/^[01]$/ok/')"
 }
-mutant gitenv 'if not k.startswith("GIT_")' 'if True' && record "without dropping GIT_ variables, the move is wrongly refused" deny "$(XENV="GIT_DIR=$SCRATCH/nowhere" G="$MUT" run_claude "git mv $SRC $DST" "$R" 0)"
-
+mutant gitenv 'if not k.startswith("GIT_")' 'if True' && record "without dropping GIT_ variables, the move is wrongly refused" deny "$(XENV="GIT_DIR=$SCRATCH/nowhere" G="$MUT" run_claude "$MV" "$R" 0)"
 mutant readlimit 'len(cmd) > READ_LIMIT or ' '' && {
   start=$(date +%s%N)
-  G="$MUT" raw_code "'git mv $SRC $DST ' + 'x' * 1048576" >/dev/null
+  G="$MUT" raw_code "'$MV ' + 'x' * 1048576" >/dev/null
   slow_ms=$(( ($(date +%s%N) - start) / 1000000 ))
   [ "$slow_ms" -ge 5000 ] && got=slow || got=fast
   record "without the read limit, one megabyte takes 5 s or more (${slow_ms} ms)" slow "$got"

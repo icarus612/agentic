@@ -219,7 +219,9 @@ dotted siblings, with its spec as `<slug>-MM-DD-YY.spec.md`; at approval it is p
 names; at `push-pr --stage finalize`, on the branch before the PR goes
 ready, ONLY `plan.md` and `spec.md` archive to `completed/<slug>-MM-DD-YY.md` and `completed/<slug>-MM-DD-YY.spec.md` — the rest
 of the dir is removed, git history keeps the records, and the squash merge
-carries the archive, so nothing is committed to the base after a merge. An
+carries the archive, so nothing is committed to the base after a merge. The
+standing file `proposals/unfinished-items.md` (one line per unfinished item
+that has no plan) is never promoted or archived. An
 archived plan is closed; follow-ups are a new run, or a plan-less fix branch
 with a changelog entry. A superseded or abandoned plan never
 enters `completed/`: it is deleted, and the successor plan's Goal & scope
@@ -244,6 +246,14 @@ plan dir's `story.md` at promotion.
 ## Antigravity Adoption
 
 Consuming projects adopting Antigravity should create an `.agents/GEMINI.md` file that references their existing `.claude/` tech layers. Do not attempt to sync or duplicate files between `.claude/` and `.agents/`; instead, reference the existing source of truth.
+
+## Tool-specific files and neutral wording
+
+- Shared rules, skills and agents (`agent-agnostic/`) use neutral terms for tool names (ask the user, launch a worker, stop the agent). Each tool has one translation file that defines every term: `agent-specific/claude/rules/claude-runtime.md` and `agent-specific/antigravity/rules/antigravity-runtime.md`. Install paths keep their `~/.claude/...` text, so every command on Claude's permission list stays as listed. The Antigravity file translates the paths.
+- A hook that needs a single tool's payload or paths lives in that tool's folder (`agent-specific/<tool>/hooks/`). Only a hook that works unchanged on both tools goes in `agent-agnostic/hooks/`. The `domain:` values `claude-code` and `antigravity` mark files bound to one tool.
+- Every rule that installs to Antigravity starts with `trigger: always_on`, or `trigger: glob` with `globs:`. Claude ignores the line. A rule is at most 24,000 bytes. A `description` that holds a colon followed by a space is quoted.
+- No `CLAUDE_*` setting name is renamed or removed.
+- A test file the live shell guard refuses to run plainly is run with `tests/run-isolated.sh --sha256 <hash> <file>`, one file per command, with the approved hash. The `ran:` line records that hash. Do not use it for any other `bwrap` job. See [`antigravity-port.md`](antigravity-port.md).
 
 ## Contribution convention
 

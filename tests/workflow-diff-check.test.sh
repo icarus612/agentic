@@ -238,6 +238,43 @@ case06() {
 }
 case06
 
+export HOME="$(new_scratch)"
+
+case07() {
+  local m main lane
+  for m in 0 1; do
+    main=$(new_failing_marked_parent)
+    rm -f "$main/.artifacts/progress-log.md"
+    printf '.workflows/\n' >>"$main/.gitignore"
+    git -C "$main" add .gitignore
+    git -C "$main" commit -q -m ignore-workflows
+    lane="$main/.workflows/run-l1"
+    git -C "$main" worktree add -q -b feature/run-l1 "$lane" >/dev/null 2>&1
+    mkdir -p "$lane/src" "$lane/node_modules/.bin"
+    cp "$main/node_modules/.bin/vitest" "$lane/node_modules/.bin/vitest"
+    chmod +x "$lane/node_modules/.bin/vitest"
+    printf 'console.log("lane change");\n' >"$lane/src/lane.js"
+    [ "$m" = 1 ] && printf 'chat marker\n' >"$main/.artifacts/progress-log.md"
+
+    run_diff_check "$lane"
+    if [ "$CODE" -eq 0 ] && ! printf '%s\n' "$ERR" | grep -qF "WORKFLOW-DIFF-CHECK-TEST-FAKE-VITEST-FAILURE-MARKER"; then
+      pass "07 [marker=$m]: run from a lane, failing check reachable in main -> inert (exit 0)"
+    else
+      fail "07 [marker=$m]: run from a lane, failing check reachable in main -> inert (exit 0)" "code=$CODE err=[$ERR]"
+    fi
+
+    if [ "$m" = 1 ]; then
+      run_diff_check "$main"
+      if [ "$CODE" -eq 2 ]; then
+        pass "07 control: same marker, start in main checkout -> still checked (exit 2)"
+      else
+        fail "07 control: same marker, start in main checkout -> still checked (exit 2)" "code=$CODE err=[$ERR]"
+      fi
+    fi
+  done
+}
+case07
+
 echo "$TOTAL_PASS passed, $TOTAL_FAIL failed"
 if [ "$TOTAL_FAIL" -eq 0 ]; then
   exit 0

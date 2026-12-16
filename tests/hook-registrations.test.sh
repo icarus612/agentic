@@ -197,9 +197,12 @@ scripts=$(awk -F'\t' '{
   print s
   if (w[1] ~ /guard-run\.sh$/) print w[1]
 }' <<<"$HANDLERS" | sort -u)
+source "$REPO_ROOT/tests/lib/flat-hooks.sh"
+FLAT=$(flat_hooks claude) || { bad "8 flat claude layout" "flat_hooks failed"; FLAT=""; }
+trap 'rm -rf "$FLAT"' EXIT
 for s in $scripts; do
   rel="${s#"~/.claude/hooks/"}"
-  f="$HOOKS_DIR/$rel"
+  f="$FLAT/$rel"
   if [ ! -f "$f" ]; then bad "8 hook script exists: $rel" "missing: $f"; continue; fi
   ok "8 hook script exists: $rel"
   if err=$(bash -n "$f" 2>&1); then ok "8 bash -n: $rel"; else bad "8 bash -n: $rel" "$err"; fi

@@ -595,26 +595,64 @@ fallow "H2c grep -r notes dir" "grep -r x /w/run/.artifacts/notes/l1"
 fallow "H3a redirect to TMP notes path" 'echo x > "$TMP/notes/x"'
 fallow "H3b tee to TMP notes path" 'echo x | tee "$TMP/notes/x"'
 
+MVA="agent-agnostic/hooks/confirm-record.sh"
+MVB="agent-specific/claude/hooks/confirm-record.sh"
+mkmove() {
+  mkdir -p "$1/agent-agnostic/hooks" "$1/agent-specific/claude/hooks"
+  printf '#!/usr/bin/env bash\n' >"$1/$MVA"
+}
 for MVROOT in "$P" "$CH"; do
-  mkdir -p "$MVROOT/agent-agnostic/hooks" "$MVROOT/agent-specific/claude/hooks"
-  printf '#!/usr/bin/env bash\n' >"$MVROOT/agent-agnostic/hooks/confirm-record.sh"
+  mkmove "$MVROOT"
   git -C "$MVROOT" add agent-agnostic
   git -C "$MVROOT" -c user.name=t -c user.email=t@t commit -q -m "recorder fixture"
 done
-MVA="agent-agnostic/hooks/confirm-record.sh"
-MVB="agent-specific/claude/hooks/confirm-record.sh"
+for MVROOT in "$FX/rf/.artifacts/co" "$FX/rf/plain/co" "$FX/rg/confirmations/co"; do
+  mkmove "$MVROOT"
+  git -C "$MVROOT" init -q
+  git -C "$MVROOT" add agent-agnostic
+  git -C "$MVROOT" -c user.name=t -c user.email=t@t commit -q -m "recorder fixture"
+done
+MVPHRASE="names the confirmation record"
+msg_deny() {
+  local label="$1" cmd="$2" agent="$3" cwd="$4" phrase="$5"
+  run_hook "$(PAYLOAD_CWD="$cwd" payload_as "$cmd" "$agent")"
+  if [ "$CODE" -ne 2 ]; then
+    fail "$label -> exit 2" "code=$CODE out=[$OUT] err=[$ERR]"
+    return
+  fi
+  if ! printf '%s\n' "$ERR" | grep -qF -- "$phrase"; then
+    fail "$label -> stderr names the reason" "err=[$ERR]"
+    return
+  fi
+  pass "$label -> exit 2 for the named reason"
+}
 lane_allow "H4a builder moves the recorder in its own child" "git mv $CH/$MVA $CH/$MVB" builder "$CH"
-lane_allow "H4b builder git -C move in its own child" "git -C $CH mv $MVA $MVB" builder /tmp
 lane_allow "H4c main session moves the recorder" "git mv $CH/$MVA $CH/$MVB" "" "$CH"
-ddeny "H4d builder moves the recorder in the parent worktree" "git mv $P/$MVA $P/$MVB" builder "$P"
-ddeny "H4e builder git -C move in the parent worktree" "git -C $P mv $MVA $MVB" builder /tmp
-ddeny "H4f move from a run folder" "git mv $P/.artifacts/hooks/confirm-record.sh $P/$MVB" "" "$P"
-ddeny "H4g move into an approvals folder" "git mv $P/$MVA $P/confirmations/hooks/confirm-record.sh" "" "$P"
-ddeny "H4h forged approval after the move" "git mv $CH/$MVA $CH/$MVB && echo x > $CF" "" "$CH"
-ddeny "H4i lane contract after the move" "git mv $CH/$MVA $CH/$MVB ; cp /tmp/x $C" "" "$CH"
-ddeny "H4j exit report after the move" "git mv $CH/$MVA $CH/$MVB ; cp /tmp/x $X" "" "$CH"
-ddeny "H4k binding after the move" "git mv $CH/$MVA $CH/$MVB ; tee $L" "" "$CH"
-ddeny "H4l progress log after the move" "git mv $CH/$MVA $CH/$MVB ; echo x >> $PL" "" "$CH"
+msg_deny "H4d builder moves the recorder in the parent worktree" "git mv $P/$MVA $P/$MVB" builder "$P" "$PHRASE"
+lane_allow "H4e control: the same move in a checkout with a plain path" "git mv $FX/rf/plain/co/$MVA $FX/rf/plain/co/$MVB" "" "$FX/rf/plain/co"
+msg_deny "H4f checkout under a run folder" "git mv $FX/rf/.artifacts/co/$MVA $FX/rf/.artifacts/co/$MVB" "" "$FX/rf/.artifacts/co" "$MVPHRASE"
+msg_deny "H4g checkout under an approvals folder" "git mv $FX/rg/confirmations/co/$MVA $FX/rg/confirmations/co/$MVB" "" "$FX/rg/confirmations/co" "$MVPHRASE"
+
+NOREFUSE="$FX/guard-norefuse.sh"
+python3 -c '
+import sys
+s = open(sys.argv[1]).read()
+a = "and not move_allowed(cmd) and (len(cmd) > READ_LIMIT or not read_only(cmd)):"
+if s.count(a) != 1:
+    sys.exit("pattern not found")
+open(sys.argv[2], "w").write(s.replace(a, "and False:"))
+' "$SCRIPT" "$NOREFUSE"
+chmod +x "$NOREFUSE"
+REAL_SCRIPT="$SCRIPT"
+SCRIPT="$NOREFUSE"
+lane_allow "H4h control: a second command after the move passes once the recorder refusal is off" "git mv $CH/$MVA $CH/$MVB && true" "" "$CH"
+msg_deny "H4i forged approval after the move, recorder refusal off" "git mv $CH/$MVA $CH/$MVB && echo x > $CF" "" "$CH" "lane artifact"
+msg_deny "H4j lane contract after the move, recorder refusal off" "git mv $CH/$MVA $CH/$MVB ; cp /tmp/x $C" "" "$CH" "lane artifact"
+msg_deny "H4k exit report after the move, recorder refusal off" "git mv $CH/$MVA $CH/$MVB ; cp /tmp/x $X" "" "$CH" "lane artifact"
+msg_deny "H4l binding after the move, recorder refusal off" "git mv $CH/$MVA $CH/$MVB ; tee $L" "" "$CH" "lane artifact"
+msg_deny "H4m progress log after the move, recorder refusal off" "git mv $CH/$MVA $CH/$MVB ; echo x >> $PL" "" "$CH" "progress log"
+SCRIPT="$REAL_SCRIPT"
+msg_deny "H4n same forged approval with the recorder refusal on" "git mv $CH/$MVA $CH/$MVB && echo x > $CF" "" "$CH" "$MVPHRASE"
 fdeny "H5a plain bash on the scope-writes test, real folder" "bash $REPO_ROOT/tests/scope-writes.test.sh"
 fdeny "H5b plain bash on this test, real folder" "bash $REPO_ROOT/tests/lane-artifact-shell-guard.test.sh"
 

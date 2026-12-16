@@ -1,14 +1,16 @@
 #!/usr/bin/env bash
-# Contract tests for agent-agnostic/hooks/lane-bind-on-launch.sh.
+# Contract tests for agent-specific/claude/hooks/lane-bind-on-launch.sh.
 
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-SCRIPT="$REPO_ROOT/agent-agnostic/hooks/lane-bind-on-launch.sh"
+source "$REPO_ROOT/tests/lib/flat-hooks.sh"
+FLAT=$(flat_hooks claude)
+SCRIPT="$FLAT/lane-bind-on-launch.sh"
 
 TOTAL_PASS=0
 TOTAL_FAIL=0
-SCRATCH_DIRS=()
+SCRATCH_DIRS=("$FLAT")
 
 cleanup() {
   local d

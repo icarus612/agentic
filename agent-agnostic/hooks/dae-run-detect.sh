@@ -36,6 +36,13 @@ dae_worktree_kind() {
   fi
 }
 
+dae_linked_worktree() {
+  local dir="$1" gd gcd
+  gd=$(git -C "$dir" rev-parse --path-format=absolute --git-dir 2>/dev/null) || return 1
+  gcd=$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
+  [ -n "$gd" ] && [ -n "$gcd" ] && [ "$gd" != "$gcd" ]
+}
+
 dae_main_marker() {
   local dir="$1" gd gcd
   [ -f "$dir/.artifacts/progress-log.md" ] || return 1

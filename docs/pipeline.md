@@ -42,6 +42,7 @@ dae (/dae) ─resolve type/pipeline─┤
                                                │ clean
                                                ▼
                                         document-local
+                              (record, then save unfinished items)
                                                ▼
                        push-pr --stage update (commit+push record output)
                                                ▼
@@ -51,6 +52,27 @@ dae (/dae) ─resolve type/pipeline─┤
                                                ▼
                           push-pr --stage finalize (archive plan on branch, draft → ready)
 ```
+
+**Unfinished items.** Anything the user asked for that the run did not
+finish is saved in a file that outlives the run. With no plan of any kind it
+is one line in the standing file `<plans-dir>/proposals/unfinished-items.md`
+(`.gitattributes` there sets `merge=union`, so two branches that each add a
+line merge with no hand work; a removed last line can come back, which a
+reviewer notices). With some plan, even a partial one, it gets its own
+proposal. A run with no plan (`document`, `analyze`, `prove`) uses
+`known-issues.md`, or the run's own report or proof. A line the user asked
+for mid-run is saved by the planner at once, in the same step that appends to
+the Ask of record. In the document stage, after recording, the documenter
+runs `review-pr/scripts/check-unfinished.sh <plan-dir> <docs-root>/known-issues.md`
+and returns every `dropped` spec row with no `Saved from: <plan-id> <ID>` line
+and no quoted `declined:` no; the planner saves them, and the stage is done
+only when the script passes. `review-pr` only checks: it runs the script, adds
+a `### Unfinished items` list to each round, and blocks on a gap, which goes
+back to the saving step (`next: plan-wrong`). A standalone review lists
+unfinished items in its report only. A run that takes entries from the
+standing file removes the ones it finishes and moves the ones it gives a plan.
+`plan-lifecycle.sh check` accepts the exact name `unfinished-items.md` in
+`proposals/`.
 
 **Base race quick check.** When the base moves after a passing `review-pr`
 round (`origin/<base>` no longer an ancestor of the parent branch, or
@@ -263,6 +285,10 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   local base ref alone; with no `origin` or a failed fetch it warns and cuts from
   the best ref it has. With `--parent <type>/<name>` and no `--type`, the child
   takes the parent's type, and a differing explicit `--type` is a usage error.
+- `branch-squash-guard.sh` finds the real git subcommand by skipping global options (`-C`, `-c`, `--git-dir`, `--work-tree` and the rest, also in `=` form), and judges a push inside a subshell, a command substitution, a wrapper (`env`, `timeout`, `nice`, `nohup`, `setsid`, `stdbuf`, `time`, `command`) or `bash -c` text the same way. A force push, or a push that names the base, `main` or `dev`, is denied even when the repo cannot be read. On `main`, a Write to an untracked file under `<checkout>/.artifacts/reports/` is allowed, so a chat run can save its notes there; every other write on `main` stays denied. The "finishing a merge" exception now looks in the command's real folder, which closes the old `cd` squash gap. `tests/lib/git-push-forms.tsv` lists the forms the tests run, as a Claude payload and as an Antigravity payload.
+- Run markers. `scope-writes.sh`, `parent-tree-guard.sh` and `workflow-diff-check.sh` walk up from the working folder to find a run. Once the walk has left a linked worktree, they ignore the main-checkout marker of a chat run (`dae-run-detect.sh` holds the check, and a submodule does not count as a linked worktree). A chat run creates a `.live` file in its notes folder, and `resolve-scratch.sh --release <notes-folder>` removes it. When no other run is live, the same call removes `.artifacts/progress-log.md`, but only if its first line is the chat-run heading. The notes are never removed.
+- `sync-install.sh` run from an outdated copy hands over to the repo copy. It does so only on `main` in the main checkout, when the repo copy matches the last commit, and once (`SYNC_INSTALL_HANDED_OVER=1`). Range mode also installs any source file the install lacks and prints `RESTORED`, even for a file outside the range, so a file removed by hand from the install comes back. It loads the whole script before acting and installs by temp file and rename. `agent-specific/claude/hooks/*` and `agent-specific/claude/rules/*` map to the Claude target only.
+- The five Claude-only hooks (`confirm-record.sh`, `confirm-check.sh`, `lane-bind-on-launch.sh`, `prose-question-guard.sh`, `claude-install-drift.sh`) live in `agent-specific/claude/hooks/` and install flat to `~/.claude/hooks/`. `lane-artifact-shell-guard.sh` allows one exact absolute-path `git mv` of the recorder to that folder and nothing else new.
 - `cleanup-merged` never deletes a remote branch itself. It resolves
   `CLAUDE_GH_AUTO_DELETE` (default `false`) through `resolve-config.sh`: when
   true it checks with `git ls-remote --heads origin <branch>` that the remote

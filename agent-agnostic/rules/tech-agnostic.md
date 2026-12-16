@@ -2,6 +2,7 @@
 name: tech-agnostic
 description: Never assume or hard-code a stack; technologies named in a universal skill are examples only — discover the real stack from the project.
 domain: universal
+trigger: always_on
 ---
 
 # Tech-stack agnostic

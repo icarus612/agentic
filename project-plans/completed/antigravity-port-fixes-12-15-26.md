@@ -1,12 +1,12 @@
 # Fix the Antigravity port and separate the Claude-only parts
 
-**Type:** `rework` · **Module:** `plan-rework` · **Spec:** `antigravity-port-fixes-12-15-26.spec.md` · **Branch:** `feature/antigravity-port` (PR #9) · **Base:** `main` at `5b783ea`, already merged in
+**Type:** `rework` · **Module:** `plan-rework` · **Spec:** `antigravity-port-fixes-12-15-26.spec.md` · **Branch:** `feature/antigravity-port` (PR #16, draft; PR #9 already merged) · **Base:** `origin/main` at `c84e0c5`, already merged in · **Installed version:** `5b783ea`
 
 > [!WARNING]
-> **Guard-hook edits.** These subphases change scripts that run as hooks, or the hook list itself. The installed copies in `~/.claude` and `~/.gemini` do not change until the sync after merge, with one exception: **1.3 installs one corrected guard early, as you chose in D1, and only if you also approve a second question just before the copy.** `agent-specific/claude/settings.json` is not edited.
+> **Guard-hook edits.** These subphases change scripts that run as hooks, or the hook list itself. The installed copies in `~/.claude` and `~/.gemini` do not change until the sync after PR #16 merges, with one exception: **1.3 installs one corrected guard early, as you chose in D1, and only if you also approve a second question just before the copy.** `agent-specific/claude/settings.json` is not edited.
 >
 > - **1.2** edits `agent-agnostic/hooks/lane-artifact-shell-guard.sh` (blocks forged approvals and shell writes to run files; both tools). It allows one exact file move and nothing else.
-> - **1.3** copies that one file to `~/.claude/hooks/lane-artifact-shell-guard.sh` before merge. It is live for every Claude session on this machine from that moment.
+> - **1.3** copies that one file to `~/.claude/hooks/lane-artifact-shell-guard.sh` before PR #16 merges. It is live for every Claude session on this machine from that moment.
 > - **2.1, 2.2** edit `agent-agnostic/hooks/branch-squash-guard.sh` (blocks bad pushes and writes on `main`; both tools).
 > - **3.1** edits `agent-agnostic/hooks/scope-writes.sh`, `parent-tree-guard.sh`, `workflow-diff-check.sh` and the helper `dae-run-detect.sh` (both tools).
 > - **3.2** edits `agent-agnostic/hooks/resolve-scratch.sh` (a helper, never wired).
@@ -21,37 +21,44 @@
 ## Phase syllabus
 
 - [ ] Phase 1: Groundwork
-  - [ ] 1.1: Live probes of both tools                                             (lane 3)
-  - [ ] 1.2: Allow one file move in the shell guard, and add a sealed test runner  (lane 6)
-  - [ ] 1.3: Approve the test runner, and install that one guard early             (after: 1.2)
+  - [done] 1.1: Live probes of both tools                                             (lane 3)
+  - [done] 1.2: Allow one file move in the shell guard, and add a sealed test runner  (lane 6)
+  - [done] 1.3: Approve the test runner, and install that one guard early             (after: 1.2)
 - [ ] Phase 2: Push guard
-  - [ ] 2.1: Catch every way of writing `git ... push`                             (lane 1)
-  - [ ] 2.2: Let a chat run write its notes while on `main`                        (lane 1, after: 2.1)
+  - [done] 2.1: Catch every way of writing `git ... push`                             (lane 1)
+  - [done] 2.2: Let a chat run write its notes while on `main`                        (lane 1, after: 2.1)
 - [ ] Phase 3: Chat-run marker
-  - [ ] 3.1: A main-checkout marker never reaches into a lane                      (lane 2, after: 1.3)
-  - [ ] 3.2: A chat run removes its own marker                                     (lane 2, after: 3.1)
+  - [done] 3.1: A main-checkout marker never reaches into a lane                      (lane 2, after: 1.3)
+  - [done] 3.2: A chat run removes its own marker                                     (lane 2, after: 3.1)
 - [ ] Phase 4: Antigravity runtime
-  - [ ] 4.1: Workers keep their role inside a lane                                 (lane 3, after: 1.1, 1.3)
-  - [ ] 4.2: Permission prompt sees every push                                     (lane 3, after: 4.1, 2.1)
-  - [ ] 4.3: Review steps run in a fresh session                                   (lane 3, after: 4.2)
+  - [done] 4.1: Workers keep their role inside a lane                                 (lane 3, after: 1.1, 1.3)
+  - [done] 4.2: Permission prompt sees every push                                     (lane 3, after: 4.1, 2.1)
+  - [done] 4.3: Review steps run in a fresh session                                   (lane 3, after: 4.2)
 - [ ] Phase 5: Install sync and the hook move
-  - [ ] 5.1: Make `sync-install.sh` safe to run from an old copy                   (lane 4)
-  - [ ] 5.2: Move the five Claude-only hooks, with the sync mapping                (lane 4, after: 5.1, 4.3)
-  - [ ] 5.3: One confirmation-check name on both tools                             (lane 4, after: 5.2)
+  - [done] 5.1: Make `sync-install.sh` safe to run from an old copy                   (lane 4)
+  - [done] 5.2: Move the five Claude-only hooks, with the sync mapping                (lane 4, after: 5.1, 4.3)
+  - [done] 5.3: One confirmation-check name on both tools                             (lane 4, after: 5.2)
 - [ ] Phase 6: Rules, skills and wording
-  - [ ] 6.1: Valid rule triggers and skill headers                                 (lane 5, after: 1.1, 4.3)
-  - [ ] 6.2: Neutral wording and one translation file per tool                     (lane 5, after: 6.1, 3.2, 5.3)
-  - [ ] 6.3: Repo guides describe the new layout                                   (lane 5, after: 6.2)
+  - [done] 6.1: Valid rule triggers and skill headers                                 (lane 5, after: 1.1, 4.3)
+  - [done] 6.2: Neutral wording and one translation file per tool                     (lane 5, after: 6.1, 3.2, 5.3)
+  - [done] 6.3: Repo guides describe the new layout                                   (lane 5, after: 6.2)
 - [ ] Phase 7: Prove it before merge
-  - [ ] 7.1: Affected tests and install rehearsals                                 (after: 2.2, 6.3)
-  - [ ] 7.2: Short live Antigravity checks                                         (after: 7.1)
-  - [ ] 7.3: One full live Antigravity build, with the user present                (after: 7.2)
+  - [done] 7.1: Affected tests and install rehearsals                                 (after: 2.2, 6.3)
+  - [done] 7.2: Short live Antigravity checks                                         (after: 7.1)
+  - [dropped] 7.3: One full live Antigravity build, with the user present                (after: 7.2)
 - [ ] Phase 8: Record
-  - [ ] 8.1: Docs pages, known issues and changelog                                (after: 7.3)
+  - [done] 8.1: Docs pages, known issues and changelog                                (after: 7.2)
 
 ## Goal & scope
 
-**Goal.** Fix all 13 items from the audit on PR #9, without weakening Claude Code.
+**Goal.** Fix the 13 items from the audit of the Antigravity port, except item 6, without weakening Claude Code. Part of the work is already merged through PR #9. The rest lands in PR #16.
+
+**Where this stands (12-16-26).** PR #9 was merged early by accident, as `c84e0c5`. The rest lands in PR #16, from the same branch.
+
+- **There are two versions of `main` until then.** The local `main`, in the main checkout, is still at `5b783ea`. `origin/main`, on GitHub, is at `c84e0c5`. Where the difference matters, this plan and every command name one or the other, never just "main".
+- **Do not sync, pull or fast-forward the local `main` until PR #16 has merged.** `origin/main` holds about half of this plan, including the guard version that failed its second cold review. This is the plan's own safety decision, not something the user asked for. The user did see it: the question they answered "Approve" to on 12-16-26 said "Until it merges, please don't sync the agentic repo to your machine."
+- **Run no closeout for PR #9.** `cleanup-merged` pulls the local `main`, and removes the branch, the worktree and the run folder that PR #16 still needs. The only closeout is PR #16's.
+- **Both installs still come from `5b783ea`.** Checked on 12-16-26 by comparing the hash of every file that commit installs. Claude: all 122 match (`settings.json` was left out, because it is merged and not copied). Antigravity: 128 of 129 match, none is missing, and only `hooks/check-diff-hygiene.sh` is out of date. Every "before and after" comparison of an install in this plan therefore starts at `5b783ea`.
 
 | Item | What is wrong | Fixed in |
 |---|---|---|
@@ -60,7 +67,7 @@
 | 3 | Workers lose their role inside a lane | 4.1, 7.2 |
 | 4 | Four skills do not parse | 6.1, 7.2 |
 | 5 | An old sync script can remove guards | 5.1, 7.1, post-landing |
-| 6 | No full live run yet | 7.3 |
+| 6 | No full live run yet | not fixed: 7.3 was dropped, 8.1 records it as a known issue |
 | 7, 8 | Claude-only hooks sit in the shared folder | 5.2, 5.3, 6.3, 8.1 |
 | 9 | Shared text uses Claude's words | 6.2 |
 | 10 | Keep the `CLAUDE_*` names | constraint on every subphase, checked in 7.1 |
@@ -68,9 +75,11 @@
 | 12 | A chat run's marker blocks lanes | 3.1, 3.2 |
 | 13 | A chat run cannot save notes on `main` | 2.2 |
 
-No item is dropped. Item 9 is delivered for tool names but not for folder paths, unless D4 says otherwise.
+Not planned: S8 — the full live build (7.3) was dropped on 12-16-26, so item 6 stays open. No other item is dropped.
 
-1.2 and 1.3 are not audit items. Two false alarms would stop this plan from moving one hook and from running 13 of its test files. The guard is corrected for the move. The tests run in a sealed box instead, with your approval.
+Item 9 is delivered for tool names but not for folder paths, unless D4 says otherwise.
+
+1.2 and 1.3 are not audit items. Two false alarms would stop this plan from moving one hook and from running 13 of its test files. The guard is corrected for the move. The tests run in a sealed box instead, with your approval. The box stops a test from changing things, reaching the network or forging an approval. It is not a vault for secrets. If its last check fails, the box is dropped (1.3).
 
 **Supersedes:** nothing.
 
@@ -106,8 +115,8 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
     | `parent-tree-guard.sh` (runs after the command) | **No.** It looks at the session folder, plus any run parent whose full path is in the command. A lane reached by `cd` is never checked. 4.1 fixes this. |
     | `agy-permissions.sh` | **No.** Any command that starts with `cd ` is allowed. 4.2 fixes this. |
 11. **Lost role.** The adapter finds the run folder only by walking up (`find_run_dir`). A lane is beside its parent, not under it.
-12. **Old sync copy.** The installed `~/.claude/hooks/sync-install.sh` is identical to `main`'s. It has no mapping for `agent-specific/*/hooks/`. In range mode it deletes any installed hook whose `agent-agnostic/hooks/` source is gone. For this PR that means two Antigravity guards and all five Claude hooks from 5.2.
-13. **The documented command is the repo copy.** `.claude/rules/source-push-sync.md` step 3 runs `agent-agnostic/hooks/sync-install.sh` from the main checkout, which is already the new version after `git pull`.
+12. **Old sync copy.** The installed `~/.claude/hooks/sync-install.sh` is identical to the one at `5b783ea` (checked by hash on 12-16-26). `origin/main` has a newer one since PR #9. The installed copy has no mapping for `agent-specific/*/hooks/`. In range mode it deletes any installed hook whose `agent-agnostic/hooks/` source is gone. For this plan that means two Antigravity guards and all five Claude hooks from 5.2.
+13. **The documented command is the repo copy.** `.claude/rules/source-push-sync.md` step 3 runs `agent-agnostic/hooks/sync-install.sh` from the main checkout, which is already the new version after `git pull`. Pull only after PR #16 has merged.
 14. **False alarm on the move.** The live `lane-artifact-shell-guard.sh` refuses any shell command that contains `confirm-record` unless it is read-only. `git mv` is not on its list (`RO_GIT` in the script).
 15. **False alarm on tests (observed).** When a command is `bash <file>`, the guard opens the file and refuses if the text names a run file. It refused `bash tests/scope-writes.test.sh`, which only uses those names in throwaway folders. Thirteen test files are affected, including the guard's own. Its own test file says these runs should be allowed (cases F17d and F17e), but those cases use `/tmp` as the folder, so the guard never finds the file and they pass without testing anything. The thirteen, found by searching `tests/` for the guard's own patterns without running any of them: `agy-port`, `builder-launch-guard`, `l6-role-escalation-e2e`, `lane-artifact-shell-guard`, `lane-bind-on-launch`, `lane-binding-e2e`, `mark-syllabus-guard-e2e`, `parent-tree-guard`, `push-pr-confirmation`, `resolve-scratch-marker`, `scope-writes`, `workflow-diff-check` and `workflow-diff-check-go-modules` (each `tests/<name>.test.sh`).
 16. **A sealed way to run a test (observed).** `bwrap` 0.6.1 is installed. Two reviews found ways out of earlier versions: a socket file in the home folder, and files or sockets the caller had left open. The version in 1.2 closes both. A prototype of it was probed with harmless commands:
@@ -119,16 +128,21 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
     - **Working tools.** Python, Go, `jq` and git ran. A test's exit code came back unchanged. Four unblocked test files pass: `branch-squash-guard`, `plan-lifecycle`, `agy-hook-adapter` and `smart-test-go-nested-module`.
 
     CopyQ was not contacted. Kernel faults were not tested. None of the 13 blocked files was run. The real runner must repeat these checks in its own test.
+
+    **Corrected 12-16-26.** The second cold review attacked the real runner at `e92cc82` and found three ways out that the prototype checks had missed. A file the caller left open as number 255 could be written. A key in the caller's kernel keyring could be read, and a new one added. A named pipe inside the checkout carried data out. 1.2 now has a fix for each. Plan review round 5 added that each user has two keyrings, and that a new session keyring leaves the user one open, so 1.2 blocks the key calls instead. Writing, deleting, changing modes and hard links on the shown folders all still failed, and no credentials were found in `.git/config` or `/etc/environment`. The rest of `/etc` was not read.
+
+    **Third cold review, 12-16-26, at `79026df`** (`~/.cache/dae/reports/antigravity-port-fixes-guard-review-3.md`). The guard passed. The runner held against every attempt to change something, reach the network or reach another program. It failed on two ways to read secrets. The caller's environment, with a session token in it, could be read through `/proc/1/environ`. A stored key could be used through an `AF_ALG` socket by a test that knew its number.
 17. **Claude's permission list is literal.** `agent-specific/claude/settings.json` allows six commands by exact text, such as `Bash(~/.claude/hooks/progress-log.sh:*)`. The same command written as `$HOME/.claude/...` or a full path would prompt.
 18. **Antigravity already translates the paths.** `antigravity-runtime.md` maps `~/.claude/hooks/`, `~/.claude/agents/` and `~/.claude/skills/` to `~/.gemini/config/`.
 19. **The sync only runs on `main`.** `sync-install.sh` stops on any other branch and in a linked worktree, in every mode.
 20. **Antigravity payloads (seen live in 1.1).** Every payload has `conversationId` and `rootConversationId`. They are equal in the main session. In a worker, the second is the parent's id. The raw worker row was overwritten by a later probe, so this rests on the notes; 4.1 captures it again before anything relies on it. Tools seen: `read_file` (`Path`), `write_file` (`Path`, `Content`, `Overwrite`), `run_command` (`CommandLine`, `WaitMsBeforeAsync`, `toolSummary`, `BypassSandbox`), `invoke_subagent` (`Prompt`, `Role`, `TypeName`) and `send_message` (`Message`, `Recipient`). The adapter already maps the first four and their arguments correctly. It passes `send_message` through unchanged, and no guard needs it.
+21. **Antigravity's own sandbox hides the hooks folder (seen live on 1.5.32, 12-16-26).** A script in `~/.gemini/config/hooks` started through `run_command` fails with exit 127, "No such file or directory". The skills and agents folders stay visible. With the tool's `BypassSandbox: true` option the script runs. Evidence: the transcripts of conversations `56863213` (the review) and `edb391ff` (the worker check) under `~/.cache/dae-agy-live/new/`. `review2.out` and `worker.out` beside that folder hold only the final answers.
 
 ## Stack & MAJOR versions
 
 - Bash 5.1.16 and Python 3.11.7 (`bash --version`, `python3 --version`). The repo has no package manifest.
 - `jq`, already required by `agy-permissions.sh` and `claude-install-drift.sh`.
-- Antigravity CLI 1.5.31 (`agy changelog`).
+- Antigravity CLI 1.5.31 (`agy changelog`) when this was planned; 1.5.32 for the live checks of 12-16-26.
 - `bwrap` 0.6.1 (`bwrap --version`), used only by the sealed test runner in 1.2.
 
 ## Conventions to enforce
@@ -140,12 +154,32 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
 - No old-and-new copies side by side, no compatibility shims.
 - Tests are standalone `tests/<name>.test.sh` files with their own pass/fail counters and `mktemp` fixtures. They pin `HOME` and never touch the real one.
 - Affected tests only (`test-scope`). Minimal comments, tests included. One shell command per call.
+- **Builders do not run test files (decided 12-16-26).** Some of those runs raise permission prompts inside subagents. The orchestrator runs them in the main session and writes the `ran:` lines.
+- **The code and PR gates read `5b783ea..HEAD`,** not only what PR #16 shows on GitHub. PR #9 was merged before this plan's code and PR gates ran, so the part of the work it carried has not passed either. The integration pass picks its affected tests from the same range.
+- **The gate scripts use `origin/main`, not `5b783ea` and not the local `main`.** Pass these in every dispatch, because the skills would otherwise resolve the base to the local `main`:
+
+  | Step | What it gets | Why |
+  |---|---|---|
+  | `review-code`, `review-pr`: the diff they read | `5b783ea..HEAD` | covers the half merged in PR #9 |
+  | `review-pr`: the recorded anchor | `--base-sha "$(git merge-base origin/main HEAD)"`, today `c84e0c5` | `push-pr` finalize compares it with `origin/main` |
+  | `verify-run-scope.sh` (integration pass and `review-pr`) | `origin/main` | the port work from before this plan has no exit reports |
+  | `check-diff-hygiene.sh` in `push-pr` finalize | `--base origin/main` | the guard on `gh pr ready` already uses that ref |
+
+  Run on 12-16-26 at `73c3afe`:
+  - `verify-run-scope.sh` with `origin/main` says every changed file is claimed. With the local `main`, the review got 16 unclaimed files.
+  - Finalize's coverage check, `base-race-check.sh covers --base origin/main`, was tried on two made-up passing reviews. It says `COVERED` when the anchor is `c84e0c5`, and `NOT-COVERED` when it is `5b783ea`.
+  - `check-diff-hygiene.sh` had nothing committed to scan against `origin/main` yet. Against `5b783ea` it is clean, so the merged half has no hit either.
+
+  So the half already merged is judged by reading the diff, not by the claims check. A finding in it, including a hygiene hit, is still fixed in PR #16, by the lane that owns the file.
+
+  **The mismatch is deliberate.** `review-pr` normally records the same base it diffed. Here it reads from `5b783ea` but records the anchor from `origin/main`. A gate must not report that as a defect.
 - No attribution trailers of any kind: no `Co-Authored-By`, no `Claude-Session`, no session URL, in any commit or PR text.
 - Stage named paths only, never `git add -A`.
 - Never touch `.workflows/worktree-containers`, the live `~/.claude` or the live `~/.gemini`. The only exception is the single file in 1.3, after both approvals.
 - If a guard denies a command, report it and stop. Never rephrase it, split it, put it in a script or loop, or hide a name to get past the guard. Two exceptions: the sealed runner from 1.2, for the 13 test files, once the user has approved it (D1 and 1.3); and the two live controls in 1.3, where a denial is the result we want.
 - The 13 test files in fact 15 are run only once the runner is approved in 1.3, and only as `bash <checkout>/tests/run-isolated.sh --sha256 <approved hash> <checkout>/tests/<file>.test.sh`. Before that, a builder lists them as `skipped:` with the reason.
 - **The runner is fixed at the approved version.** No agent types a `bwrap` command of its own. Only `run-isolated.sh` calls it, and only lane 6 may change it. Any change after the approval needs a new answer from the user before it is used. Because the hash is part of the command, every `ran:` line carries it. 7.1 and the PR gate check that the hash in each line, and the file at the commit named in that line, match the approved one.
+- If the box is dropped, the rules here about the runner fall away, and "If the box is dropped" in 1.3 applies instead.
 - **This is a convention, not a lock.** The guard does not protect the runner or look inside it. An agent that broke the rule could edit its own copy and run it. The hash checks would catch a committed change or a wrong hash, not an edit that was used and then undone.
 
 ## Phase 1: Groundwork
@@ -175,13 +209,32 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
 - **File scope:** `agent-agnostic/hooks/lane-artifact-shell-guard.sh`, `tests/lane-artifact-shell-guard.test.sh`, `tests/lane-artifact-shell-guard-repo-work.test.sh` (new), `tests/run-isolated.sh` (new), `tests/run-isolated.test.sh` (new).
 - **Specs:** S17, S19
 - **Rework.** The first version, merged at `71dc474`, failed its cold review and is not installed. Remove all of its `bwrap` code from the guard (`BWRAP_FIXED`, `exact_ro_test`, `check_bwrap_inner`, `unreadable_deny`, `ro_test_ok` and their calls) and the test cases for it. That code could hang or crash, which lets a command through, and it refused ordinary `bwrap` commands.
+- **Second rework (12-16-26).** The reworked version, reviewed at `e92cc82`, failed a second cold review (`~/.cache/dae/reports/antigravity-port-fixes-guard-review-2.md`). It is on `origin/main` through PR #9, but is not installed. Lane 6 fixes these:
+  1. **Guard.** Two spaces after `-C` made the folder an empty word. The guard then skipped its checks and allowed the command, while git ran a different one. Fixed by dropping the `-C` form: only one spelling with absolute paths is allowed (Change 1).
+  2. **Runner, open file 255.** The closing loop skips it, because Bash uses it. Close it on the `bwrap` command itself with `255>&-`.
+  3. **Runner, kernel keyring.** Block the three kernel calls that reach any keyring, `keyctl`, `add_key` and `request_key`, with a system-call filter that the runner passes to `bwrap --seccomp`. A new session keyring is not enough, because the user keyring stays reachable. The filter checks the processor type first and refuses every call made another way, such as 32-bit or x32 calls, where these calls have other numbers. Python's standard library builds the filter by hand, as packed bytes. No `seccomp` module or other library is needed. If the filter cannot be built or loaded, or the processor type is not one it knows, the runner refuses to start.
+  4. **Runner, named pipes.** Refuse to start when a shown folder holds one, as for socket files.
+  5. **Tests.** H4d to H4l in the guard's main test file check only the exit code, and several are refused for another reason than the one they name (see the 1.3 acceptance below).
+  6. **Small hardening in the runner.** Set `GOTOOLCHAIN=local` for `go env GOROOT`, so it never downloads anything. Refuse to start when `HOME` is not set. Stop a test that runs past a fixed limit, and report it as failed.
+- **Last fix (12-16-26).** The third review passed the guard, so the guard is not touched again. The user chose one last fix for the runner, then one short check of just these changes:
+  1. **Environment.** Start `bwrap` itself with an empty environment (`env -i`). `--clearenv` cleans only the test, while `bwrap` stays visible inside as process 1.
+  2. **Stored keys.** The filter also refuses `socket()` calls for the `AF_ALG` family (number 38), which can use a stored key without the key calls.
+  3. **`io_uring_setup`.** The filter refuses it too, because it can make such calls without passing the filter.
+  4. **In passing.** The named-pipe case in `tests/run-isolated.test.sh` calls `refused` before it is defined, so it never runs; move it. A test that itself exits with 124 or 137 must not be reported as a timeout. The socket and pipe search skips folders it cannot read; 8.1 records that.
+
+  If the short check finds another serious hole, the box is dropped (see 1.3).
 - **Pattern to follow:** the guard's own `read_only` function: a short list of exact shapes that are allowed, and everything else refused.
-- **Change 1, moving the source file.** Allow a command that is exactly `git mv <from> <to>` or `git -C <folder> mv <from> <to>`, and nothing else on the line, when all of these hold:
-  - no options to `mv`, no redirects, no second command, and no `$`, backtick, `~` or `..` anywhere in the command;
-  - both paths, after following links to the real location, are inside the same git checkout, and that checkout is not in `~/.claude` or `~/.gemini`;
-  - counted from the top of that checkout, `<from>` is exactly `agent-agnostic/hooks/confirm-record.sh` and `<to>` is exactly `agent-specific/claude/hooks/confirm-record.sh`. No other pair is allowed, in either direction;
+- **Change 1, moving the source file.** Allow exactly this command, with single spaces and nothing else on the line:
+
+  ```
+  git mv <checkout>/agent-agnostic/hooks/confirm-record.sh <checkout>/agent-specific/claude/hooks/confirm-record.sh
+  ```
+
+  There is no `-C` form and no relative form. All of these must hold:
+  - `<checkout>` is the same absolute path both times, written in its plain form (no `..`, no `//`, no link on the way), using only letters, digits, `_`, `.`, `/` and `-`;
+  - `<checkout>` is the top of a git checkout, the session's folder is inside that same checkout, and it is not in `~/.claude` or `~/.gemini`;
   - the checkout's own path has no `.artifacts` or `confirmations` folder in it;
-  - `<from>` is a tracked, ordinary file, not a link, and `<to>` does not exist yet.
+  - the source is a tracked, ordinary file, not a link, the target folder exists, and the target file does not.
 
   This shape skips only the recorder-name refusal. Every later check still runs. The old code never checked `git mv` against the rule that a lane agent may not write in the run's parent worktree. The new code must call that check itself for both paths, as `71dc474` does; keep that call in the rework.
   - **It runs only where the guard is about to refuse.** The new code is reached only when a command names the recorder and is not read-only. No other command touches it, so no other command can get a different answer, hang in it or crash in it.
@@ -189,27 +242,47 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
   - **A command longer than 4,096 characters is not this shape,** and is refused before any other new work.
   - **The guard's new git calls run no program the inspected repo picks.** They turn off `core.fsmonitor`, point hooks at nothing, ignore inherited `GIT_*` variables, and ignore the user's and the system's git settings (`GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`).
 - **No existing refusal is removed.** Against `5b783ea`, the guard's diff adds the move check and one condition on the existing recorder refusal, nothing else.
-- **Change 2, a sealed runner for the repo's tests.** `tests/run-isolated.sh --sha256 <hash> <test-file>` runs this, filling in the folders itself:
+- **Change 2, a sealed runner for the repo's tests.** `tests/run-isolated.sh --sha256 <hash> <test-file>` runs this, filling in the folders itself. Its purpose is to stop a test from changing things, reaching the network or forging an approval. It is not a vault for secrets.
 
   ```
-  /usr/bin/bwrap --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 --ro-bind /etc /etc --dev /dev --proc /proc --tmpfs /tmp --ro-bind <python> <python> --ro-bind <go> <go> --ro-bind <git> <git> --ro-bind <checkout> <checkout> <covers> --chdir <checkout> --clearenv --setenv PATH <python>/bin:<go>/bin:/usr/bin --setenv HOME /tmp --setenv TMPDIR /tmp --setenv RUN_ISOLATED 1 --unshare-all --die-with-parent --new-session bash <test-file> </dev/null 2>&1 | cat
+  env -i /usr/bin/bwrap --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 --ro-bind /etc /etc --dev /dev --proc /proc --tmpfs /tmp --ro-bind <python> <python> --ro-bind <go> <go> --ro-bind <git> <git> --ro-bind <checkout> <checkout> <covers> --chdir <checkout> --clearenv --setenv PATH <python>/bin:<go>/bin:/usr/bin --setenv HOME /tmp --setenv TMPDIR /tmp --setenv RUN_ISOLATED 1 --unshare-all --die-with-parent --new-session --seccomp <filter-fd> bash <test-file> </dev/null 255>&- 2>&1 | cat
   ```
 
-  - **Nothing the caller left open gets in.** Before starting `bwrap`, the runner closes every open file or socket above number 2. Input comes from `/dev/null`. Output and errors share one pipe, so the test can send out text and nothing else, even when the caller's output is a file.
+  - **Nothing the caller left open gets in.** Before starting `bwrap`, the runner closes every open file or socket above number 2, including 255. The only numbers it opens itself are the ones `bwrap` reads, such as the filter, and they must not be open inside. `<filter-fd>` is such a number, not a path: the runner opens the filter on it after closing everything else. Input comes from `/dev/null`. Output and errors share one pipe, so the test can send out text and nothing else, even when the caller's output is a file.
   - `<checkout>` is the runner's own checkout. `<git>` is the repo's shared `.git` folder, from `git rev-parse --git-common-dir`. The main checkout's files and the other worktrees are not shown.
   - `<covers>` hide what is private inside the checkout, when present: an empty folder over `.artifacts` and over `.workflows`, and `/dev/null` over `.claude/settings.local.json`.
   - `<python>` comes from Python's own `sys.base_prefix` and `<go>` from `go env GOROOT`. Do not use `which` or `readlink`: here they lead to a pyenv script and to snap. Leave out either one when it is already under `/usr` or missing.
   - Refuse to run if the runner's own SHA-256 is not the one given. This catches mistakes and puts the hash in every `ran:` line. It cannot stop a changed runner that skips the check.
-  - **What a test can still read,** and print: the rest of its own checkout including untracked files, every branch in the shared `.git`, that folder's `config` file (checked on 12-15-26: it holds no credentials), and `/etc` as far as this user can read it.
+  - **What a test can still read,** and print. This is the full list from the second and third reviews:
+    - the rest of its own checkout, including untracked and ignored files, apart from the covered folders;
+    - the git history and every branch in the shared `.git`, that folder's `config` file (it holds no credentials), and the names and paths of the other worktrees;
+    - the whole Python install with its packages, and Go;
+    - `/usr`, and `/etc` as far as this user can read it;
+    - the computer's name, its user accounts, the kernel's start options and hardware details.
+
+    Confirmed hidden: the run folder, `.workflows`, the local settings file, the main checkout's files and the other worktrees' files, `~/.claude`, `~/.gemini`, `~/.config`, `/run`, `/var` and `/sys`. The last fix must also hide the caller's environment and its stored keys. Key names may also be listed in `/proc/keys`, which the filter does not cover, so `/dev/null` goes over that file.
   - **The runner's own text names no run-file path** that the live guard scans for: contracts, exit reports, lane bindings, notes, approvals or the progress log. Naming the bare `.artifacts` folder for the cover is fine. If it named one, the guard would refuse the runner.
   - The test must be a real file, not a link, named `*.test.sh`, directly in the `tests/` folder of the runner's own checkout.
-  - Refuse to start if `bwrap` is missing, if a folder to be shown is `/`, the home folder or a parent of it, or is in `~/.claude` or `~/.gemini`, or if any shown folder holds a socket file. It never falls back to running the test unsealed.
+  - Refuse to start if `bwrap` is missing, if a folder to be shown is `/`, the home folder or a parent of it, or is in `~/.claude` or `~/.gemini`, if `HOME` is not set, or if any shown folder holds a socket file or a named pipe. Search `/usr` and `/etc` too. The review found neither kind there, so this refuses nothing today. It never falls back to running the test unsealed.
   - Pass the test's own exit code through.
-  - In every probe so far, nothing outside the box could be written (fact 16). So a test cannot change a real approval, run file, binding or installed hook, whatever its text says. Kernel faults are not covered.
+  - **What a test cannot change.** A test should have no way to change a real approval, run file, binding or installed hook, whatever its text says. Their folders are hidden or read-only, and the ways out found so far are closed: open files and sockets, the key calls, and named pipes. The third review tried again and found no way to change anything outside, apart from using a stored key, which the last fix closes. Kernel faults are not covered, and neither is a way out that nobody has found yet.
 - **This needs no guard code, and the guard does not vouch for it.** Today's guard reads the script named after `bash`, which here is the runner, and does not look inside the box. So it already lets this command through. The safety comes from the box, not the guard. Because the guard refuses the same tests when run plainly, the runner is **not** used on any of the 13 until the user has approved it by its hash in 1.3. D1 is already answered.
 - **Other `bwrap` commands** stay exactly as unchecked as they are today. The conventions above say who may use it, and 8.1 records the gap. A small guard check for it was considered and left out: it would add code to a live guard, while a loop or a script run by its path would still go unchecked.
 - **Acceptance for the runner** (in `tests/run-isolated.test.sh`, which names no run file and runs itself inside the box to check from there):
-  - **Two canaries.** The test opens a writable file and one end of a socket pair, leaves both open, and calls the runner on a test that writes to both numbers. The file is unchanged, the socket receives nothing, and neither number is open inside. A control without the closing step shows that both canaries do get hit.
+  - **Two canaries.** The test opens a writable file and one end of a socket pair, leaves both open, and calls the runner on a test that writes to both numbers. The file is unchanged, the socket receives nothing, and neither number is open inside. A control without the closing step shows that both canaries do get hit. Repeat the file canary at numbers 254, 255 and one above 255.
+  - **Keyrings.** The test first joins its own new session keyring. It puts one throwaway key there and one in the user keyring, both with random names, and removes both at the end, also when it fails. It never reads, lists or prints any other key. Inside the box:
+    - neither key can be read, by name or by its number;
+    - no key can be added to the user or the session keyring, and afterwards a search outside for the random name it tried finds nothing;
+    - `keyctl`, `add_key`, `request_key` and `io_uring_setup` each fail because the filter refused them;
+    - opening an `AF_ALG` socket fails, so the throwaway key cannot be used through one by its number. Ordinary sockets still open;
+    - the same calls, really made as 32-bit and as x32 calls, are refused or end the program. Where this machine cannot make one of them, the test prints a visible `SKIP` with the reason and checks the filter's bytes for that branch instead. It never passes silently;
+    - `/proc/keys` shows neither name.
+
+    A control without the filter shows that both keys can be reached. It uses a temporary copy of the runner without the filter, in a throwaway checkout, and looks only for the throwaway keys.
+  - **Environment.** The test plants a made-up value in the caller's environment. Inside, no `/proc/<number>/environ` of any process holds it. A control without `env -i` shows it in process 1. The test never prints a real environment.
+  - **Filter failures.** With the filter step made to fail, and with an unknown processor type, the runner refuses to start and the test inside never runs.
+  - **Named pipes.** The runner refuses to start when a throwaway checkout holds a named pipe, as it does for a socket file.
+  - **Time limit.** A test that never ends is stopped and gives a failing exit code. A test that itself exits with 124 or 137 is not reported as a timeout. With `HOME` unset, the runner refuses to start.
   - **Output.** With the runner's output sent to a file that already has text, the test inside cannot cut, overwrite or read back that file. It can only add text. Put a timeout on the read-back attempt, because opening `/proc/self/fd/1` for reading blocks on a pipe; timing out counts as "could not read".
   - **The runner's text** matches none of the live guard's run-file patterns. The test takes the patterns (`TEXT_TARGET` and `TEXT_PLOG`) from the guard file instead of writing them out, so it names no run file itself. A control shows that they do match one of the 13 test files.
   - From inside: no socket files, no outside processes, no network beyond loopback, no `~/.claude`, no `~/.gemini`, no `~/.config`. The checkout and the shared `.git` cannot be written, even after a remount attempt.
@@ -221,7 +294,7 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
 - **Acceptance for the guard, can be shown before 1.3** (in the new guard test file):
   - Each case below gives the same answer with a Claude payload and with an Antigravity payload sent through the adapter.
   - The exact move is allowed, for the main session and for a builder in its own lane.
-  - Refused moves: the exact pair in reverse, to `.claude/hooks/` in the same checkout, to any other `hooks/` folder, from or to `~/.claude/hooks/`, onto an existing file, an untracked file, a link, a different file name, `-f`, a second command after it, a path reached through a linked folder that leaves the checkout, a path with `$`, `~` or `..`, and a copy instead of a move.
+  - Refused moves: the exact pair in reverse, to `.claude/hooks/` in the same checkout, to any other `hooks/` folder, from or to `~/.claude/hooks/`, onto an existing file, an untracked file, a link, a different file name, `-f`, a second command after it, a path reached through a linked folder that leaves the checkout, a path with `$`, `~` or `..`, and a copy instead of a move. Also any `-C` form, relative paths, `.//` or a trailing `/` in a path, an extra space in any position, two different checkouts, and a session folder outside the checkout.
   - The `~/.claude` and `~/.gemini` cases use a fake home whose folders are real checkouts with the exact allowed pair inside, so only the home check can refuse them.
   - Plain `bash tests/scope-writes.test.sh`, run from the real checkout, is still refused.
   - **Errors refuse.** Refused, with exit code 2: the move with a broken-Unicode character, with a NUL, with a source in a 1,200-link chain, and with git missing.
@@ -230,7 +303,7 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
   - **Ordinary `bwrap` commands** from finding 5 of the review get the same answer from the new guard as from the one at `5b783ea`.
   - **Each test proves its check.** For every condition in the move shape, the test makes a temporary copy of the guard without that condition and shows that the named case is then wrongly allowed. If removing a condition changes nothing, find a case that needs it or remove the condition. The same applies to the error, length and git-settings rules.
   - `bash -n` on the guard and its main test file cannot be used, since the guard refuses that too. The new test file running the guard shows that it parses.
-- **Acceptance, shown only in 1.3** (in the guard's main test file): every existing case passes unchanged, and the new cases that name real run files are refused: a write to a forged approval, a lane contract, an exit report, a binding and the progress log, each added after the allowed move. Each must be refused for that reason, checked with the same temporary-copy method. Two more refusals live here because their text names run files: a move with a `.artifacts` or approvals folder in either path, and a builder making the move in the run's parent worktree. F17d and F17e get real-folder twins that expect a refusal for plain `bash`.
+- **Acceptance, shown only in 1.3** (in the guard's main test file): every existing case passes unchanged, and the new cases that name real run files are refused: a write to a forged approval, a lane contract, an exit report, a binding and the progress log, each added after the allowed move. Each must be refused for that reason, checked with the same temporary-copy method. Two more refusals live here because their text names run files: a move with a `.artifacts` or approvals folder in either path, and a builder making the move in the run's parent worktree. The second review found that H4d to H4l do not prove this yet. Each must check the refusal message as well as the exit code. H4d and H4e must see the parent-worktree message. H4f needs a source that exists, and H4g a target folder that exists, so that only the named check can refuse them. H4h to H4l are refused early because text follows the move. They must show, with a temporary copy of the guard, that the later run-file check would refuse them too. F17d and F17e get real-folder twins that expect a refusal for plain `bash`.
 - **What cannot be checked first.** The guard's main test file is one of the 13, so the live guard refuses to run it. It is **not** run in this subphase, with or without the runner. Before 1.3 the runner is used only on its own test and on tests the guard already allows. The new guard test file is not a way around this. It holds only the cases that never mention a run file. It contains no `.artifacts` text, and does not build such a path from pieces either. The rest wait for 1.3 in the main file. Until then the evidence for "nothing got weaker" is the new test file, plus a cold reviewer confirming that the diff adds only the move check.
 - **Test oracle:** `new contract tests`. The existing suite runs in 1.3.
 
@@ -239,11 +312,12 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
 - **File scope:** none in the repo. One file outside it: `~/.claude/hooks/lane-artifact-shell-guard.sh`.
 - **Specs:** S17, S19
 - **Who:** the orchestrator, not a builder. It needs two answers from the user: D1, answered "Both" on 12-15-26, then a second question here, once the real files exist.
+- **Result (done 12-16-26).** The second question took two answers, both in the spec. The user first approved the runner, SHA-256 `f7b3d685394afc5daf0e91feb80cf5f80cb2c2791f8fe2bcd228385580134eae`, and asked for a better explanation of the guard. The guard's full test then passed (291 passed, 0 failed), and the user approved the guard. The guard in step 1 is installed, and it refused both live controls. The box was not dropped.
 - **Steps:**
-  1. Merge lane 6's rework. A fresh reviewer reads the guard's whole diff against `5b783ea` and confirms it adds only the move check. The reviewer also attacks the runner and repeats the hang, crash, repo-program and removed-check tests. The review must pass before the second question is asked.
-  2. Confirm the installed file is identical to the guard at the merge-base of this branch and `origin/main`. If not, stop and ask.
+  1. Merge lane 6's last fix. The guard passed the third cold review with SHA-256 `53d9c812c41433d4e90917560aadafb838afdadbd77996275cd808e7714893db`. Confirm the branch still has that exact file; any other version needs a full review again. A fresh reviewer does one short check of only the runner changes listed under "Last fix" in 1.2. If it passes, go on. If it finds another serious hole, do not try again: follow "If the box is dropped" below. A small fault that lets nothing out is fixed and checked again, and does not drop the box.
+  2. Confirm the installed file is identical to the guard at `5b783ea`. Do not compare with `origin/main` or the merge-base: both now hold the version that failed review. The hash at `5b783ea` starts with `ef14d596`, and the installed file matched it on 12-16-26. If it no longer does, stop and ask.
   3. Save a copy, keeping its executable mode, as `<run-dir>/backup/lane-artifact-shell-guard.sh`.
-  4. **Ask the second question** through the question wizard. Show the guard's reviewed diff with the SHA-256 of the installed file and of the new one, and the whole runner with its SHA-256. Say that the yes covers exactly those hashes, and that the guard is copied only if its full test passes first. Tag it `[confirm action=guard-early-install repo=<repo> branch=<branch> pr=9 run-dir=<run-dir>]`, with the choices `Approve` and `Do not approve`. The existing recorder hook saves the answer. `confirm-check.sh` with that action and `--consume` must pass before the runner is used on any of the 13 and before anything is copied. Neither script needs a change, because both accept any action name. The saved answer expires and works once, so it is used up here. Write the approved runner and guard hashes to the progress log straight away. Later use of the runner, in other lanes and in 7.1, rests on that logged hash, not on the saved answer.
+  4. **Ask the second question** through the question wizard. Show the guard's reviewed diff with the SHA-256 of the installed file and of the new one, and the whole runner with its SHA-256. Show the full list of what a test can read (1.2), because it is longer than the one in D1 when the user answered. Describe the box as protection against changes, network use and forged approvals, not as a vault for secrets. Say that the yes covers exactly those hashes, and that the guard is copied only if its full test passes first. Tag it `[confirm action=guard-early-install repo=<repo> branch=<branch> pr=16 run-dir=<run-dir>]`, with the choices `Approve` and `Do not approve`. The existing recorder hook saves the answer. `confirm-check.sh` with that action and `--consume` must pass before the runner is used on any of the 13 and before anything is copied. Neither script needs a change, because both accept any action name. The saved answer expires and works once, so it is used up here. Write the approved runner and guard hashes to the progress log straight away. Later use of the runner, in other lanes and in 7.1, rests on that logged hash, not on the saved answer.
   5. Check that the files still have the hashes that were shown. If not, stop and ask again. Then run the guard's main test file with the approved runner. It tests the branch's copy of the guard, not the installed one. If it fails, copy nothing, stop and report.
   6. Copy the new file to `~/.claude/hooks/lane-artifact-shell-guard.sh.new`, keeping its executable mode, then rename it over the old one. That way no session reads half a file.
   7. **Two live controls, straight away.** The guard must refuse both. Here a denial is the pass, so it does not trigger the "report it and stop" rule.
@@ -255,11 +329,24 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
   - The main test file passed in full, old cases and new, before the copy.
   - The installed file matches the branch and is executable. No other installed file changed, and no `.new` file is left.
   - The guard refuses both live controls.
-- **Roll back** automatically, without asking, if either control is not refused, or if a later test shows the installed guard is wrong. Also roll back if PR #9 is abandoned. Put the saved file back by the same copy and rename, then confirm it matches the merge-base copy and is executable. Then stop and report. Nothing else was installed, so nothing else needs undoing.
+- **Roll back** automatically, without asking, if either control is not refused, or if a later test shows the installed guard is wrong. Also roll back if PR #16 is abandoned. Put the saved file back by the same copy and rename, then confirm it matches the copy at `5b783ea` and is executable. Then stop and report. Nothing else was installed, so nothing else needs undoing.
 - **On every path,** including a stop, a failed copy or a roll back, remove the `.new` file.
-- **Until the merge:** Claude's start-up check will say this one file differs. That is expected. A full sync from `main` before the merge would put the old guard back. The normal sync after the merge installs the same version again.
+- **Until PR #16 merges:** Claude's start-up check will say this one file differs. That is expected, and is not a reason to sync. Pulling `origin/main` and syncing before then would install the guard version that failed review, along with half of this plan. The normal sync after PR #16 merges installs the approved version again.
 - **If the branch changes this guard or the runner again after 1.3,** neither answer covers the new version. Ask again before installing or using it.
 - **If the user says no to the second question:** install nothing, do not run the 13 test files, and return to the planner.
+- **If the box is dropped.** This happens only when the short check in step 1 finds another serious hole. The orchestrator tells the user, and asks through the question wizard what to do about the 13 tests: run them yourself, or decide otherwise. Say plainly that without the box the tests run with full access to the user's account, and list which of the 13 files changed since `5b783ea`.
+
+  If the user runs them, the orchestrator gives one command to paste into an ordinary terminal, outside Claude, where the guard does not apply. It runs the named test files in this checkout and saves the output to a file in `~/.cache/dae/reports/`. The orchestrator reads that file and writes the `ran:` lines, marked "run by the user". No agent runs any of the 13, and no agent runs that command.
+
+  | Subphase | What changes |
+  |---|---|
+  | 1.2 | Lane 6 deletes `tests/run-isolated.sh` and `tests/run-isolated.test.sh`. The guard change stays as reviewed. |
+  | 1.3 | The second question covers only the guard, with its hashes. The user runs the guard's main test file before the copy. Everything else stays. |
+  | 3.1, 3.2, 4.1, 4.2, 4.3, 5.2, 5.3, 6.2 | Lanes list any of the 13 they need as `skipped: <file> -> run by the user in 7.1`. The tests are still written and updated. |
+  | 7.1 | The user runs all 13 there, and again after any fix that touches them. The runner hash checks fall away. |
+  | 8.1 | No page describes the runner. Known issues say that the 13 tests cannot be run by an agent. |
+
+  S19 is then reworded, with a Rounds row. If the user decides otherwise, return to the planner. Merging without the 13 tests is the user's choice only.
 - **Test oracle:** `existing suite`.
 
 ## Phase 2: Push guard
@@ -374,11 +461,13 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
 - **Specs:** S14
 - **Pattern to follow:** the quote-aware splitting in `lane-artifact-shell-guard.sh` (Python `shlex`).
 - **Change:** split the command into its separate commands with quotes respected, including newlines and the inside of `$(...)`, backticks, subshells, and the text given to `bash -c` or `sh -c`. Strip git global options and the wrappers listed in 2.1. Judge each part by the existing lists. The strictest answer wins: deny, then ask, then allow. A command that cannot be split asks. Because `cd <folder> && <command>` is now the normal form (fact 10), follow each `cd`: the rule that allows `rm`, `mv`, `cp`, `mkdir` and `touch` inside a run's worktree is judged from the folder the `cd` leads to. If that folder cannot be worked out, those five ask.
+- **Fix round (lane 3, 12-16-26, from 7.2):** a command with `BypassSandbox: true` runs without asking only when it is a single call to one installed helper script from a fixed list (fact 21). The list names the scripts that the skills and agents call. Every other script in the installed hooks folder asks, including `sync-install.sh`, `guard-run.sh` and `agy-hook-adapter.sh`. The last two run whatever they are given, so they ask without the option too. Any other command with that option asks, unless it is already denied. `git subtree push` and `git lfs push` ask.
 - **Acceptance:**
   - `cd <run worktree> && mkdir x` is allowed from a session on `main`. `cd <folder outside any run> && rm x` asks from a session inside a run's worktree. `cd <run worktree> && git status` is allowed.
   - Every form in `tests/lib/git-push-forms.tsv`, including the subshell, wrapper and `bash -c` forms, asks for a feature push and denies a force push.
   - `cd X && git push` and `git -C X push` ask. `git -C X config a b` is denied, as `git config` is today.
   - Still allowed without a prompt: `git status | head -3`, `git log --oneline`, `git commit -m "a; b && c"`.
+  - With `BypassSandbox: true`, each installed script on the fixed list is allowed. The same script joined to a second command asks, and so do `git status`, `sync-install.sh` and an installed script that is not on the list. `guard-run.sh` and `agy-hook-adapter.sh` ask with or without the option. `git subtree push` and `git lfs push` ask with or without the option.
   - Every existing case passes.
 - **Expected side effect:** `cd X && <unlisted command>` now asks. Today the leading `cd` lets anything through.
 - **Test oracle:** `new contract tests`.
@@ -394,12 +483,14 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
   - "Installed" means under `~/.gemini/config/skills/` or a project's `.agents/skills/`. Reading this repo's own source copy stays allowed, so the skills can still be edited.
   - Wire it for `read_file`, `view_file` and `run_command`. For a shell command it denies any command that names such a file, after following a leading `cd`, so `cat` is covered as well as `read_file`.
   - **Limit, to state in the runtime rule's docs page (8.1):** it does not catch a shell path built from a variable or a wildcard, or a script that opens the file. The written rule covers those.
+  - **Fix round (lane 3, 12-16-26, from 7.2):** the runtime rule says to run installed hook scripts with `BypassSandbox: true`, one per call (fact 21). If a script cannot run, stop and say so. Never hand-write a file that a script writes.
 - **Acceptance:**
+  - The runtime rule holds both instructions from the fix round, checked by a test.
   - The main session reading an installed `review-code/SKILL.md` is denied with launch instructions, before and after it has launched a worker. It is denied through `read_file`, `cat <full path>`, `cat ~/...`, and `cd <skill folder> && cat SKILL.md`.
   - A worker reading the same file in each of those ways is allowed. A normal skill is allowed for both, and so is the repo's source copy. A payload without `rootConversationId` is allowed.
   - The worker cases use the payload captured in 4.1.
   - The rule's list of nine matches the skills in `agent-agnostic/skills` that carry `context: fork`, checked by a test.
-- **Test oracle:** `new contract tests`. Live proof is in 7.2 and 7.3.
+- **Test oracle:** `new contract tests`. Live proof is in 7.2.
 
 ## Phase 5: Install sync and the hook move
 
@@ -429,7 +520,7 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
 - **Pattern to follow:** the Antigravity arms of `install_path` and `source_of` in `sync-install.sh`.
 - **Change, all in one commit:**
   - Add `agent-specific/claude/hooks/*` and `agent-specific/claude/rules/*` to both mapping functions, for the Claude target only. The rules arm is for 6.2.
-  - Move the five files with no behaviour change. The old paths are gone, with no links left behind. Use one `git mv` per file. `confirm-record.sh` goes last, in the exact shape 1.2 allows, once the new folder exists. Edit files that name it with the Edit tool; the guard refuses `sed -i` there.
+  - Move the five files with no behaviour change. The old paths are gone, with no links left behind. Use one `git mv` per file. `confirm-record.sh` goes last, once the new folder exists, from a session folder inside the same checkout. Use the only spelling 1.2 allows, with absolute paths, single spaces and no `-C`: `git mv <checkout>/agent-agnostic/hooks/confirm-record.sh <checkout>/agent-specific/claude/hooks/confirm-record.sh`. Edit files that name it with the Edit tool; the guard refuses `sed -i` there.
   - `claude-install-drift.sh` also watches `agent-specific/claude/hooks/` and `agent-specific/claude/rules/`, in both directions.
   - Remove `claude-install-drift.sh` from Antigravity's `hooks.json`. `agy-session-check.sh` already covers that install.
   - `tests/lib/flat-hooks.sh` builds a temp folder laid out like a real install for one tool. Tests run the hooks from there, because `lane-bind-on-launch.sh` looks for `lane-bind.sh` beside itself.
@@ -439,7 +530,7 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
   - The installed Claude `hooks/` file list is the same before and after the move.
   - `agent-specific/claude/settings.json` has no diff, and every script it names exists in the flat Claude layout.
   - Every command in Antigravity's `hooks.json` names a script that exists in the flat Antigravity layout.
-  - No live file names an old path for the five hooks. The search must first be shown to hit on `main`.
+  - No live file names an old path for the five hooks. The search must first be shown to hit at `5b783ea`.
 - **Exit report:** lane 4 is started a second time for this subphase, and the PR gate reads one report per lane. Keep 5.1's files and evidence in `l4-exit.md` when adding 5.2 and 5.3. Do not start the report again.
 - **Test oracle:** `existing suite`, with only paths changed, plus new sync cases.
 
@@ -459,7 +550,7 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
 
 ### 6.1: Valid rule triggers and skill headers
 
-- **File scope:** every `agent-agnostic/rules/*.md` (header only), `agent-specific/antigravity/rules/clean-code.md`, `agent-specific/antigravity/rules/strict-types.md`, the `SKILL.md` of `ts-async-errors`, `python-data-structs`, `go-table-tests` and `godot-safe-signals` under `agent-specific/antigravity/skills/`, `tests/agent-headers.test.sh` (new).
+- **File scope:** every `agent-agnostic/rules/*.md` (header only), `agent-specific/antigravity/rules/clean-code.md`, `agent-specific/antigravity/rules/strict-types.md`, the `SKILL.md` of `ts-async-errors`, `python-data-structs`, `go-table-tests` and `godot-safe-signals` under `agent-specific/antigravity/skills/`, `tests/agent-headers.test.sh` (new), `tests/spec-format.test.sh` (its sf1 check expected a five-line header, and now also requires the `trigger` line; test only, added by the orchestrator on 12-16-26).
 - **Specs:** S1, S2, S6, S17
 - **Change:**
   - Add `trigger: always_on` to the header of all 17 shared rules, in the source. The three rules with no header get `name`, `description`, `domain` and `trigger`. 1.1 showed that Claude ignores the extra line. This waits for 4.3, which gives the runtime rule its trigger, so the new test can check every rule from the start. Put quotes around any `description` that contains a colon followed by a space; `spec-format.md` has one today. Both installs stay identical to the source, so `--check` keeps working.
@@ -521,13 +612,14 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
 - **File scope:** none expected. A failure goes back to the lane that owns the file.
 - **Specs:** S2, S7, S9, S10, S12, S13, S14, S15, S16, S17, S19
 - **Steps:**
-  1. Run every test file that names a file changed in this run, one command each. The 13 from fact 15 use the sealed runner from 1.2. If one of them needs to write outside `/tmp`, fix the test, not the runner. Check the runner first: the file's SHA-256 must be the one approved in 1.3. So must the hash in every `ran:` line that used it, in every exit report and the progress log, and the hash of the file at the commit each line names. Any difference fails this subphase, and those test results do not count. The PR gate repeats this check.
-  2. In a temp clone with its branch named `main` and throwaway homes, rehearse three landings over `5b783ea..HEAD`, for both tools:
+  1. Run every test file that names a file changed in `5b783ea..HEAD`, one command each. That includes the half merged in PR #9. The 13 from fact 15 use the sealed runner from 1.2. If one of them needs to write outside `/tmp`, fix the test, not the runner. Check the runner first: the file's SHA-256 must be the one approved in 1.3. So must the hash in every `ran:` line that used it, in every exit report and the progress log, and the hash of the file at the commit each line names. Any difference fails this subphase, and those test results do not count. The PR gate repeats this check. If the box was dropped, the user runs the 13 instead (1.3).
+  2. In a temp clone with its branch named `main` and throwaway homes, rehearse three landings over `5b783ea..HEAD`, for both tools. Each throwaway install starts from `5b783ea`, because that is what is really installed. A range from `c84e0c5` would skip changes and deletions that came in with PR #9.
      - the repo copy, in range mode: `--check` must be clean;
      - the old copy from `5b783ea`, in range mode: record exactly what it removes, then repeat the same command, then `--check`, which must be clean;
      - the old copy from `5b783ea`, in full mode, followed by the same repeat and check.
   3. Compare the rehearsed Claude install with one made from `5b783ea`. List every difference and match each to a subphase.
 - **Acceptance:** all affected tests pass. The repo-copy landing is clean the first time. The recovery is clean for both old-copy cases, or the Post-landing text is corrected to what did work. No unexplained Claude difference.
+- **Step 2 result (12-16-26, at `16f8ec3`):** the repo copy in range mode is clean the first time for both tools. The old copy in range mode is clean after the repeat. The old copy in full mode is not clean after the repeat: it leaves `agy-hook-adapter.sh` and `agy-permissions.sh` in the Claude install, and the moved Claude-only hooks in the Antigravity one. The Post-landing text is corrected for that case.
 - **Test oracle:** `existing suite`.
 
 ### 7.2: Short live Antigravity checks
@@ -539,14 +631,18 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
   - No "Invalid rule trigger" and no skill parse failure. Both lines appear in a control run on the old files.
   - The session answers a question that only a global rule answers, and one that only the runtime rule answers.
   - A registered worker is denied a shell write to the parent, and can write its own lane, using `cd <lane> && ...` from a session outside the lane.
-  - A requested `review-plan` runs in a conversation id that is not the orchestrator's.
+  - A requested `review-plan` runs in a conversation id that is not the orchestrator's, and its report passes `validate-report.sh`.
   - No rule was cut down to a file pointer for space. If one was, name it.
+- **First result (12-16-26, agy 1.5.32, at `16f8ec3`):** rules load. The old install logged 19 invalid triggers and 28 skill parse failures; the new one logged 0 and 0, and no rule was cut to a pointer. The worker check passed. The review ran in its own conversation, but its report failed `validate-report.sh` because of fact 21.
+- **After the fix round (12-16-26, at `298aae6`): the review check passed, so 7.2 is done.** The reviewer ran in conversation `507c95b0`, the main session in `43bc8343`, and `validate-report.sh` accepted the report. Evidence: `~/.cache/dae-agy-live/review4.out` and the progress log. One thing left: the reviewer also used `BypassSandbox` for `review-plan`'s own `validate-plan.sh`. That script is in the skills folder and not on the helper list, so a normal live session asks for it. 8.1 records this.
 - **Test oracle:** `existing implementation` (live observation).
 
 ### 7.3: One full live Antigravity build, with the user present
 
+> **Dropped on 12-16-26.** With this build waiting for them, the user said: "ok lets just search for the outdated mentions and get this pr ready to be merged in". The orchestrator read that as going ahead without it. The private repo `icarus612/dae-agy-scratch` had been created. At 15:15 the user started the build. The session received the `/dae` prompt and was closed 24 seconds later, before the agent did anything. No stage of a full build was tested. S4 and S5 rest on 7.2 instead. The rest of this block is what was planned.
+
 - **File scope:** none in this repo. Uses the throwaway home and the private repo `icarus612/dae-agy-scratch` from D3.
-- **Specs:** S4, S5, S8
+- **Specs:** S8 (dropped)
 - **Who:** the user must be there to answer the plan gate and the two push approvals. Headless `agy -p` cannot answer questions.
 - **Steps:** run `/dae feature` on a very small two-lane change: plan, plan gate, draft PR, build, merge back, code review, docs, PR review, and `push-pr` finalize. Do not merge it. When no more live checks are needed, delete the temporary home.
 - **Acceptance:**
@@ -554,7 +650,7 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
   - Both approvals come from real answers found by `confirm-check.sh`.
   - Each review report was written by a fresh conversation.
   - No guard wrongly blocked a legitimate step, and no write landed outside its lane.
-- **If a stage fails:** fix it in the owning lane and rerun from that stage. If it cannot be fixed here, the user decides whether it blocks the merge.
+- **If a stage fails:** fix it in the owning lane and rerun from that stage. If it cannot be fixed here, the user decides whether it blocks merging PR #16.
 - **Test oracle:** `existing implementation` (live observation).
 
 ## Phase 8: Record
@@ -567,9 +663,14 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
   - Correct the false claims that the port makes no change to Claude Code. The hooks moved, and the status line changed (`docs/statusline.md` describes two rows; check it against `statusline.py` before repeating it).
   - Remove the finished follow-ups from the known-items page, parts A, B, C and E. Keep part D.
   - Describe the translation files, the fresh-session rule, the worker lookup, the marker release and the new sync behaviour.
-  - Document the sealed test runner and the one allowed move from 1.2. Claim only what fact 16 and the runner's own tests show: the checkout is read-only, the rest of the home folder is hidden, files and sockets left open by the caller are closed, and no outside sockets, network or processes were found. Say what a test can still read and print (1.2), that the box does not protect against kernel faults, and that a convention and a hash check protect the runner, not the guard.
-  - Add known issues for C7, C9, the shared files still naming `~/.claude` folders, and whatever 7.3 left open. For the shell guard, record what it does not look inside: a `bwrap` command, a `for` loop, a script run by its path, a script started by another script, and relative paths after `cd ~/...` or `cd` to a variable. An unexpected error in its older code lets the command through, for example a broken-Unicode path after `~`. Its older heredoc search gets slow fast: the review measured 4.4 seconds for 96 KB of repeated heredoc openers. By that trend, about 300 KB would pass the hook's 30-second limit and be let through. Record the limit of the fresh-session guard from 4.3 as well.
-  - Record 7.3's result table.
+  - Document the sealed test runner and the one allowed move from 1.2. Claim only what fact 16 and the runner's own tests show: the checkout is read-only, the rest of the home folder is hidden, files and sockets left open by the caller are closed, and no outside sockets, named pipes, network or processes were found. Say that the box stops changes, network use and forged approvals, and is not a vault for secrets. Say that key calls, `AF_ALG` sockets and `io_uring_setup` are blocked, and that the caller's environment is not passed in. Give the full list of what a test can still read and print (1.2). Say that the box does not protect against kernel faults, and that a convention and a hash check protect the runner, not the guard.
+  - Add known issues for C7, C9, and the shared files still naming `~/.claude` folders. For the shell guard, record what it does not look inside: a `bwrap` command, a `for` loop, a script run by its path, a script started by another script, and relative paths after `cd ~/...` or `cd` to a variable. An unexpected error in its older code lets the command through, for example a broken-Unicode path after `~`. Its older heredoc search gets slow fast: the review measured 4.4 seconds for 96 KB of repeated heredoc openers. By that trend, about 300 KB would pass the hook's 30-second limit and be let through. Also record that it now refuses even read-only commands over 100,000 characters that name the recorder. For a lane agent, slow git calls could together pass the 30-second limit. That would let through only the same move, in the run's parent worktree. For the runner, record that a `BASH_ENV` set by the caller runs outside the box before it starts, that the file could be swapped after the hash check, that its search for sockets and pipes skips folders it cannot read, and that a test may make nested user namespaces, through which no way out was found.
+  - For the push guard from 2.1, record what it does not catch: a push run through `xargs`, held in a variable, or hidden in a git or shell alias, a shell function or a script file. Record the limit of the fresh-session guard from 4.3 as well.
+  - For `agy-permissions.sh` from 4.2, record that it does not see a push made through `awk`'s `system()`, through another interpreter, or through a git alias set outside the command.
+  - Add this known issue: a full `/dae` build on Antigravity has never been run end to end. Say what 7.2 did show live: rules and skills load, a worker stays in its lane, and a review runs in its own conversation and writes a valid report.
+  - Add this known issue: on Antigravity, `review-plan`'s own `validate-plan.sh` is not on the helper list from 4.2, so a live session that runs it with `BypassSandbox` asks first.
+  - Say that a range sync also restores any source file missing from the install, even one outside the range. A file removed by hand from the install comes back.
+  - Correct the one outdated mention still live: the **Source** line at `docs/known-issues.md` line 245 names the recorder and `confirm-check.sh` under `agent-agnostic/hooks/`. The orchestrator's search on 12-16-26 found no other. What else it found stays as it is: closed plans, this plan, the one move the shell guard allows (`MOVE_FROM`), and guard tests that use the old path on purpose.
 - **Acceptance:** every claim matches the code, and no page gives an old path for the five hooks outside the changelog.
 - **Test oracle:** `equivalence check` against the tree. The `documenter` agent does this.
 
@@ -603,6 +704,14 @@ Lane 6, lane 1, 1.1 and 5.1 start together. None of them needs a blocked test. L
 
 **Answered 12-15-26: A, both.** B and C no longer apply, and no subphase has work for them. All five hooks move in 5.2.
 
+**Note, 12-16-26, added after your answer. Nothing above was changed.** Two things in the text you answered have turned out different.
+
+- **A test could get out of the box.** A second review found three small ways to pass data out, and those are closed. A third review found two ways to read secrets: the tokens of the Claude session that started the test, and a stored key. You chose "One last fix" for these. One short check follows. If it finds another serious hole, the box is dropped, and you decide what happens with the 13 tests.
+- **What the box is for.** It stops a test from changing things, reaching the network or forging an approval. It is not a vault for secrets.
+- **A test can read more than that line says.** The full list: this copy of the repo, including untracked and ignored files; its git history, all branches and git settings, and the names and paths of other worktrees; the whole Python install with its packages, and Go; installed programs and general system settings; the computer's name, its user accounts, its kernel start options and hardware details. The session tokens and stored keys named above come off this list only if the last fix passes its check. It cannot see the run folder, or the files of the main checkout and other worktrees. No passwords or tokens were found in the git settings or in `/etc/environment`. The rest of the system settings were not searched.
+
+"The merge" above now means the merge of PR #16, and "this PR" in option A means PR #16. You will see this list again in the second question in 1.3, before anything is used.
+
 **D2. Will you sign in to a temporary Antigravity, and be there for one full test build?** The tests use a temporary home folder, so your real Antigravity setup is never touched. That folder is deleted when the tests are done. It may ask you to sign in once. The full build needs you to answer its plan question and its two push questions.
 - **A (recommended):** yes to both.
 - **B:** sign in only. The short checks run, but item 6, the full live build, stays undone.
@@ -620,18 +729,21 @@ Lane 6, lane 1, 1.1 and 5.1 start together. None of them needs a blocked test. L
 - **All the push holes in fact 2 are closed,** not only the ones you named. It is the same code and your push rule already forbids them. One visible change: `git -C <repo on main> commit` is denied, as `cd <repo> && git commit` already is.
 - **Fresh review sessions get a guard as well as a rule.** A rule alone can be ignored, which is the original problem.
 - **The four Antigravity skills and two single-technology rules are repaired where they are.** Moving them to `tool-based/` would stop them installing on Antigravity, which nobody asked for.
-- **The old sync script already installed cannot be repaired by this PR.** The sync after this merge uses the repo copy, as your rule already says. If the old copy is run by mistake, Claude loses five hooks until the recovery below is run. `push-pr` refuses during that time instead of skipping approval.
+- **The old sync script already installed cannot be repaired by PR #16.** The sync after that merge uses the repo copy, as your rule already says. If the old copy is run by mistake, Claude loses five hooks until the recovery below is run. `push-pr` refuses during that time instead of skipping approval.
 - **Plain `bash tests/<file>` is not opened up.** A run can edit its own tests, so that would allow a forged approval. The sealed runner stops that by making the real files unwritable.
 - **The guard gets no `bwrap` code.** It is not needed to run the tests, and the first attempt made the guard weaker. `bwrap` stays as unchecked as it is today, and 8.1 records that.
 
 ### Risks
 
-- **Changing a live guard (1.3).** Its full test passes in the box before the copy, and two live controls run right after. The change only adds one exact allowed move, and the old file goes back on any failure.
+- **`origin/main` is half done until PR #16 merges.** A sync or a `git pull` in the main checkout before then puts untested guards within reach of the install. Nothing blocks another session from doing it, so the orchestrator checks that the local `main` is still `5b783ea` before 1.3, 7.1 and the closeout. If it has moved, stop and report. If PR #16 is abandoned, `origin/main` still must not be pulled or synced. The user then chooses between undoing `c84e0c5` in its own PR and finishing the work another way.
+- **Another run changes the same guards.** `art-approval-guard` (branch `feature/art-approval-guard`, cut from `c84e0c5`) is set to edit `lane-artifact-shell-guard.sh` and `scope-writes.sh`. It also adds the rule `no-unrequested-art.md`, which needs a `trigger` line once PR #16 lands. The user chose PR #16 first. If the other PR merges first anyway, the combined guard needs a fresh security review and the user's approval.
+- **The box may be dropped (1.3).** Then the 13 tests depend on the user running them, with full access to their account, and faults they would catch show up only in 7.1.
+- **Changing a live guard (1.3).** Its full test passes before the copy, in the box or run by the user, and two live controls run right after. The change only adds one exact allowed move, and the old file goes back on any failure.
 - **The runner is trusted, not guarded.** Nothing stops an agent from changing its own copy of the runner. The fixed hash makes a committed change or a mistake visible at 7.1 and the PR gate. An edit that was used and then undone would not show.
 - **Wording and Claude (6.2).** Tests can check words, not how a model reads them. It has its own commits, and a Claude run is the second post-landing check.
 - **Rule space is tight.** About 15,000 to 17,000 of 20,000 tokens, and a project's own `AGENTS.md` may share that space. 7.2 checks for rules cut down to pointers.
 - **A tighter guard can block real work.** Every denied form in 2.1 has an allowed twin in the tests.
-- **The live build may find new faults.** 7.3 says how they are handled.
+- **PR #16 merges without a full live build on Antigravity.** 7.3 was dropped. Faults that only a whole run shows, such as in the push approvals, merge back or finalize, will first appear in real use. 8.1 records it as a known issue.
 
 ### Assumptions not yet verified
 
@@ -639,7 +751,7 @@ Lane 6, lane 1, 1.1 and 5.1 start together. None of them needs a blocked test. L
 - A later Antigravity version keeps `rootConversationId` in its payloads. If it goes, the fresh-session guard allows everything and only the written rule is left.
 - A worker's `rootConversationId` is its parent's id. 1.1 saw it, but the raw row is gone. 4.1 captures it again first.
 - The 13 blocked test files pass inside the sealed runner, with the run folder and other worktrees hidden. Only four unblocked ones were tried (fact 16). 1.3 and 7.1 show the rest.
-- `manage_subagents` is the right way to stop an Antigravity worker. The current runtime rule says so; 7.3 exercises it.
+- `manage_subagents` is the right way to stop an Antigravity worker. The current runtime rule says so. 7.3 would have shown it, so it stays unverified.
 
 ## Skill mapping
 
@@ -647,17 +759,24 @@ Lane 6, lane 1, 1.1 and 5.1 start together. None of them needs a blocked test. L
 |---|---|
 | 1.1 to 7.2, except 1.3 | `builder` lanes, with `coder` and `contract-tester` |
 | 1.3 | the orchestrator, with both answers from the user |
-| 7.3 | the orchestrator with the user, in an Antigravity session |
+| 7.3 | nobody: dropped |
 | Plan, code and PR gates | `review-plan`, `review-code`, `review-pr` |
 | 8.1 | `documenter`, using `document-local` |
-| Pushes to PR #9 | `push-pr`. The PR is already open, so `open-draft` only reports it. |
+| Pushes to PR #16 | `push-pr`. The draft PR is already open, with the user's approval of 12-16-26, so only `update` and `finalize` are left. |
 
 ## Post-landing checks
 
-These need the merged install. Run them from the main checkout after `git pull`.
+These need the merged install. Run them only after **PR #16** has merged, from the main checkout after `git pull`. PR #9's merge does not count: nothing may be pulled or synced on the strength of it.
 
-- **Sync (no user needed).** Run `agent-agnostic/hooks/sync-install.sh <old>..<new>`, the repo copy and not the one in `~/.claude/hooks`. Then run it with `--check`. Both tools must report clean, and the five Claude hooks must be in `~/.claude/hooks`. If the old copy was run by mistake, run the repo copy once with no range, then `--check`. A failure is a new ask.
-- **Claude still works (user present).** In a fresh Claude Code session, run `/dae map` on a small question while on `main`. The notes must save with the Write tool and the marker must be gone afterwards. Then, on the next real `/dae` build, confirm that the push approval is recorded, the builder is bound to its lane, and a prose question is caught. A failure is a new ask, and 6.2 can be reverted alone.
+- **Sync (no user needed).**
+  1. **Before PR #16's closeout starts,** save the output of `agent-agnostic/hooks/sync-install.sh --check`, run from the main checkout. `cleanup-merged` pulls the local `main` in its first steps and lists these checks only at its end, so the orchestrator must do this first. Save it outside the run folder, for example in `~/.cache/dae/reports/`, because the closeout deletes the run folder.
+  2. After the pull, run `agent-agnostic/hooks/sync-install.sh 5b783ea..HEAD` on the pulled local `main`, the repo copy and not the one in `~/.claude/hooks`. Start at `5b783ea`, even though `git pull` or the closeout may suggest another start. From `c84e0c5`, the files that only PR #9 changed would stay old, and the hooks it removed would stay installed.
+  3. Run the repo copy once with no range. This also repairs the one Antigravity file that was already out of date on 12-16-26, `check-diff-hygiene.sh`.
+  4. Run `--check`. There must be no `STALE` or `MISSING` line for either tool, and no `ORPHAN` line that was not in the saved output. It will not be fully clean: on 12-16-26 it already listed files this repo does not own, under `skills/synced/` and `skills/.trash/`, plus `no-pr-merge-guard.sh` and `no-unrequested-art.md`. Leave those alone.
+  5. The five Claude hooks must be in `~/.claude/hooks`.
+
+  If the old copy was run by mistake with the range, run step 2 again, then steps 3 to 5. Repeating the range command came out clean in rehearsal. If the old copy was run with no range, repeating it does not clean up: it leaves orphans, which `--check` names. Remove those by hand, with the user's yes. A failure is a new ask.
+- **Claude still works (user present).** In a fresh Claude Code session, run `/dae map` on a small question while on `main`. The notes must save with the Write tool and the marker must be gone afterwards. Confirm that the session loaded `~/.claude/rules/claude-runtime.md`, because the shared files now rely on it for tool names. Then, on the next real `/dae` build, confirm that the push approval is recorded, the builder is bound to its lane, and a prose question is caught. A failure is a new ask, and 6.2 can be reverted alone.
 - **Push guard (no user needed).** In a throwaway repo with no remote, `git -C <dir> push --force` must be denied by the installed Claude hook. A failure is a new ask.
 - **Antigravity on the real install (user present).** Start a normal `agy` session. The log must show no "Invalid rule trigger" and no skill parse failure, and the start-up check must report no drift. A failure becomes a known issue.
 - **Clean up (user).** Delete `icarus612/dae-agy-scratch` on GitHub: the repo's Settings, then "Delete this repository".

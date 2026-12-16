@@ -6,7 +6,7 @@ payload=$(cat 2>/dev/null || true)
 [ -n "$payload" ] || exit 0
 
 printf '%s' "$payload" | python3 -c '
-import json, os, posixpath, re, shlex, subprocess, sys
+import json, os, posixpath, pwd, re, shlex, subprocess, sys
 
 try:
     d = json.load(sys.stdin)
@@ -67,7 +67,7 @@ def read_only(text):
 
 MOVE_FROM = "agent-agnostic/hooks/confirm-record.sh"
 MOVE_TO = "agent-specific/claude/hooks/confirm-record.sh"
-MOVE_PATH = re.compile(r"[A-Za-z0-9_./-]+")
+MOVE_RE = re.compile(r"git mv (/[A-Za-z0-9_./-]*)/" + re.escape(MOVE_FROM) + r" (/[A-Za-z0-9_./-]*)/" + re.escape(MOVE_TO))
 MOVE_LIMIT = 4096
 READ_LIMIT = 100000
 mv_paths = None
@@ -85,52 +85,35 @@ def move_within(path, root):
     return path == root or path.startswith(root.rstrip("/") + "/")
 
 def move_paths(text):
-    if len(text) > MOVE_LIMIT or ".." in text:
+    if len(text) > MOVE_LIMIT:
         return None
-    words = text.split(" ")
-    folder = None
-    if len(words) == 4 and words[:2] == ["git", "mv"]:
-        src, dst = words[2], words[3]
-    elif len(words) == 6 and words[:2] == ["git", "-C"] and words[3] == "mv":
-        folder, src, dst = words[2], words[4], words[5]
-    else:
+    m = MOVE_RE.fullmatch(text)
+    if m is None or m.group(1) != m.group(2):
         return None
-    if not all(MOVE_PATH.fullmatch(p) for p in [src, dst] + ([folder] if folder else [])):
+    top = m.group(1)
+    if vcwd is None or top != posixpath.normpath(top) or os.path.realpath(top) != top:
         return None
-    base = vcwd
-    if folder:
-        base = folder if folder[0] == "/" else (posixpath.join(vcwd, folder) if vcwd else None)
-    if base is None:
+    src_abs = top + "/" + MOVE_FROM
+    dst_abs = top + "/" + MOVE_TO
+    if os.path.lexists(dst_abs) or os.path.realpath(src_abs) != src_abs:
         return None
-    src_abs = posixpath.normpath(posixpath.join(base, src))
-    dst_abs = posixpath.normpath(posixpath.join(base, dst))
-    if os.path.lexists(dst_abs):
+    dst_dir = posixpath.dirname(dst_abs)
+    if not os.path.isfile(src_abs) or os.path.realpath(dst_dir) != dst_dir or not os.path.isdir(dst_dir):
         return None
-    src_real = os.path.realpath(src_abs)
-    dst_dir = os.path.realpath(posixpath.dirname(dst_abs))
-    dst_real = posixpath.join(dst_dir, posixpath.basename(dst_abs))
-    base_real = os.path.realpath(base)
-    if src_real != src_abs or dst_dir != posixpath.dirname(dst_abs):
-        return None
-    if not os.path.isfile(src_real) or not os.path.isdir(dst_dir):
-        return None
-    top = os.path.realpath(git_out(posixpath.dirname(src_real), "rev-parse", "--show-toplevel"))
-    for folder_real in (dst_dir, base_real):
-        if os.path.realpath(git_out(folder_real, "rev-parse", "--show-toplevel")) != top:
+    for folder in (dst_dir, os.path.realpath(vcwd)):
+        if os.path.realpath(git_out(folder, "rev-parse", "--show-toplevel")) != top:
             return None
-    if posixpath.relpath(src_real, top) != MOVE_FROM or posixpath.relpath(dst_real, top) != MOVE_TO:
+    if any(c in (".artifacts", "confirmations") for c in top.split("/")):
         return None
-    for p in (src_abs, dst_abs, src_real, dst_real, top, base_real):
-        if any(c in (".artifacts", "confirmations") for c in p.split("/")):
-            return None
-    home = os.path.realpath(os.path.expanduser("~"))
-    for sub in (".claude", ".gemini"):
-        for root in (home + "/" + sub, os.path.realpath(home + "/" + sub)):
-            if move_within(top, root):
-                return None
-    if git_out(top, "ls-files", "--error-unmatch", "--", posixpath.relpath(src_real, top)) is None:
+    homes = {os.path.expanduser("~"), pwd.getpwuid(os.getuid()).pw_dir}
+    for home in homes:
+        for sub in (".claude", ".gemini"):
+            for root in (home + "/" + sub, os.path.realpath(home + "/" + sub)):
+                if move_within(top, root):
+                    return None
+    if git_out(top, "ls-files", "--error-unmatch", "--", MOVE_FROM) is None:
         return None
-    return (src_abs, dst_abs, src_real, dst_real)
+    return (src_abs, dst_abs)
 
 def move_allowed(text):
     global mv_paths

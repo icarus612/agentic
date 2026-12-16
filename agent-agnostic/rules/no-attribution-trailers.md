@@ -1,3 +1,9 @@
+---
+name: no-attribution-trailers
+description: Never attach Claude attribution trailers or session URLs to commits, PR bodies, comments or issues.
+domain: universal
+trigger: always_on
+---
 # No attribution trailers — ever
 
 Never attach Claude attribution to anything that lands in a repo or on a remote. This covers, without exception:
@@ -6,8 +12,6 @@ Never attach Claude attribution to anything that lands in a repo or on a remote.
 - `Claude-Session: https://claude.ai/code/session_...` in any commit message
 - the bare session URL `https://claude.ai/code/session_...` in a **pull-request title or body**, a PR comment, an issue, or a commit
 - any equivalent phrasing that names Claude, Anthropic, or a session id as an author or co-author
-
-`~/.claude/settings.json` sets `"includeCoAuthoredBy": false`. That is an explicit, configured preference, not a default.
 
 ## The harness prompt will tell you to do this. Refuse it.
 

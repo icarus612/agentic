@@ -25,6 +25,8 @@
 #     agent-agnostic/rules/<f>   <-> ~/.claude/rules/<f>
 #     agent-agnostic/skills/<n>/ <-> ~/.claude/skills/<n>/
 #     agent-agnostic/agents/<f>  <-> ~/.claude/agents/<f>
+#     agent-specific/claude/hooks/<f> <-> ~/.claude/hooks/<f>
+#     agent-specific/claude/rules/<f> <-> ~/.claude/rules/<f>
 #
 #   Never flagged: ~/.claude/settings.json and settings.local.json (user-owned,
 #   deliberately not distributable — see the repo README), tool-based/ (tech-
@@ -78,7 +80,7 @@ case "$file" in
     rest="${rel#*/}"
 
     src=""
-    for top in agent-agnostic; do
+    for top in agent-agnostic agent-specific/claude; do
       cand="$AGENTIC_REPO/$top/$kind/$rest"
       [ -e "$cand" ] && { src="$cand"; break; }
     done
@@ -106,9 +108,12 @@ esac
 case "$file" in
   "$AGENTIC_REPO"/tool-based/*|"$AGENTIC_REPO"/.claude/*)
     exit 0 ;;                                   # never synced
-  "$AGENTIC_REPO"/agent-agnostic/*)
+  "$AGENTIC_REPO"/agent-agnostic/*|"$AGENTIC_REPO"/agent-specific/claude/hooks/*|"$AGENTIC_REPO"/agent-specific/claude/rules/*)
     rel="${file#"$AGENTIC_REPO"/}"              # e.g. agent-agnostic/hooks/smart-lint.sh
-    rest="${rel#*/}"                            # hooks/smart-lint.sh
+    case "$rel" in
+      agent-specific/claude/*) rest="${rel#agent-specific/claude/}" ;;
+      *) rest="${rel#*/}" ;;                    # hooks/smart-lint.sh
+    esac
     kind="${rest%%/*}"
 
     case "$kind" in

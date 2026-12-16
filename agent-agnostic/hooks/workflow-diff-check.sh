@@ -36,13 +36,14 @@ source "$hookdir/dae-run-detect.sh"
 # find_parent_worktree <start-path>
 # Prints the enclosing dae run parent worktree's path, or returns 1.
 find_parent_worktree() {
-  local dir
+  local dir left=0
   dir=$(realpath -m -- "$1" 2>/dev/null) || dir="$1"
   while [ -n "$dir" ]; do
-    if [ "$(dae_worktree_kind "$dir")" = "parent" ] || dae_main_marker "$dir"; then
+    if [ "$(dae_worktree_kind "$dir")" = "parent" ] || { [ "$left" = 0 ] && dae_main_marker "$dir"; }; then
       printf '%s\n' "$dir"
       return 0
     fi
+    dae_linked_worktree "$dir" && left=1
     [ "$dir" = "/" ] && break
     dir=$(dirname -- "$dir")
   done

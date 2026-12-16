@@ -1,3 +1,8 @@
+---
+name: python-data-structs
+description: "Use when defining Python data structures: dataclasses for internal data, pydantic models for data crossing an API boundary."
+domain: python
+---
 # Goal
 Define data structures using modern Python 3.10+ standards.
 
