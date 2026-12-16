@@ -18,6 +18,14 @@ Both (Recommended)
 
 approve
 
+**12-16-26 - appended, mid-build, PR #9 merged early**
+
+I accidentally just merged it pr#9 so you will need to make a new pr. Whats the problem?
+
+**12-16-26 - appended, mid-build, answer to opening a new draft PR**
+
+Approve
+
 ## Specs
 
 "Item n" is the numbering of the audit answer the user had read when asking for "all of this".
@@ -31,7 +39,7 @@ approve
 | S5 | Item 3. A registered Antigravity worker keeps its role whichever folder its session sits in: a shell write from its lane into the parent's product files is denied before it runs, including when the command reaches the lane with `cd <lane> && ...`, and its own lane writes still work. | `open` |
 | S6 | Item 4. `ts-async-errors`, `python-data-structs`, `go-table-tests` and `godot-safe-signals` have valid skill frontmatter (`name` and `description`). | `open` |
 | S7 | Item 5. After this PR, an outdated installed `sync-install.sh` hands over to the repo copy, and a range sync installs any source file the install is missing, so a range sync can no longer leave either tool without its guards. The one landing that still starts from the old copy has a written, rehearsed recovery. | `open` |
-| S8 | Item 6. One full live `/dae` build runs on Antigravity from this branch before merge, through plan, build, the review gates and `push-pr`, and its result is recorded. | `open` |
+| S8 | Item 6. One full live `/dae` build runs on Antigravity from this branch before PR #16 merges, through plan, build, the review gates and `push-pr`, and its result is recorded. | `open` |
 | S9 | Item 7. The five Claude-only hooks live in `agent-specific/claude/hooks/`, not `agent-agnostic/hooks/`. A Claude sync installs all five at the same `~/.claude/hooks/` paths as today, and an Antigravity sync installs none of them. | `open` |
 | S10 | Item 8. Tests, docs, repo guides and Antigravity's `hooks.json` name the new locations, and no reference to an old path is left outside history. | `open` |
 | S11 | Item 9. Shared rules, skills and agents use neutral terms for tool names, and each tool has one translation file that defines every term. Install paths keep their `~/.claude/...` text, so every command on Claude's permission list is still written exactly as listed, and Antigravity's file translates the paths. | `open` |
@@ -41,8 +49,8 @@ approve
 | S15 | Item 12. A chat-only run's marker in the main checkout never blocks a lane's writes, and the run removes its own marker when it ends. Guards for real runs deny everything they deny today. | `open` |
 | S16 | Item 13. A chat-only run can use the Write tool inside its own notes folder while the checkout is on `main`. Every other write on `main` stays denied. | `open` |
 | S17 | Claude Code does not regress: every Claude hook still installs and is wired, `agent-specific/claude/settings.json` is unchanged, and each changed shared guard passes its existing suite plus new Claude-payload cases. | `open` |
-| S18 | All of this lands on branch `feature/antigravity-port` in PR #9, with no new PR. | `open` |
-| S19 | Needed to move one hook for item 7 and to run the tests for items 2, 3, 7, 11 and 12. `lane-artifact-shell-guard.sh` allows a plain `git mv` of the repo's own copy of the confirmation recorder, and still denies everything else it denies today, including any shell write to a real confirmation record, run file, lane binding or installed recorder hook. The blocked repo tests run only through `tests/run-isolated.sh`, at the SHA-256 the user approved. Its own test shows that a test inside cannot write the checkout, the shared `.git`, or a file or socket the caller left open, and can reach no outside socket, network or process. | `open` |
+| S18 | All of this lands from branch `feature/antigravity-port`: the part already merged in PR #9 (`c84e0c5`), and everything else in one follow-up PR, #16. | `open` |
+| S19 | Needed to move one hook for item 7 and to run the tests for items 2, 3, 7, 11 and 12. `lane-artifact-shell-guard.sh` allows a plain `git mv` of the repo's own copy of the confirmation recorder, and still denies everything else it denies today, including any shell write to a real confirmation record, run file, lane binding or installed recorder hook. The blocked repo tests run only through `tests/run-isolated.sh`, at the SHA-256 the user approved. Its own test shows that a test inside cannot write the checkout, the shared `.git`, or any file or socket the caller left open (number 255 included), and can reach no outside socket, named pipe, network or process. It also cannot read, add or change any key in the caller's user or session keyring, because the runner blocks the kernel's key calls and refuses to start if that block cannot be set up. | `open` |
 
 ## Rounds
 
@@ -56,3 +64,8 @@ approve
 | 12-15-26 | S19 changed after plan review round 3. Old value of its last sentence: "The blocked repo tests run only through `tests/run-isolated.sh`, where a test can change nothing outside its box and can reach no outside socket, network or process." | The box let through files and sockets the caller had left open, and nothing fixed the runner's version. Both are now covered. |
 | 12-15-26 | S13 changed after a further round on 2.1. Old value: "Item 11. `branch-squash-guard.sh` denies a force push, and a direct push to the base, `main` or `dev`, whichever git global options come before `push`. Feature-branch pushes written the same ways stay allowed. Proven with a Claude payload and an Antigravity payload." | A push inside a subshell, substitution, wrapper or `bash -c` also slipped past. |
 | 12-15-26 | Plan review round 4: smaller findings folded into the plan, and D1 recorded as answered. | Passed with 0 blocking. No spec row changed. |
+| 12-16-26 | S18 changed. Old value: "All of this lands on branch `feature/antigravity-port` in PR #9, with no new PR." | PR #9 was merged early by accident. The user approved a new draft PR, #16. |
+| 12-16-26 | S8 changed. Old value of the changed words: "from this branch before merge". | It now names the merge that counts, PR #16. |
+| 12-16-26 | S19 changed after the second cold review of 1.2. Old value of its last sentence: "Its own test shows that a test inside cannot write the checkout, the shared `.git`, or a file or socket the caller left open, and can reach no outside socket, network or process." | The review failed both the guard and the runner. It got out through open file 255, the kernel keyring and a named pipe. |
+| 12-16-26 | S18 changed after plan review round 5. Old value of its last sentence, now removed: "Neither install is synced from `main` until PR #16 has merged." | The user did not ask for this rule. It is the plan's own safety decision, and it stays in the plan. |
+| 12-16-26 | S19 changed after plan review round 5. Old value of its last sentence: "It also cannot read or add keys in the caller's kernel keyring, or the user is told that it can before approving the runner." | A new session keyring would have left the user keyring open. The runner now blocks the key calls themselves. |

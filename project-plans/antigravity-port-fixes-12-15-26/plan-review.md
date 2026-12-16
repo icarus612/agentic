@@ -117,3 +117,64 @@ Round 3 follow-up. Both blockers are fixed in the text: fds above 2 are closed b
 
 - Will the 13 blocked files pass in the box (still untried; 1.3 step 5 and 7.1 show it)?
 - Did the user's earlier yes to D1 happen as D1's first sentence says? Not checkable from the files.
+
+## Round 5 — 12-16-26
+
+```
+verdict: rejected
+next: plan-wrong
+blocking: 2
+non-blocking: 5
+```
+
+Narrow round: only the uncommitted amendment (`git diff HEAD`). Structural: `validate-plan.sh` printed `OK: plan is structurally valid (20 subphases)`. No test was run, nothing synced, pulled, installed, committed or pushed.
+
+Checked and held up:
+- Installed `~/.claude/hooks/sync-install.sh` has the same SHA-256 as the blob at `5b783ea` (11496aa2...), and the installed shell guard starts `ef14d596`, as the plan says. Local `main` is still `5b783ea` and `origin/main` is `c84e0c5` (read with `git rev-parse`).
+- Post-landing sync: the repo copy is a full mirror by default and a range sync takes a plain `git diff --name-status <range>`, so the net change over two squash commits is read correctly, renames and deletes included (the net `5b783ea..c84e0c5` change in the two source folders is 8 added, 5 modified, 1 deleted, 1 renamed). The old installed copy is never run, so its missing mappings do not matter. Starting at `5b783ea` is right and is also what a plain `git pull` then `<old>..<new>` gives, as long as local `main` is never pulled first. Claude and Antigravity both run by default (no flags). Steps 1 to 5 are sound.
+- Ask of record: the two new entries are appended, nothing older changed (`git diff HEAD`). S8 and S18 and S19 each have a Rounds row with the old value.
+
+### Findings
+
+- [blocking] (a) The base ref is never named, and "main" means two different commits. Local `main` is `5b783ea`, `origin/main` is `c84e0c5`. Three tools read it, and they disagree. (i) `verify-run-scope.sh` runs `git diff <base>...HEAD`. I ran it read-only both ways: with `main` it prints 16 `UNCLAIMED` lines (the `agy-*` hooks, `hooks.json`, `statusline.py` and others from the port work before this plan, which no exit report claims); with `origin/main` it prints `OK: all 2 changed files claimed`. So the plan's line "`verify-run-scope.sh` still compares with `main`, because the port work that came before this plan has no exit reports" is true only for `origin/main`, and false for the local `main` that the same plan says must not be pulled. (ii) `review-pr` takes its base from `resolve-config.sh CLAUDE_BASE_BRANCH`, which gives the name `main`, and writes `--base-sha "$(git merge-base <base-ref> <head>)"`. With local `main` that anchor is `5b783ea`. (iii) `push-pr finalize` step 1c runs `base-race-check.sh covers --base origin/main`, which compares the anchor with `merge-base HEAD origin/main` = `c84e0c5`. `5b783ea` is not equal to it, so the result is `NOT-COVERED`, and the race path then faces a window that is all of PR #9. Finalize would refuse. The plan must say: the code and PR gates read the diff `5b783ea..HEAD`, but the recorded anchor (`--base-sha`) and `verify-run-scope.sh` use `origin/main` (merge-base `c84e0c5`), so the claim ledger and the finalize coverage check agree; and it must say that the PR gate does not re-judge the half already on `main` through the ledger, only through the `5b783ea..HEAD` read. Also name the `$BASE` that `push-pr` step 1b passes to `check-diff-hygiene.sh --base` (see (d)).
+- [blocking] (b) 1.2's keyring acceptance can pass while the hole stays open. The plan closes finding 3 of cold review 2 by joining "a new, empty session keyring", and the test puts a throwaway key in "its own new session keyring". I probed this read-only with `keyctl` through Python: after joining a new session keyring, the user keyring (`KEY_SPEC_USER_KEYRING`, id -4) still resolves to the same keyring id as before (279758119 before and after), so a test inside can still reach it. A key in the session keyring only proves the session keyring is hidden. The acceptance must put the throwaway key in the user keyring and check it from inside, or the runner needs a real block (for example a seccomp filter for `keyctl`, `add_key` and `request_key`, which `bwrap 0.6.1` takes through `--seccomp`), or the plan must state now that the keyring stays open and S19's "or the user is told" path is the plan. As written, step 3 of the second rework cannot be shown to work or to fail, which is the problem the review-plan gate exists for. Also, the cold review's own wording does not say which keyring it reached; the fix cannot be chosen until that is repeated from its probe (`guard-review-2/box/launch.py`).
+- [non-blocking] (c) Leftover wording. Line 54 still says "Fix all 13 items from the audit on PR #9". D1's body (the text the user answered) still says "before the merge" and "in this PR"; the added Note says "the merge" now means PR #16, which covers it, but "this PR" in option A has no such cover. Phase 7's title ("Prove it before merge") is fine.
+- [non-blocking] (d) `push-pr` step 1b runs `check-diff-hygiene.sh --base "$BASE" --pr <n>`. With `$BASE` = local `main` that may scan the whole `5b783ea..HEAD` diff, including comment noise already in the half on `main`. I did not run it. The plan should say which ref it gets and what to do with a hit in code that is already merged.
+- [non-blocking] (e) S18 now holds a rule the user never wrote: "Neither install is synced from `main` until PR #16 has merged." The user's words are "make a new pr" and "Approve". It is a sound safety rule, but a spec the ask did not ask for should be marked as the plan's own decision (for example in Rounds, with the reason) or the user should confirm it. Also nothing stops another agent from pulling local `main` first: three `cleanup-merged` agents are listed as active in this session, and the sync range depends on local `main` staying at `5b783ea`. The plan should tell the closeout for PR #16 and any PR #9 closeout not to pull or fast-forward `main`.
+- [non-blocking] (f) 1.2's second rework matches cold review 2 on findings 1, 2, 4, 5 and the cheap hardening (empty word and `is not None`; `255>&-` on the `bwrap` command, canary at 254, 255 and one above; named pipes; H4d to H4l reasons; `GOTOOLCHAIN=local`, `HOME` unset, time limit). Three review items are not carried into 8.1: a trailing `/` on the target, `.//` in paths and an absolute `-C` with no cwd are allowed (same move); the slow-git total over 30 s for a lane agent in the parent worktree. Add them to the known-issues list, or say they are left out on purpose. The "search `/usr` and `/etc` or have 8.1 say they are not searched" choice should be made now, since 8.1 is written from it.
+- [non-blocking] (g) The Antigravity side of "both installs still come from `5b783ea` apart from one file" rests on the plan's own `--check` run of 12-16-26. `--check` refuses in a worktree, so I could not repeat it; I checked the Claude hashes only.
+
+### Open questions
+
+- Which keyring did cold review 2 actually read and write (session, user or thread)? The fix in (b) depends on it.
+- Did the user's "Approve" answer a question that stated the "no sync until PR #16 merges" rule? If so, say where it is recorded.
+- Is the Antigravity install really at `5b783ea` apart from `check-diff-hygiene.sh`? Not checkable from a worktree.
+
+## Round 6 — 12-16-26
+
+```
+verdict: tentative
+next: proceed
+blocking: 0
+non-blocking: 4
+```
+
+Narrow round. `validate-plan.sh`: `OK: plan is structurally valid (20 subphases)`. `plan-lifecycle.sh check` needs a plan directory (it printed its usage for a file path); not re-run, round 2 result stands. Read-only only: no test run, no sync, pull, install, commit or push; lane 6's worktree untouched. Refs read now: HEAD `73c3afe`, `origin/main` `c84e0c5`, local `main` `5b783ea`.
+
+Round 5 blocking, both resolved:
+- (a) Base ref. The new table (plan.md, "Conventions") names a ref per step. I checked it against the scripts. `verify-run-scope.sh` runs `git diff --name-only "$base"...HEAD` on whatever ref it gets, so `origin/main` gives the claimed set (round 5 showed 16 unclaimed with local `main`). `push-pr` finalize 1a and 1c derive `origin/$BASE` themselves, so they already compare with `origin/main` and the anchor `merge-base origin/main HEAD` = `c84e0c5` matches. `check-diff-hygiene.sh --base "$BASE"` (finalize 1b) takes the ref the caller passes, so the table's `origin/main` row is a real override and is stated. I ran the scan read-only against `5b783ea`: it listed only comment-ratio lines on test files (1% to 5%), no attribution hit. A reader can follow the table without guessing which `main` is meant, and line 58 says every command names one or the other.
+- (b) Keyring. The plan now blocks `keyctl`, `add_key` and `request_key` with a seccomp filter (`bwrap --seccomp`), puts one throwaway key in the session keyring and one in the user keyring, and requires a control run without the filter that reaches both keys. That closes both keyrings and can fail: with the filter removed the control must read the keys, with it neither key can be read, added or found. Also covered: 32-bit and x32 calls, `/proc/keys`, and refusal to start when the filter cannot be built.
+
+Round 5 non-blocking: (c) line 54 and the "this PR" in D1 are fixed. (d) fixed in the table. (e) S18's invented sentence is removed, with a Rounds row naming it as the plan's own decision; line 60 tells closeout not to run for PR #9; line 687 has the orchestrator check that local `main` is `5b783ea` before 1.3, 7.1 and closeout. (f) known issues now name the trailing `/` and the 30-second hook limit; I did not find `.//` or the absolute `-C` case by name, see (a) below. (g) still not checkable from a worktree.
+
+### Findings
+
+- [non-blocking] (a) 8.1's known-issues text names the trailing `/` and the 30-second limit but I could not find `.//` in paths or an absolute `-C` with no working directory. Add them or say they are left out on purpose.
+- [non-blocking] (b) The filter is never said to be built by anything. This machine has `libseccomp.so.2` but no Python `seccomp` module (import fails), so the builder must write the BPF bytes itself (struct packing) or call the library through `ctypes`. Say which, in 1.2, because the "unknown processor type" and "filter cannot be built" refusals depend on it. Also the command line shows `--seccomp <filter>`, but `bwrap` takes a file number there, opened after the close-all-above-2 step and closed inside; the text says this in the bullet but the example reads like a path.
+- [non-blocking] (c) Table row 1 says the gates diff `5b783ea..HEAD`, while row 2 takes the anchor from `origin/main`. `review-pr` step 9 says to pass the exact refs step 1 diffed. This is a deliberate departure, so add one sentence saying so, otherwise a review gate may call the mismatch a defect. Related: finalize's hygiene scan with `origin/main` reads only PR #16's diff, so the merged half is checked only by the earlier `5b783ea` scan, which the plan records; say a hit there is fixed in PR #16.
+- [non-blocking] (d) The 32-bit and x32 acceptance ("refused or end the program") needs a way to make such calls from the test (for example `ctypes` with `int 0x80`); a test that cannot make them passes vacuously. Say how it makes them, or that it is skipped with the reason.
+
+### Open questions
+
+- Which keyring did cold review 2 read and write? Still unanswered from its probe, but no longer blocks: the filter closes both.
+- Did the user's "Approve" answer include the no-sync sentence? The caller states it did; plan line 59 records that. Not checkable from the files.
