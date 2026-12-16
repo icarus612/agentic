@@ -111,6 +111,9 @@ else
   pass "builder: verification duty no longer says 'running all tests'"
 fi
 has  "builder: verification duty names affected tests" "$BUILDER" 'running the affected tests'
+hasi "builder: lane skips the production build" "$BUILDER" '(does not run|do not run|never runs?|not run|skips?).{0,40}production build'
+hasi "builder: build runs once on merged parent at integration pass" "$BUILDER" 'build runs once.{0,40}merged parent.{0,40}integration pass'
+hasi "builder: names build-config exception" "$BUILDER" '(unless|except|exception).{0,60}build[- ]config'
 
 # P2 build-dispatch
 has  "dispatch: names test-scope" "$DISPATCH" 'test-scope'
@@ -146,6 +149,10 @@ else
   pass "build: 'ONLY full-suite run' wording removed"
 fi
 no_fullsuite "build: no full-suite instruction" "$BUILD"
+hasi "build: production build run once here on the merged parent" "$BUILD" 'production build, run it once here on the merged parent'
+hasi "build: names production build" "$BUILD" 'production build'
+hasi "build: build runs once" "$BUILD" 'once'
+hasi "build: build runs on merged parent" "$BUILD" 'merged parent'
 
 # P3 diagnose
 has  "diagnose: affected-only integration pass as build.md stage 4" "$DIAG" 'affected-only'

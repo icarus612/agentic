@@ -15,8 +15,9 @@ Shell:
 - Absolute paths or `git -C <dir>`, never `cd X; cmd`.
 - The Bash tool's `timeout` parameter, never a `timeout N` prefix.
 - Monitor, never sleep or until loops.
+- Never wait with a `pgrep -f` loop (`while pgrep -f`, `until ! pgrep -f`), in Monitor too: `pgrep -f` matches the loop's own shell, so it never ends. Wait on a PID or a file, or use `pgrep -x`.
 - No `VAR=...;` preambles.
-- Write/Edit, never `cat >` or `tee`.
+- Change files with Write or Edit only, never `cat >`, `tee`, or in-place `sed -i`, `awk -i`, `perl -i`; the in-place sed and awk forms are denied.
 - A script file in the scratchpad run by path, never `python3 - <<EOF`.
 
 Report back: test files written, which contract items each covers, and any contract ambiguities or gaps you hit. Your final text is the deliverable — keep it factual and compact.

@@ -32,7 +32,19 @@ for f in "$BUILDER" "$CODER" "$CTEST"; do
   check "$n: no VAR=...; preambles" has "$f" "VAR=|preamble"
   check "$n: Write/Edit, never cat > / tee" has_all "$f" "Write" "Edit" "cat >" "tee"
   check "$n: scratchpad script, not python3 - <<EOF" has_all "$f" "scratchpad" "python3" "<<"
+  check "$n: in-place edit flags named" has_all "$f" "sed -i" "awk -i" "perl -i"
+  check "$n: Write and Edit named for file changes" has_all "$f" "Write" "Edit"
+  check "$n: pgrep -f named" has "$f" "pgrep -f"
+  check "$n: wait-loop words while/until named" has_all "$f" "while" "until"
+  check "$n: pgrep -f reason (own shell / never ends)" has "$f" "own shell|never ends|never end"
 done
+
+SCRATCH="$(mktemp -d)"
+trap 'rm -rf "$SCRATCH"' EXIT
+grep -vi -e "pgrep" -e "sed -i" "$BUILDER" > "$SCRATCH/stripped.md"
+check_not "negative control: stripped copy lacks pgrep -f" has "$SCRATCH/stripped.md" "pgrep -f"
+check_not "negative control: stripped copy lacks sed -i" has "$SCRATCH/stripped.md" "sed -i"
+check "positive control: stripped copy still has Monitor" has "$SCRATCH/stripped.md" "Monitor"
 
 check "builder: no git stash for red-run proof" has_all "$BUILDER" "git stash" "red"
 check "builder: stash stack shared" has "$BUILDER" "stash.*shared|shared.*stash"
