@@ -308,6 +308,36 @@ EOF
 XDG_CACHE_HOME="$TMP/cache2" AGY_CONFIRM_NOW="$CONFIRM_NOW" "$CONFIRM" --run-dir "$RUN_SUB" --action push-pr-open-draft --repo owner/repo --branch feature/y --pr none
 check_eq "agy-confirm-check still finds orchestrator approval after subagent tool call" "$?" "0"
 
+WF_REPO="$TMP/wf-repo"
+git init -q -b main "$WF_REPO"
+git -C "$WF_REPO" config user.email "t@example.com"
+git -C "$WF_REPO" config user.name "Test"
+echo "hi" > "$WF_REPO/a.txt"
+git -C "$WF_REPO" add a.txt && git -C "$WF_REPO" commit -q -m "init"
+WF_PARENT="$WF_REPO/.workflows/run1"
+git -C "$WF_REPO" worktree add -q -b feature/run1 "$WF_PARENT"
+mkdir -p "$WF_PARENT/.artifacts/lanes" "$WF_PARENT/.artifacts/notes/l1"
+: > "$WF_PARENT/.artifacts/progress-log.md"
+"$REGISTER" --run-dir "$WF_PARENT/.artifacts" --id "conv-b1" --type "builder" --lane "l1"
+res_note=$(XDG_CACHE_HOME="$TMP/cache3" "$ADAPTER" "$COMMON_HOOKS/scope-writes.sh" <<EOF
+{"hookEventName":"PreToolUse","conversationId":"conv-b1","cwd":"$WF_PARENT","toolCall":{"name":"write_file","args":{"Path":"$WF_PARENT/.artifacts/notes/l1/handoff.md","Content":"ok"}}}
+EOF
+)
+check_eq "e2e adapter + scope-writes allows bound builder write to PR #15 lane notes" "$(printf '%s' "$res_note" | jq -r '.decision')" "allow"
+
+res_note_bad=$(XDG_CACHE_HOME="$TMP/cache3" "$ADAPTER" "$COMMON_HOOKS/scope-writes.sh" <<EOF
+{"hookEventName":"PreToolUse","conversationId":"conv-b1","cwd":"$WF_PARENT","toolCall":{"name":"write_file","args":{"Path":"$WF_PARENT/.artifacts/notes/l2/handoff.md","Content":"nope"}}}
+EOF
+)
+check_eq "e2e adapter + scope-writes denies wrong-lane note write" "$(printf '%s' "$res_note_bad" | jq -r '.decision')" "deny"
+
+echo "dirty" > "$WF_PARENT/a.txt"
+res_ptg=$(XDG_CACHE_HOME="$TMP/cache3" "$ADAPTER" "$COMMON_HOOKS/parent-tree-guard.sh" <<EOF
+{"hookEventName":"PostToolUse","conversationId":"orch-ptg","cwd":"$WF_REPO","toolCall":{"name":"run_command","args":{"CommandLine":"echo x > $WF_PARENT/a.txt"}}}
+EOF
+)
+check_has "e2e adapter + parent-tree-guard triggers PR #15 scan_named_parents on run_command" "$(printf '%s' "$res_ptg" | jq -r '.overwriteResult // ""')" "a.txt"
+
 python3 - "$AGY_DIR/skills/agy-parallel-waves/scripts/committee_wave.py" "$AGY_DIR/skills/agy-parallel-waves/scripts/builder_packet_wave.py" <<'PY'
 import ast, sys
 for p in sys.argv[1:]:

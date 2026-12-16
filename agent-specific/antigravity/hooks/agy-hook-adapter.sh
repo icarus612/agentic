@@ -185,6 +185,14 @@ def main():
     else:
         claude_tool = raw_tool
 
+    target_hook = (
+        os.path.basename(hook_args[0])
+        if os.path.basename(raw_hook) == "guard-run.sh" and hook_args
+        else os.path.basename(raw_hook)
+    )
+    if target_hook == "parent-tree-guard.sh" and claude_tool == "run_command":
+        claude_tool = "Bash"
+
     raw_args = tool_call.get("args")
     if not isinstance(raw_args, dict):
         raw_args = tool_call.get("arguments")
