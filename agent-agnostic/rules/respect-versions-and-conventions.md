@@ -2,6 +2,7 @@
 name: respect-versions-and-conventions
 description: Use idioms correct for the installed major version; treat project conventions as hard constraints.
 domain: universal
+trigger: always_on
 ---
 
 # Respect major versions and conventions

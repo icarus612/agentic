@@ -2,6 +2,7 @@
 name: test-scope
 description: Run only the tests a change reaches; the full suite belongs to CI at the merge into main, never to a dae stage.
 domain: universal
+trigger: always_on
 ---
 
 # Test scope

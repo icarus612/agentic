@@ -18,7 +18,7 @@ APPROVE_ANSWERS = {
 
 
 def refuse(msg):
-    sys.stderr.write("agy-confirm-check: refused: " + msg + "\n")
+    sys.stderr.write("confirm-check: refused: " + msg + "\n")
     sys.exit(1)
 
 

@@ -2249,6 +2249,94 @@ case77() {
 }
 case77
 
+export HOME="$(new_scratch)"
+
+add_main_marker() {
+  mkdir -p "$1/.artifacts"
+  printf 'chat marker\n' >"$1/.artifacts/progress-log.md"
+}
+
+case78() {
+  local m container pair parent child
+  for m in 0 1; do
+    pair=$(new_lane_root_pair)
+    parent="${pair% *}"
+    child="${pair#* }"
+    container="${parent%/.workflows/run}"
+    [ "$m" = 1 ] && add_main_marker "$container"
+    printf 'echo dirty main\n' >"$container/agent-agnostic/hooks/some-file.sh"
+    run_guard "$child"
+    if [ "$CODE" -eq 0 ] && ! printf '%s\n' "$ERR" | grep -qF "some-file.sh"; then
+      pass "78 [marker=$m]: lane run reports nothing about the dirty main checkout"
+    else
+      fail "78 [marker=$m]: lane run reports nothing about the dirty main checkout" "code=$CODE err=[$ERR]"
+    fi
+  done
+}
+case78
+
+case79() {
+  local m role pair parent container
+  for m in 0 1; do
+    for role in orchestrator planner builder; do
+      pair=$(new_lane_root_pair)
+      parent="${pair% *}"
+      container="${parent%/.workflows/run}"
+      [ "$m" = 1 ] && add_main_marker "$container"
+      set_agent_type "$parent" "$role"
+      printf 'echo dirty parent\n' >"$parent/agent-agnostic/hooks/some-file.sh"
+      run_guard "$parent"
+      if [ "$CODE" -eq 2 ] && printf '%s\n' "$ERR" | grep -qF "agent-agnostic/hooks/some-file.sh"; then
+        pass "79 [marker=$m role=$role]: dirty product file in a run parent -> exit 2 naming it"
+      else
+        fail "79 [marker=$m role=$role]: dirty product file in a run parent -> exit 2 naming it" "code=$CODE err=[$ERR]"
+      fi
+    done
+  done
+}
+case79
+
+case80() {
+  local wt
+  wt=$(new_parent_worktree)
+  printf 'echo dirty chat\n' >"$wt/agent-agnostic/hooks/some-file.sh"
+  run_guard "$wt/agent-agnostic"
+  if [ "$CODE" -eq 2 ] && printf '%s\n' "$ERR" | grep -qF "agent-agnostic/hooks/some-file.sh"; then
+    pass "80: chat run, marker in main checkout, start inside it -> dirty product file still flagged"
+  else
+    fail "80: chat run, marker in main checkout, start inside it -> dirty product file still flagged" "code=$CODE err=[$ERR]"
+  fi
+}
+case80
+
+case81() {
+  local m pair parent container subsrc
+  for m in 0 1; do
+    pair=$(new_lane_root_pair)
+    parent="${pair% *}"
+    container="${parent%/.workflows/run}"
+    [ "$m" = 1 ] && add_main_marker "$container"
+    subsrc=$(new_scratch)
+    git_init_repo "$subsrc"
+    printf 'x\n' >"$subsrc/f.txt"
+    commit_all "$subsrc" "sub"
+    git -c protocol.file.allow=always -C "$parent" submodule add -q "$subsrc" vendor-sub >/dev/null 2>&1
+    git -C "$parent" commit -q -m "add submodule" >/dev/null 2>&1
+    printf 'echo dirty parent\n' >"$parent/agent-agnostic/hooks/some-file.sh"
+    if [ ! -e "$parent/vendor-sub/.git" ]; then
+      fail "81 [marker=$m]: submodule fixture" "submodule not created"
+      continue
+    fi
+    run_guard "$parent/vendor-sub"
+    if [ "$CODE" -eq 2 ] && printf '%s\n' "$ERR" | grep -qF "agent-agnostic/hooks/some-file.sh"; then
+      pass "81 [marker=$m]: start inside a submodule of a run parent -> parent change still flagged"
+    else
+      fail "81 [marker=$m]: start inside a submodule of a run parent -> parent change still flagged" "code=$CODE err=[$ERR]"
+    fi
+  done
+}
+case81
+
 # ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------

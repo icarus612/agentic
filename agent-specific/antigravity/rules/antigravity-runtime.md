@@ -1,7 +1,8 @@
 ---
 name: antigravity-runtime
 description: Antigravity-only runtime mapping for universal skills, dae worker subagents, worktrees, and push-pr confirmations.
-domain: universal
+domain: antigravity
+trigger: always_on
 ---
 
 # Antigravity Runtime Mapping
@@ -22,7 +23,25 @@ When executing skills or agents written with Claude Code terminology on Antigrav
 - `~/.claude/hooks/` → `~/.gemini/config/hooks/`
 - `~/.claude/agents/` → `~/.gemini/config/agents/`
 - `~/.claude/skills/` → `~/.gemini/config/skills/`
-- Bare `mark-spec.sh` (e.g. in `pixel-art`) → `~/.gemini/config/hooks/mark-spec.sh`; use `BypassSandbox: true` only for the first-run `go install` of private tools.
+- Bare `mark-spec.sh` (e.g. in `pixel-art`) → `~/.gemini/config/hooks/mark-spec.sh`.
+
+## Running Hook Scripts
+
+The `run_command` sandbox cannot see `~/.gemini/config/hooks/` (exit 127, "No such file or directory").
+
+1. Run every script under `~/.gemini/config/hooks/` with `run_command` and `BypassSandbox: true`, one script per call, the script as the first word, and nothing chained, piped or substituted into that call. This option is for these installed scripts only; some ask first.
+2. If a required script cannot be run, stop and report it. Never write by hand a file that a script writes (a verdict round, a progress log, a spec status), and never report a review as done unless `validate-report.sh` passed.
+3. A forked skill's launch prompt must carry points 1 and 2, because the worker does the running.
+4. The first-run `go install` of private tools (the `pixel-art` skill) is the one other command that also needs `BypassSandbox: true`; it asks first.
+
+## Shared Terms
+
+- the question wizard → `ask_question`
+- spawn the `<name>` agent → `define_subagent`, then `invoke_subagent`, then register it
+- spawn ... in the background → `invoke_subagent`, which returns the `conversationId` while the worker keeps running; no extra option
+- message the agent → `send_message`
+- stop the agent → `manage_subagents`
+- invoke the `<name>` skill → a fresh subagent if it says `context: fork`, else read its `SKILL.md`
 
 ## Bootstrapping `dae` Worker Agents
 
@@ -38,9 +57,23 @@ Antigravity does not auto-discover `~/.gemini/config/agents/*.md`. Before invoki
    ```sh
    ~/.gemini/config/hooks/agy-agent-register.sh --run-dir <abs-run-dir> --id <conversationId> --type <role> [--lane l<n>]
    ```
-   Pass `--lane l<n>` for every `builder` so `lane-bind.sh` binds `lanes/l<n>.agent`.
+   Run it with `run_command` and `BypassSandbox: true`. Pass `--lane l<n>` for every `builder` so `lane-bind.sh` binds `lanes/l<n>.agent`.
 4. For `committee` fan-out or a `builder`'s parallel `coder` ‖ `contract-tester` packet wave, prefer the `agy-parallel-waves` skill (`run_workflow` scripts).
+
+## Skills marked `context: fork`
+
+Do not read these skills in your own session. Launch a subagent with `Workspace: "inherit"` whose prompt gives the skill's path, the arguments and the report path; wait for it; read only its result. A guard denies the read in the main session.
+
+- `review-plan`
+- `review-code`
+- `review-pr`
+- `review-race`
+- `explore`
+- `push-pr`
+- `comment-pr`
+- `cleanup-merged`
+- `init-workspace`
 
 ## `push-pr` Confirmation Verification
 
-In `push-pr --stage open-draft` and `--stage finalize`, replace `confirm-check.sh` with `~/.gemini/config/hooks/agy-confirm-check.sh` using the same flags (`--run-dir`, `--action`, `--repo`, `--branch`, `--pr`, `--consume`). It verifies the user's `ask_question` approval directly against Antigravity's `transcript.jsonl`.
+`confirm-check.sh` verifies the user's `ask_question` approval directly against Antigravity's `transcript.jsonl`.

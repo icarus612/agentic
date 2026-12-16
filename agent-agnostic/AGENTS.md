@@ -126,16 +126,6 @@ state store; worktree/branch state needs no context of its own); a builder-lane
 wave-barrier dispatch (event-driven `(after:)` scheduling replaced it — a
 dependent lane launches the moment its edge ticks).
 
-## `settings/` — the user-level Claude Code settings
-
-`settings.json` is the versioned source of `~/.claude/settings.json`:
-permission allow/ask/deny lists, hook wiring, model choice, and UI flags —
-never secrets (API keys and tokens do not belong here). `sync-install.sh`
-installs it like any other universal unit. It is the one unit whose INSTALL
-side also mutates legitimately (Claude Code appends "always allow" grants to
-the live file); `sync-install.sh --check` flags that drift so accepted grants
-get folded back into this copy before the next push.
-
 ## `hooks/`
 
 Two kinds live here, both installing to the same `~/.claude/hooks/` — the
@@ -146,13 +136,11 @@ is exactly why they now share one directory and one list.
 **Wired** — fire automatically via `settings.json` or an agent's `hooks:`
 frontmatter (never a skill's — Claude Code has no such feature for skills), never invoked by name: `smart-lint.sh` and `smart-test.sh`
 (language-aware, blocking on failure, apply to every session), `ntfy-notifier.sh`,
-`claude-install-drift.sh` (`PostToolUse` on `Write|Edit|MultiEdit`, same
-matcher as `smart-lint.sh`/`smart-test.sh`; warns when the `~/.claude` install
-has drifted from this repo's own source), `worktree-reminder.sh` (a
+`worktree-reminder.sh` (a
 `SessionStart` hook that reminds ANY session — not just an orchestrator-driven
 one — to isolate file changes in a worktree and route pushes/PR reviews
 through `push-pr`/`review-pr` instead of raw `git`/`gh` commands),
-`prose-question-guard.sh` (`Stop`, wired globally in `settings.json` beside the other `Stop` hooks; blocks a turn that ends on a prose question instead of `AskUserQuestion`, capped at one re-ask by `stop_hook_active`), `workflow-diff-check.sh` (`Stop`, wired globally in `settings.json`;
+`workflow-diff-check.sh` (`Stop`, wired globally in `settings.json`;
 self-scoped to a dae run's own parent worktree via the same `.artifacts/progress-log.md` marker
 walk as its neighbors below — inert everywhere else, including inside a lane child, so builders
 check per lane instead), `scope-writes.sh` (`PreToolUse` on `Write|Edit|MultiEdit|NotebookEdit`;
@@ -183,6 +171,18 @@ never ended, i.e. was killed by its timeout and failed open), and
 `plan-gate-warning.sh` (`PreToolUse` on `AskUserQuestion` — prints a warning
 at the plan gate when the plan edits guard hooks; never blocks). Configured by
 `CLAUDE_HOOKS_*` env vars — see [`hooks/README.md`](hooks/README.md).
+
+**Claude-only hooks** live in `../agent-specific/claude/hooks/`, not here, because
+each reads Claude Code's own hook payload or `~/.claude` paths: `claude-install-drift.sh`
+(`PostToolUse` on `Write|Edit|MultiEdit`, same matcher as `smart-lint.sh`/`smart-test.sh`;
+warns when the `~/.claude` install has drifted from this repo's own source),
+`prose-question-guard.sh` (`Stop`, wired globally in `settings.json` beside the other `Stop` hooks;
+blocks a turn that ends on a prose question instead of `AskUserQuestion`, capped at one re-ask
+by `stop_hook_active`), `confirm-record.sh` and `confirm-check.sh` (the confirmation record
+`push-pr` requires), and `lane-bind-on-launch.sh` (binds a builder to its lane at launch).
+Antigravity has its own hooks in `../agent-specific/antigravity/hooks/`. A new hook that needs
+a single tool's payload or paths goes in that tool's folder; only a hook that runs unchanged on
+both tools belongs here.
 
 **Helpers** — invoked explicitly, never wired: `workflow-setup.sh` (worktrees:
 `--type feature|bug|hotfix|docs|sync`, `--parent` for builder child worktrees,

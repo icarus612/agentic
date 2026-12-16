@@ -36,7 +36,7 @@ for human review** step (`SKILL.md`) for the plan gate. Then
 parallel, joined before dispatch.
 
 **3. The conversational loop.** Two event sources, interleaved, the router waits on both:
-- **A user ask** → write `<run-dir>/asks/<n>.md` → SendMessage the warm planner with that path.
+- **A user ask** → write `<run-dir>/asks/<n>.md` → message the warm planner with that path.
   It appends exactly ONE `Phase N` with `N.1..N.k` subphases annotated `(lane N)` to the SAME plan
   file; re-run `validate-plan.sh`; re-gate through `review-plan` only at plan rigor med+; then
   dispatch lane N per `build-dispatch.md`. **One ask = one phase = one lane.** No decomposing an
@@ -51,7 +51,7 @@ against the exit report's file list → merge the child branch into the parent �
 progress-log update through `progress-log.sh` (lane event + each subphase's outcome, per `build-dispatch.md`'s note — the
 plan file itself is untouched here) → `push-pr --stage update`, no conversational confirmation per
 D1 → lane cleanup branching on the push outcome. One addition beyond `build-dispatch.md`:
-SendMessage the planner to annotate that phase's detail blocks with what actually shipped — a
+Message the planner to annotate that phase's detail blocks with what actually shipped — a
 prose annotation, never a syllabus tick; the syllabus itself stays unticked until stage 5's Record,
 same as `build.md`. Then an **offer** —
 explicitly dismissable, never a stage; a declined or ignored offer changes nothing about the run:

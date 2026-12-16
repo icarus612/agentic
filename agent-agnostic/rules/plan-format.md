@@ -2,6 +2,7 @@
 name: plan-format
 description: How plans are named, structured, and moved through their lifecycle — dated feature-slug markdown files with a required subphase syllabus, lane/dependency annotations, required sections, self-contained, proposals → per-plan directory → completed.
 domain: universal
+trigger: always_on
 ---
 
 # Plan format

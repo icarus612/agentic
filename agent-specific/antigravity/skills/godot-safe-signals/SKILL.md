@@ -1,3 +1,8 @@
+---
+name: godot-safe-signals
+description: Use when connecting or declaring signals in GDScript for Godot 4.
+domain: godot
+---
 # Goal
 Connect signals safely in GDScript to prevent runtime crashes.
 

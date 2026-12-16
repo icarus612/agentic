@@ -52,14 +52,20 @@ agentic/
 │   ├── hooks/                 #   smart-lint, smart-test, ntfy, … (settings.json-wired),
 │   │                          #   plus workflow-setup.sh, resolve-config.sh, resolve-type.sh,
 │   │                          #   resolve-anchor.sh, sync-install.sh, scope-writes.sh,
-│   │                          #   lane-bind.sh, lane-bind-on-launch.sh, lane-artifact-shell-guard.sh,
-│   │                          #   builder-launch-guard.sh, confirm-record.sh, confirm-check.sh,
+│   │                          #   lane-bind.sh, lane-artifact-shell-guard.sh,
+│   │                          #   builder-launch-guard.sh,
 │   │                          #   guard-run.sh, guard-audit.sh, plan-gate-warning.sh,
 │   │                          #   dae-run-detect.sh (sourced),
 │   │                          #   mark-syllabus.sh, mark-spec.sh, verify-scope.sh, plan-lifecycle.sh, …
-│   ├── agents/                #   planner.md (+ planner/plan-*.md), builder.md, coder.md,
-│   │                          #   contract-tester.md, committee.md
-│   └── settings/              #   settings.json — versioned source of ~/.claude/settings.json
+│   └── agents/                #   planner.md (+ planner/plan-*.md), builder.md, coder.md,
+│                              #   contract-tester.md, committee.md
+├── agent-specific/            # bound to ONE agent tool
+│   ├── claude/                #   settings.json — versioned source of ~/.claude/settings.json
+│   │   ├── hooks/             #   Claude-only: claude-install-drift.sh, confirm-check.sh,
+│   │   │                      #   confirm-record.sh, lane-bind-on-launch.sh, prose-question-guard.sh
+│   │   └── rules/             #   claude-runtime.md (translation file)
+│   └── antigravity/           #   hooks.json, hooks/ (agy-*.sh and its own confirm-check.sh),
+│                              #   rules/ (antigravity-runtime.md), skills/ — see antigravity-port.md
 ├── tool-based/                # the tech layers                 (domain: <tech>)
 │   ├── AGENTS.md
 │   └── <tech>/                #   svelte, tailwind, typescript, django, godot, confluence, medusa
@@ -68,7 +74,7 @@ agentic/
 │       └── skills/
 ├── .github/                   # publish-docs.yml — canonical; post-merge docs→Confluence publish (no-op here)
 ├── scripts/                   # publish-docs.yml — SYMLINK into .github/workflows/, not the reverse (see README.md)
-├── tests/                     # contract tests (13 suites) for the lifecycle + scope-verification scripts
+├── tests/                     # contract tests (82 `*.test.sh` files), plus `run-isolated.sh`, the sealed runner
 └── docs/                      # meta-docs about the repo (this tree)
 ```
 
@@ -179,12 +185,13 @@ off to" or "is composed with."
   that no-ops in this repo, since this repo configures no publish target;
   it ships as a working, copyable reference for consuming projects. Still
   no build system, license, `CONTRIBUTING.md`, or `CHANGELOG`. `tests/`
-  holds 13 contract-test suites for the lifecycle + scope-verification
-  scripts — still no test framework or runner beyond that.
+  holds 82 contract-test files (plain Bash) — no test framework. The one runner is
+  `tests/run-isolated.sh`, a sealed runner for the 13 files the live shell guard
+  refuses to run plainly (see [`antigravity-port.md`](antigravity-port.md)).
 
 ## Wizard-only questions and Caveman
 
-- **`ask-via-wizard` + `prose-question-guard.sh`.** The universal rule says questions go through the AskUserQuestion wizard. The `Stop` hook (registered under `Stop` only, not `SubagentStop`) exits 2 once when the turn's final message ends on a prose question, quoting it and telling the agent to re-ask via the wizard. It ignores code spans and fences, quoted text, rhetorical or structural question marks, and turns that called AskUserQuestion. It exits 0 when `stop_hook_active` is true and fails open on any unreadable input.
+- **`ask-via-wizard` + `prose-question-guard.sh`** (a Claude-only hook, in `agent-specific/claude/hooks/`, installed flat to `~/.claude/hooks/`). The universal rule says questions go through the AskUserQuestion wizard. The `Stop` hook (registered under `Stop` only, not `SubagentStop`) exits 2 once when the turn's final message ends on a prose question, quoting it and telling the agent to re-ask via the wizard. It ignores code spans and fences, quoted text, rhetorical or structural question marks, and turns that called AskUserQuestion. It exits 0 when `stop_hook_active` is true and fails open on any unreadable input.
 - **`install-caveman.sh`.** A helper in `agent-agnostic/hooks/`, called by `sync-install.sh` on the Claude target and never wired. Skip it with `--no-caveman`; it never runs under `--check` or `--home`. It installs the `caveman` CLI with `pnpm add -g @caveman-ai/cli@latest` when missing (needs Node 22.13+ and pnpm with a global bin dir), then runs `caveman setup --yes --skip routing --agents none`. Agents stay **unwired**: nothing lands in `~/.claude/settings.json` (no `ANTHROPIC_BASE_URL`, no caveman hook), so Remote Control keeps working and the proxy runs only when the user starts `caveman claude`. Telemetry is off, verified as `state: off` with `source: config`. Cloud routing is off. The first run needs network and downloads 7 signed binaries, about 215 MB, into `~/.caveman/bin`. Later runs are no-ops. Upgrades are manual.
 - **Vendored voice skills.** `caveman`, `ultracave` and `megacave` under `agent-agnostic/skills/`, from Caveman v5.1.0, commit `35c0b3066f039a5e49f07faec2585270da15e37f` (the tag object is `10715b5f...`). Each dir carries `UPSTREAM` (per-file hashes), `LICENSE` and `NOTICE`. `.gitattributes` marks them `linguist-vendored`. Re-pinning is a new run.
 - **`caveman-activate`.** An always-on rule (`agent-agnostic/rules/`) giving terse replies in every session; `/caveman off` turns it off for one session.

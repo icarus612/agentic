@@ -32,13 +32,14 @@ expect_fail() {
 }
 
 sf1() {
-  local f="$1" l1 l2 l3 l4 l5
-  { IFS= read -r l1; IFS= read -r l2; IFS= read -r l3; IFS= read -r l4; IFS= read -r l5; } <"$f"
+  local f="$1" l1 l2 l3 l4 l5 l6
+  { IFS= read -r l1; IFS= read -r l2; IFS= read -r l3; IFS= read -r l4; IFS= read -r l5; IFS= read -r l6; } <"$f"
   [ "$l1" = "---" ] || { echo "SF1 line1: $l1"; return 1; }
   [ "$l2" = "name: spec-format" ] || { echo "SF1 line2: $l2"; return 1; }
   case "$l3" in "description: "*) ;; *) echo "SF1 line3: $l3"; return 1 ;; esac
   [ "$l4" = "domain: universal" ] || { echo "SF1 line4: $l4"; return 1; }
-  [ "$l5" = "---" ] || { echo "SF1 line5: $l5"; return 1; }
+  [ "$l5" = "trigger: always_on" ] || { echo "SF1 line5: $l5"; return 1; }
+  [ "$l6" = "---" ] || { echo "SF1 line6: $l6"; return 1; }
 }
 
 SF2_LITERALS=(

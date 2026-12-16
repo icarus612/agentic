@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
-# Contract tests for the hook-written confirmation recorder and its checker (agent-agnostic/hooks).
+# Contract tests for the hook-written confirmation recorder and its checker (agent-specific/claude/hooks).
 
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-REC="$REPO_ROOT/agent-agnostic/hooks/confirm-record.sh"
-CHK="$REPO_ROOT/agent-agnostic/hooks/confirm-check.sh"
+source "$REPO_ROOT/tests/lib/flat-hooks.sh"
+FLAT=$(flat_hooks claude)
+REC="$FLAT/confirm-record.sh"
+CHK="$FLAT/confirm-check.sh"
 
 TOTAL_PASS=0
 TOTAL_FAIL=0
-SCRATCH_DIRS=()
+SCRATCH_DIRS=("$FLAT")
 SEQ=0
 
 cleanup() {

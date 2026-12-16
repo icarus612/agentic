@@ -671,6 +671,108 @@ case_notes() {
 }
 case_notes
 
+ADAPTER="$REPO_ROOT/agent-specific/antigravity/hooks/agy-hook-adapter.sh"
+
+add_main_marker() {
+  mkdir -p "$1/.artifacts"
+  echo x >"$1/.artifacts/progress-log.md"
+}
+
+run_via_adapter() {
+  local out_f err_f
+  out_f=$(mktemp -p "$SCRATCH_ROOT")
+  err_f=$(mktemp -p "$SCRATCH_ROOT")
+  printf '%s' "$1" | bash "$ADAPTER" "$SCRIPT" >"$out_f" 2>"$err_f"
+  CODE=$?
+  OUT=$(cat "$out_f")
+  ERR=$(cat "$err_f")
+  rm -f "$out_f" "$err_f"
+}
+
+agy_denied() {
+  [ "$CODE" -eq 0 ] && printf '%s\n' "$OUT" | grep -qE '"decision"[[:space:]]*:[[:space:]]*"deny"'
+}
+
+expect_agy_allow() {
+  if agy_denied || [ "$CODE" -ne 0 ]; then
+    fail "$1 -> decision not deny" "code=$CODE out=[$OUT] err=[$ERR]"
+    return 1
+  fi
+  pass "$1 -> exit 0, decision not deny"
+}
+
+expect_agy_deny() {
+  if ! agy_denied; then
+    fail "$1 -> exit 0 with decision deny" "code=$CODE out=[$OUT] err=[$ERR]"
+    return 1
+  fi
+  pass "$1 -> exit 0, decision deny"
+}
+
+agy_payload() {
+  printf '{"toolCall":{"name":"write_to_file","id":"call-1","arguments":{"TargetFile":"%s","Cwd":"%s"}},"cwd":"%s","conversationId":"conv-1"}' "$1" "$2" "$2"
+}
+
+case_marker() {
+  local m main t at
+  for m in 0 1; do
+    fixture "mk$m"
+    main="${PARENT%/.workflows/*}"
+    [ "$m" = 1 ] && add_main_marker "$main"
+    local pl dc lpl ldc
+    pl=$(plans_dir "$PARENT")
+    dc=$(docs_dir "$PARENT")
+    lpl=$(plans_dir "$CHILD")
+    ldc=$(docs_dir "$CHILD")
+
+    for at in "" builder coder contract-tester; do
+      chk "M1 [marker=$m ${at:-none}]: lane product write -> allow" a "$CHILD/src/lane.js" "$at" "$A1" "$CHILD"
+    done
+    chk "M1 [marker=$m builder]: lane docs-shaped path -> deny" d "$ldc/t.md" builder "$A1" "$CHILD"
+    chk "M1 [marker=$m builder]: lane plans-shaped path -> deny" d "$lpl/p-12-14-26/plan.md" builder "$A1" "$CHILD"
+
+    chk "M3 [marker=$m orchestrator]: parent product -> deny" d "$PARENT/src/app.js"
+    chk "M3 [marker=$m orchestrator]: parent plan.md -> deny" d "$pl/m-plan-12-14-26/plan.md"
+    chk "M3 [marker=$m orchestrator]: parent *-review.md -> allow" a "$pl/m-plan-12-14-26/plan-review.md"
+    chk "M3 [marker=$m planner]: parent plans -> allow" a "$pl/m-plan-12-14-26/plan.md" planner
+    chk "M3 [marker=$m planner]: parent product -> deny" d "$PARENT/src/app.js" planner
+    chk "M3 [marker=$m documenter]: parent docs -> allow" a "$dc/t.md" documenter
+    chk "M3 [marker=$m documenter]: parent product -> deny" d "$PARENT/src/app.js" documenter
+    chk "M3 [marker=$m builder]: parent product -> deny" d "$PARENT/src/app.js" builder "$A1"
+
+    run_via_adapter "$(agy_payload "$CHILD/src/agy-lane.js" "$CHILD")"
+    expect_agy_allow "M6 [marker=$m]: Antigravity lane write via adapter"
+    run_via_adapter "$(agy_payload "$PARENT/src/agy-parent.js" "$PARENT")"
+    expect_agy_deny "M6 control [marker=$m]: Antigravity parent product write via adapter"
+  done
+
+  local ch
+  ch=$(new_main_repo)
+  add_main_marker "$ch"
+  chk "M4 [marker=1]: chat run, main-checkout product write, start in main -> deny" d "$ch/src/app.js" "" "" "$ch"
+  chk "M4 [marker=1]: chat run, builder agent_type, start in main -> deny" d "$ch/src/app.js" builder "$A1" "$ch"
+  chk "M4 [marker=1]: chat run, scratch report -> allow" a "$ch/.artifacts/reports/s/report.md" "" "" "$ch"
+
+  for m in 0 1; do
+    fixture "sub$m"
+    main="${PARENT%/.workflows/*}"
+    [ "$m" = 1 ] && add_main_marker "$main"
+    local src
+    src=$(new_main_repo)
+    echo x >"$src/f.txt"
+    git -C "$src" add f.txt
+    git -C "$src" commit -q -m f
+    git -c protocol.file.allow=always -C "$PARENT" submodule add -q "$src" vendor-sub >/dev/null 2>&1
+    if [ ! -e "$PARENT/vendor-sub/.git" ]; then
+      fail "M5 [marker=$m]: submodule fixture" "submodule not created"
+      continue
+    fi
+    chk "M5 [marker=$m]: product write inside submodule of run parent -> deny" d "$PARENT/vendor-sub/f.txt"
+    chk "M5 [marker=$m planner]: product write inside submodule of run parent -> deny" d "$PARENT/vendor-sub/f.txt" planner
+  done
+}
+case_marker
+
 echo "$TOTAL_PASS passed, $TOTAL_FAIL failed"
 if [ "$TOTAL_FAIL" -eq 0 ]; then
   exit 0

@@ -2,6 +2,7 @@
 name: shell-discipline
 description: One command per Bash/run_command call — compound chains are all-or-nothing at the permission gate (one unallowed segment prompts the whole string, and "always allow" on a compound is worthless); never chain cd with git/gh; prefer invocation forms already on the standing allowlist.
 domain: universal
+trigger: always_on
 ---
 
 # Shell discipline
