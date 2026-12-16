@@ -38,11 +38,11 @@ DENY_PREFIX = (
     "git tag -d", "git tag --delete", "git rebase --abort", "git reflog expire",
     "git gc --prune", "git filter-branch", "git reset --mixed HEAD~",
     "git reset --soft HEAD~", "git submodule deinit", "git rm --cached",
-    "git update-ref -d",
+    "git update-ref -d", "sed -i", "sed --in-place", "awk -i", "awk --in-place",
 )
 FIVE = ("rm", "mv", "cp", "mkdir", "touch")
 ASK_PREFIX = (
-    "git push", "sed -i", "sed --in-place", "awk -i", "awk --in-place",
+    "git push",
     "git worktree remove", "git branch -D", "git send-pack", "git http-push",
 )
 PUSHERS = ("push", "send-pack", "http-push")
