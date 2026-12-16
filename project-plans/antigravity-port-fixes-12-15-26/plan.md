@@ -134,12 +134,13 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
 18. **Antigravity already translates the paths.** `antigravity-runtime.md` maps `~/.claude/hooks/`, `~/.claude/agents/` and `~/.claude/skills/` to `~/.gemini/config/`.
 19. **The sync only runs on `main`.** `sync-install.sh` stops on any other branch and in a linked worktree, in every mode.
 20. **Antigravity payloads (seen live in 1.1).** Every payload has `conversationId` and `rootConversationId`. They are equal in the main session. In a worker, the second is the parent's id. The raw worker row was overwritten by a later probe, so this rests on the notes; 4.1 captures it again before anything relies on it. Tools seen: `read_file` (`Path`), `write_file` (`Path`, `Content`, `Overwrite`), `run_command` (`CommandLine`, `WaitMsBeforeAsync`, `toolSummary`, `BypassSandbox`), `invoke_subagent` (`Prompt`, `Role`, `TypeName`) and `send_message` (`Message`, `Recipient`). The adapter already maps the first four and their arguments correctly. It passes `send_message` through unchanged, and no guard needs it.
+21. **Antigravity's own sandbox hides the hooks folder (seen live on 1.5.32, 12-16-26).** A script in `~/.gemini/config/hooks` started through `run_command` fails with exit 127, "No such file or directory". The skills and agents folders stay visible. With the tool's `BypassSandbox: true` option the script runs. Evidence: the transcripts of conversations `56863213` (the review) and `edb391ff` (the worker check) under `~/.cache/dae-agy-live/new/`. `review2.out` and `worker.out` beside that folder hold only the final answers.
 
 ## Stack & MAJOR versions
 
 - Bash 5.1.16 and Python 3.11.7 (`bash --version`, `python3 --version`). The repo has no package manifest.
 - `jq`, already required by `agy-permissions.sh` and `claude-install-drift.sh`.
-- Antigravity CLI 1.5.31 (`agy changelog`).
+- Antigravity CLI 1.5.31 (`agy changelog`) when this was planned; 1.5.32 for the live checks of 12-16-26.
 - `bwrap` 0.6.1 (`bwrap --version`), used only by the sealed test runner in 1.2.
 
 ## Conventions to enforce
@@ -151,6 +152,7 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
 - No old-and-new copies side by side, no compatibility shims.
 - Tests are standalone `tests/<name>.test.sh` files with their own pass/fail counters and `mktemp` fixtures. They pin `HOME` and never touch the real one.
 - Affected tests only (`test-scope`). Minimal comments, tests included. One shell command per call.
+- **Builders do not run test files (decided 12-16-26).** Some of those runs raise permission prompts inside subagents. The orchestrator runs them in the main session and writes the `ran:` lines.
 - **The code and PR gates read `5b783ea..HEAD`,** not only what PR #16 shows on GitHub. PR #9 was merged before this plan's code and PR gates ran, so the part of the work it carried has not passed either. The integration pass picks its affected tests from the same range.
 - **The gate scripts use `origin/main`, not `5b783ea` and not the local `main`.** Pass these in every dispatch, because the skills would otherwise resolve the base to the local `main`:
 
@@ -457,11 +459,13 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
 - **Specs:** S14
 - **Pattern to follow:** the quote-aware splitting in `lane-artifact-shell-guard.sh` (Python `shlex`).
 - **Change:** split the command into its separate commands with quotes respected, including newlines and the inside of `$(...)`, backticks, subshells, and the text given to `bash -c` or `sh -c`. Strip git global options and the wrappers listed in 2.1. Judge each part by the existing lists. The strictest answer wins: deny, then ask, then allow. A command that cannot be split asks. Because `cd <folder> && <command>` is now the normal form (fact 10), follow each `cd`: the rule that allows `rm`, `mv`, `cp`, `mkdir` and `touch` inside a run's worktree is judged from the folder the `cd` leads to. If that folder cannot be worked out, those five ask.
+- **Fix round (lane 3, 12-16-26, from 7.2):** a command with `BypassSandbox: true` runs without asking only when it is a single call to one installed helper script from a fixed list (fact 21). The list names the scripts that the skills and agents call. Every other script in the installed hooks folder asks, including `sync-install.sh`, `guard-run.sh` and `agy-hook-adapter.sh`. The last two run whatever they are given, so they ask without the option too. Any other command with that option asks, unless it is already denied. `git subtree push` and `git lfs push` ask.
 - **Acceptance:**
   - `cd <run worktree> && mkdir x` is allowed from a session on `main`. `cd <folder outside any run> && rm x` asks from a session inside a run's worktree. `cd <run worktree> && git status` is allowed.
   - Every form in `tests/lib/git-push-forms.tsv`, including the subshell, wrapper and `bash -c` forms, asks for a feature push and denies a force push.
   - `cd X && git push` and `git -C X push` ask. `git -C X config a b` is denied, as `git config` is today.
   - Still allowed without a prompt: `git status | head -3`, `git log --oneline`, `git commit -m "a; b && c"`.
+  - With `BypassSandbox: true`, each installed script on the fixed list is allowed. The same script joined to a second command asks, and so do `git status`, `sync-install.sh` and an installed script that is not on the list. `guard-run.sh` and `agy-hook-adapter.sh` ask with or without the option. `git subtree push` and `git lfs push` ask with or without the option.
   - Every existing case passes.
 - **Expected side effect:** `cd X && <unlisted command>` now asks. Today the leading `cd` lets anything through.
 - **Test oracle:** `new contract tests`.
@@ -477,7 +481,9 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
   - "Installed" means under `~/.gemini/config/skills/` or a project's `.agents/skills/`. Reading this repo's own source copy stays allowed, so the skills can still be edited.
   - Wire it for `read_file`, `view_file` and `run_command`. For a shell command it denies any command that names such a file, after following a leading `cd`, so `cat` is covered as well as `read_file`.
   - **Limit, to state in the runtime rule's docs page (8.1):** it does not catch a shell path built from a variable or a wildcard, or a script that opens the file. The written rule covers those.
+  - **Fix round (lane 3, 12-16-26, from 7.2):** the runtime rule says to run installed hook scripts with `BypassSandbox: true`, one per call (fact 21). If a script cannot run, stop and say so. Never hand-write a file that a script writes.
 - **Acceptance:**
+  - The runtime rule holds both instructions from the fix round, checked by a test.
   - The main session reading an installed `review-code/SKILL.md` is denied with launch instructions, before and after it has launched a worker. It is denied through `read_file`, `cat <full path>`, `cat ~/...`, and `cd <skill folder> && cat SKILL.md`.
   - A worker reading the same file in each of those ways is allowed. A normal skill is allowed for both, and so is the repo's source copy. A payload without `rootConversationId` is allowed.
   - The worker cases use the payload captured in 4.1.
@@ -611,6 +617,7 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
      - the old copy from `5b783ea`, in full mode, followed by the same repeat and check.
   3. Compare the rehearsed Claude install with one made from `5b783ea`. List every difference and match each to a subphase.
 - **Acceptance:** all affected tests pass. The repo-copy landing is clean the first time. The recovery is clean for both old-copy cases, or the Post-landing text is corrected to what did work. No unexplained Claude difference.
+- **Step 2 result (12-16-26, at `16f8ec3`):** the repo copy in range mode is clean the first time for both tools. The old copy in range mode is clean after the repeat. The old copy in full mode is not clean after the repeat: it leaves `agy-hook-adapter.sh` and `agy-permissions.sh` in the Claude install, and the moved Claude-only hooks in the Antigravity one. The Post-landing text is corrected for that case.
 - **Test oracle:** `existing suite`.
 
 ### 7.2: Short live Antigravity checks
@@ -622,8 +629,9 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
   - No "Invalid rule trigger" and no skill parse failure. Both lines appear in a control run on the old files.
   - The session answers a question that only a global rule answers, and one that only the runtime rule answers.
   - A registered worker is denied a shell write to the parent, and can write its own lane, using `cd <lane> && ...` from a session outside the lane.
-  - A requested `review-plan` runs in a conversation id that is not the orchestrator's.
+  - A requested `review-plan` runs in a conversation id that is not the orchestrator's, and its report passes `validate-report.sh`.
   - No rule was cut down to a file pointer for space. If one was, name it.
+- **Result so far (12-16-26, agy 1.5.32, at `16f8ec3`):** rules load. The old install logged 19 invalid triggers and 28 skill parse failures; the new one logged 0 and 0, and no rule was cut to a pointer. The worker check passed. The review ran in its own conversation, but its report failed `validate-report.sh` because of fact 21. Rerun the review check after the fix round in 4.2 and 4.3.
 - **Test oracle:** `existing implementation` (live observation).
 
 ### 7.3: One full live Antigravity build, with the user present
@@ -654,7 +662,6 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
   - Add known issues for C7, C9, the shared files still naming `~/.claude` folders, and whatever 7.3 left open. For the shell guard, record what it does not look inside: a `bwrap` command, a `for` loop, a script run by its path, a script started by another script, and relative paths after `cd ~/...` or `cd` to a variable. An unexpected error in its older code lets the command through, for example a broken-Unicode path after `~`. Its older heredoc search gets slow fast: the review measured 4.4 seconds for 96 KB of repeated heredoc openers. By that trend, about 300 KB would pass the hook's 30-second limit and be let through. Also record that it now refuses even read-only commands over 100,000 characters that name the recorder. For a lane agent, slow git calls could together pass the 30-second limit. That would let through only the same move, in the run's parent worktree. For the runner, record that a `BASH_ENV` set by the caller runs outside the box before it starts, that the file could be swapped after the hash check, that its search for sockets and pipes skips folders it cannot read, and that a test may make nested user namespaces, through which no way out was found.
   - For the push guard from 2.1, record what it does not catch: a push run through `xargs`, held in a variable, or hidden in a git or shell alias, a shell function or a script file. Record the limit of the fresh-session guard from 4.3 as well.
   - For `agy-permissions.sh` from 4.2, record that it does not see a push made through `awk`'s `system()`, through another interpreter, or through a git alias set outside the command.
-  - Also record that it does not see `git subtree push` or `git lfs push`. Leave this line out if a rework round fixes them first.
   - Record 7.3's result table.
 - **Acceptance:** every claim matches the code, and no page gives an old path for the five hooks outside the changelog.
 - **Test oracle:** `equivalence check` against the tree. The `documenter` agent does this.
@@ -760,7 +767,7 @@ These need the merged install. Run them only after **PR #16** has merged, from t
   4. Run `--check`. There must be no `STALE` or `MISSING` line for either tool, and no `ORPHAN` line that was not in the saved output. It will not be fully clean: on 12-16-26 it already listed files this repo does not own, under `skills/synced/` and `skills/.trash/`, plus `no-pr-merge-guard.sh` and `no-unrequested-art.md`. Leave those alone.
   5. The five Claude hooks must be in `~/.claude/hooks`.
 
-  If the old copy was run by mistake, steps 3 to 5 are also the recovery. A failure is a new ask.
+  If the old copy was run by mistake with the range, run step 2 again, then steps 3 to 5. Repeating the range command came out clean in rehearsal. If the old copy was run with no range, repeating it does not clean up: it leaves orphans, which `--check` names. Remove those by hand, with the user's yes. A failure is a new ask.
 - **Claude still works (user present).** In a fresh Claude Code session, run `/dae map` on a small question while on `main`. The notes must save with the Write tool and the marker must be gone afterwards. Then, on the next real `/dae` build, confirm that the push approval is recorded, the builder is bound to its lane, and a prose question is caught. A failure is a new ask, and 6.2 can be reverted alone.
 - **Push guard (no user needed).** In a throwaway repo with no remote, `git -C <dir> push --force` must be denied by the installed Claude hook. A failure is a new ask.
 - **Antigravity on the real install (user present).** Start a normal `agy` session. The log must show no "Invalid rule trigger" and no skill parse failure, and the start-up check must report no drift. A failure becomes a known issue.
