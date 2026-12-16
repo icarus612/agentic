@@ -88,7 +88,8 @@ check "turbo-affected-checks has never-add-turbo line" never_add_turbo "$TURBO_R
 check "pnpm-workspace-affected-checks has never-add-turbo line" never_add_turbo "$PNPM_RULE"
 
 unnegated_add_turbo() { grep -iE -- 'add turbo' "$1" | grep -ivE -- 'never'; }
-unnegated_pm() { grep -E -- '(npm|yarn) ' "$1" | grep -ivE -- 'never|not'; }
+PM_RE='(^|[^[:alnum:]_-])(npm|yarn) '
+unnegated_pm() { grep -E -- "$PM_RE" "$1" | grep -ivE -- 'never|not'; }
 
 NEG_CONTROL="$SCRATCH/neg.md"
 printf 'Add turbo to the repo.\nNever add turbo.\nRun npm install.\nUse yarn add foo.\nDo not use npm run.\nNever use yarn here.\n' >"$NEG_CONTROL"
@@ -96,10 +97,13 @@ check "add-turbo control: unnegated detected" unnegated_add_turbo "$NEG_CONTROL"
 check "pm control: unnegated detected" unnegated_pm "$NEG_CONTROL"
 [ "$(unnegated_add_turbo "$NEG_CONTROL" | wc -l)" -eq 1 ] && ok "add-turbo control: negated filtered" || bad "add-turbo control: negated filtered"
 [ "$(unnegated_pm "$NEG_CONTROL" | wc -l)" -eq 2 ] && ok "pm control: negated filtered" || bad "pm control: negated filtered"
+PNPM_CONTROL="$SCRATCH/pnpm.md"
+printf 'pnpm exec turbo run lint\nRun pnpm install.\n' >"$PNPM_CONTROL"
+check "pm control: pnpm lines not flagged" bash -c '! grep -E -- "$2" "$1" | grep -q .' _ "$PNPM_CONTROL" "$PM_RE"
 
 for f in "${NEW_RULES[@]}"; do
   check "$(rel "$f") has no unnegated 'add turbo'" bash -c '! { test -f "$1" && grep -iE -- "add turbo" "$1" | grep -ivE -- "never" | grep -q .; } || test ! -f "$1"' _ "$f"
-  check "$(rel "$f") has no unnegated npm/yarn use" bash -c '! { test -f "$1" && grep -E -- "(npm|yarn) " "$1" | grep -ivE -- "never|not" | grep -q .; } || test ! -f "$1"' _ "$f"
+  check "$(rel "$f") has no unnegated npm/yarn use" bash -c '! { test -f "$1" && grep -E -- "$2" "$1" | grep -ivE -- "never|not" | grep -q .; } || test ! -f "$1"' _ "$f" "$PM_RE"
 done
 
 FORBIDDEN=(
