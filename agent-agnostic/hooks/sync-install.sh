@@ -77,6 +77,10 @@
 #   1 - precondition failed, sync verification failed, or --check found drift
 set -uo pipefail
 
+self=$(readlink -f "${BASH_SOURCE[0]}")
+orig_args=("$@")
+
+{
 err() { echo "sync-install: $*" >&2; exit 1; }
 
 range=""; full=0; check=0; custom_home=""; agy=0; claude=0; no_caveman=0
@@ -108,6 +112,14 @@ common=$(git rev-parse --git-common-dir)
 [ "$gitdir" = "$common" ] || err "inside a linked worktree — sync only from the main checkout"
 branch=$(git rev-parse --abbrev-ref HEAD)
 [ "$branch" = "main" ] || err "on branch '$branch' — sync only from main"
+
+repo_script="$root/agent-agnostic/hooks/sync-install.sh"
+if [ -z "${SYNC_INSTALL_HANDED_OVER:-}" ] && [ -f "$repo_script" ] \
+  && [ "$self" != "$(readlink -f "$repo_script")" ] && ! cmp -s "$self" "$repo_script" \
+  && git ls-files --error-unmatch agent-agnostic/hooks/sync-install.sh >/dev/null 2>&1 \
+  && git diff --quiet HEAD -- agent-agnostic/hooks/sync-install.sh; then
+  SYNC_INSTALL_HANDED_OVER=1 exec bash "$repo_script" "${orig_args[@]}"
+fi
 
 global_drift=0
 global_fail=0
@@ -198,7 +210,7 @@ PY
 
   fail=0
   sync_unit() {
-    local unit="$1" src dest
+    local unit="$1" label="${2:-SYNCED}" src dest tmp
     src=$(source_of "$unit")
     dest="$claude_home/$unit"
     if [ -z "$src" ]; then
@@ -212,7 +224,7 @@ PY
         echo "sync-install: python3 not found — REFUSING to sync settings.json (a plain copy would clobber live keys)" >&2
         fail=1; return
       fi
-      local tmp="$dest.sync-tmp.$$"
+      tmp="$dest.sync-tmp.$$"
       if ! merge_settings "$src" "$dest" > "$tmp"; then
         echo "sync-install: merge failed for settings.json ($TARGET_MODE)" >&2
         rm -f "$tmp"; fail=1; return
@@ -222,14 +234,19 @@ PY
       return
     fi
     if [ -d "$src" ]; then
+      tmp="$dest.sync-tmp.$$"
+      rm -rf "$tmp"
+      cp -R "$src" "$tmp" || { echo "sync-install: copy failed for $unit ($TARGET_MODE)" >&2; rm -rf "$tmp"; fail=1; return; }
       rm -rf "$dest"
-      cp -R "$src" "$dest" || { echo "sync-install: copy failed for $unit ($TARGET_MODE)" >&2; fail=1; return; }
+      mv "$tmp" "$dest" || { echo "sync-install: install failed for $unit ($TARGET_MODE)" >&2; rm -rf "$tmp"; fail=1; return; }
       diff -r "$src" "$dest" >/dev/null || { echo "sync-install: verify failed for $unit ($TARGET_MODE)" >&2; fail=1; return; }
     else
-      cp "$src" "$dest" || { echo "sync-install: copy failed for $unit ($TARGET_MODE)" >&2; fail=1; return; }
+      tmp="$dest.sync-tmp.$$"
+      cp "$src" "$tmp" || { echo "sync-install: copy failed for $unit ($TARGET_MODE)" >&2; rm -f "$tmp"; fail=1; return; }
+      mv "$tmp" "$dest" || { echo "sync-install: install failed for $unit ($TARGET_MODE)" >&2; rm -f "$tmp"; fail=1; return; }
       diff "$src" "$dest" >/dev/null || { echo "sync-install: verify failed for $unit ($TARGET_MODE)" >&2; fail=1; return; }
     fi
-    echo "SYNCED ($TARGET_MODE): $unit"
+    echo "$label ($TARGET_MODE): $unit"
   }
 
   all_source_files() {
@@ -272,6 +289,7 @@ PY
 
   # --- collect changed units --------------------------------------------------
   units=""
+  restored=""
   if [ "$full" = 1 ] || [ -z "$range" ]; then
     while IFS= read -r p; do
       rel=$(install_path "$p"); [ -n "$rel" ] || continue
@@ -288,6 +306,15 @@ PY
         units="$units$(unit_of "$rel")\n"
       done
     done < <(git diff --name-status "$range" -- agent-agnostic agent-specific)
+    ranged=$(printf '%b' "$units" | sort -u | sed '/^$/d')
+    while IFS= read -r p; do
+      rel=$(install_path "$p"); [ -n "$rel" ] || continue
+      [ -e "$claude_home/$rel" ] && continue
+      u=$(unit_of "$rel")
+      printf '%s\n' "$ranged" | grep -qxF -- "$u" && continue
+      units="$units$u\n"
+      restored="$restored$u\n"
+    done < <(all_source_files)
   fi
 
   units=$(printf '%b' "$units" | sort -u | sed '/^$/d')
@@ -296,8 +323,13 @@ PY
     continue
   fi
 
+  restored=$(printf '%b' "$restored" | sort -u | sed '/^$/d')
   while IFS= read -r unit; do
-    sync_unit "$unit"
+    if [ -n "$restored" ] && printf '%s\n' "$restored" | grep -qxF -- "$unit"; then
+      sync_unit "$unit" RESTORED
+    else
+      sync_unit "$unit"
+    fi
   done <<< "$units"
 
   [ "$fail" = 0 ] || { err "one or more units failed to sync for target $TARGET_MODE"; global_fail=1; }
@@ -322,3 +354,4 @@ fi
 
 [ "$global_fail" = 0 ] || exit 1
 exit 0
+}
