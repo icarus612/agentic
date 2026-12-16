@@ -118,7 +118,7 @@ line_of() { grep -nF -- "$2" "$1" | head -n1 | cut -d: -f1; }
 line_has_both() { [ -f "$1" ] && grep -F -- "$2" "$1" | grep -qF -- "$3"; }
 save_before_gate() {
   local s g
-  s="$(line_of "$1" '**Save unfinished items**')"; g="$(line_of "$1" '**PR gate')"
+  s="$(line_of "$1" '- **Save unfinished items**')"; g="$(line_of "$1" '- **PR gate')"
   [ -n "$s" ] && [ -n "$g" ] && [ "$s" -lt "$g" ]
 }
 amend_mentions_save() { line_has_both "$1" 'amendable at ANY stage' 'Save unfinished items'; }
@@ -173,10 +173,16 @@ merge_clean_with_both() {
   grep -qxF -- "$ENTRY_A" "$1/proposals/unfinished-items.md" && grep -qxF -- "$ENTRY_B" "$1/proposals/unfinished-items.md"
 }
 
+merge_conflicts() {
+  local rc
+  merge_case "$1" "$2"; rc=$?
+  [ "$rc" -eq 1 ] && grep -q '^<<<<<<<' "$1/proposals/unfinished-items.md"
+}
+
 ATTR="$(attr_line)"
 check "G8 planner attribute line extracted" test -n "$ATTR"
 check "G8 union merge keeps both entries" merge_clean_with_both "$TMP/g8-merge-union" "$ATTR"
-check_not "G8 control: merge without .gitattributes conflicts" merge_case "$TMP/g8-merge-plain" ""
+check "G8 control: merge without .gitattributes stops on a conflict" merge_conflicts "$TMP/g8-merge-plain" ""
 
 [ "$FAILED" = 0 ] && exit 0
 exit 1
