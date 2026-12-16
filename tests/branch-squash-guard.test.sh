@@ -242,6 +242,12 @@ expect "cd main checkout then commit denied" deny bash "cd $MAINCO && git commit
 expect "cd main checkout then -C feature worktree commit allowed" allow bash "cd $MAINCO && git -C $WT commit -m x" "$SESSFEAT"
 expect "-C relative then commit denied" deny bash "git -C . commit -m x" "$MAINCO"
 
+echo "cd inside a group does not leak"
+expect "group cd then ls, later push allowed" allow bash "(cd $MAINCO && ls); git push origin feature/x" "$SESSFEAT"
+expect "group cd main checkout then push denied" deny bash "(cd $MAINCO && git push)" "$SESSFEAT"
+expect "subst cd then later push allowed" allow bash "echo \$(cd $MAINCO && ls); git push origin feature/x" "$SESSFEAT"
+expect "backtick cd then later push allowed" allow bash "echo \`cd $MAINCO && ls\`; git push origin feature/x" "$SESSFEAT"
+
 echo "completing a merge in another dir"
 make_repo B main; fixture_or_die; MRG="$FIXTURE"
 git -C "$MRG" checkout -q -b feature/z >/dev/null 2>&1
@@ -376,6 +382,8 @@ cmds = {
     "bs": force + " \\",
     "plain": force,
     "ctl": "git push origin feature/x",
+    "nest": "echo " + "$(echo " * 12 + force + ")" * 12,
+    "many": "echo " + "$(date) " * 130000 + "; " + force,
 }
 cmd = cmds[case]
 if shape == "claude":
@@ -438,6 +446,14 @@ if [ "$V" = "deny" ]; then ok "lone surrogate before force denied [claude]"; els
 rexpect "1 MB command then force denied within 20s" deny big "$B_FEAT"
 rexpect "trailing backslash after force denied" deny bs "$B_FEAT"
 rexpect "unbalanced quote, non-repo cwd: force denied" deny dq "$NEUTRAL"
+for shape in claude agy; do
+  rverdict "$shape" nest "$B_FEAT"
+  case "$V" in
+    deny|allow) ok "12-deep nesting exits without hanging [$shape]" ;;
+    *) bad "12-deep nesting exits without hanging [$shape]" "got=$V $ERR" ;;
+  esac
+done
+rexpect "~1 MB of substitution pairs then force denied within 20s" deny many "$B_FEAT"
 rexpect "control: plain force denied" deny plain "$B_FEAT"
 rexpect "control: feature push allowed" allow ctl "$B_FEAT"
 

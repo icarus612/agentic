@@ -38,6 +38,41 @@ allow-multiline-status-log	allow	git status\ngit log --oneline
 allow-echo-force	allow	echo "git push --force"
 allow-echo-and	allow	echo "a && git push --force"
 allow-commit-message	allow	git commit -m "git push --force"
-allow-cmd-subst	allow	echo $(git push --force)
+allow-cmd-subst-clean	allow	echo $(git log --oneline)
 allow-C-status	allow	git -C {R} status
 allow-push-feature	allow	git push origin feature/x
+nest-paren	form	(git push {ARGS})
+nest-assign-subst	form	x=$(git push {ARGS})
+nest-assign-backtick	form	x=`git push {ARGS}`
+nest-echo-subst	form	echo $(git push {ARGS})
+wrap-env-var	form	env A=1 git push {ARGS}
+wrap-env-i	form	env -i A=1 git push {ARGS}
+wrap-command	form	command git push {ARGS}
+wrap-timeout	form	timeout 5 git push {ARGS}
+wrap-timeout-s	form	timeout -s KILL 5 git push {ARGS}
+wrap-nohup	form	nohup git push {ARGS}
+wrap-time	form	time git push {ARGS}
+wrap-nice	form	nice git push {ARGS}
+wrap-nice-n	form	nice -n 5 git push {ARGS}
+wrap-exec	form	exec git push {ARGS}
+wrap-sudo	form	sudo git push {ARGS}
+wrap-sudo-u	form	sudo -u bob git push {ARGS}
+wrap-usr-bin-env	form	/usr/bin/env git push {ARGS}
+interp-bash-c	form	bash -c 'git push {ARGS}'
+interp-sh-c-dq	form	sh -c "git push {ARGS}"
+interp-bash-lc	form	bash -lc 'git push {ARGS}'
+interp-eval-quoted	form	eval 'git push {ARGS}'
+interp-eval-words	form	eval git push {ARGS}
+group-brace	form	{ git push {ARGS}; }
+group-if	form	if true; then git push {ARGS}; fi
+group-while	form	while true; do git push {ARGS}; done
+group-and	form	true && git push {ARGS}
+group-status-paren	form	git status; (git push {ARGS})
+combo-bash-c-env	form	bash -c 'env A=1 git push {ARGS}'
+combo-paren-assign-subst	form	(x=$(git push {ARGS}))
+allow-quoted-sentence	allow	echo 'git push --force is forbidden'
+allow-commit-paren-message	allow	git commit -m "(git push -f)"
+allow-grep-single-quoted	allow	grep -n 'git push -f' file
+allow-heredoc-quoted	allow	cat > f <<'EOF'\ngit push --force\nEOF
+allow-echo-date-subst	allow	echo $(date)
+allow-echo-date-backtick	allow	echo `date`

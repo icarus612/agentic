@@ -63,14 +63,17 @@
 # DESCRIPTION
 #   Conservative by design, matching this repo's other Bash-parsing
 #   PreToolUse hooks (allow-workflow-cleanup.sh, scope-writes.sh): anything
-#   this script cannot confidently reason about — command substitution, no
-#   git repo, detached HEAD, an unresolvable base branch — gets NO OPINION
+#   this script cannot confidently reason about — no git repo, detached HEAD,
+#   an unresolvable base branch, substitutions on the text-split fallback — gets NO OPINION
 #   (exit 0) rather than a block. A wrongly-blocked command is worse than a
 #   missed one here; the settings.json allow/deny/ask lists remain the real
 #   backstop for Claude Code.
 #
 #   Segments are split and tokenised with quotes respected (python3, with a
 #   whitespace-split fallback); each is judged in the repo it really targets.
+#   Substitution bodies, ( ) / { } groups, shell keywords, env/command/timeout/
+#   nohup/time/nice/exec/sudo wrappers and bash|sh|zsh|dash -c / eval strings
+#   are analysed as their own commands (depth cap 8); heredoc bodies are data.
 #
 #   Write-tool git context comes from the TARGET FILE's path, never from
 #   the tool call's "cwd" — a session's shell cwd is unrelated to what path
@@ -260,14 +263,40 @@ set_ctx() {
   return 0
 }
 
-# ensure_ctx <dir> — set_ctx, cached per (ctx_gitdir, dir).
+# ensure_ctx <dir> — set_ctx, cached per (ctx_gitdir, dir); the cache is
+# cleared (ctx_cache_reset) after any git subcommand that may move refs/config.
+# git subcommands that neither move refs/config nor consult the resolved context
+RO_SUBS=" status log diff show rev-parse ls-files ls-tree blame grep add describe shortlog cat-file "
+declare -A ctx_cache=()
+ctx_cache_reset() {
+  ctx_cache=()
+  ctx_key=""
+}
 ensure_ctx() {
-  local key="$ctx_gitdir|$1"
-  if [ "$key" != "$ctx_key" ]; then
-    ctx_key="$key"
-    set_ctx "$1"
-    ctx_rc=$?
+  local key="$ctx_gitdir|$1" ent
+  if [ "$key" = "$ctx_key" ]; then
+    return "$ctx_rc"
   fi
+  ctx_key="$key"
+  if [ -n "${ctx_cache[$key]+x}" ]; then
+    ent="${ctx_cache[$key]}"
+    ctx_rc="${ent%%$'\x1f'*}"
+    ent="${ent#*$'\x1f'}"
+    branch="${ent%%$'\x1f'*}"
+    ent="${ent#*$'\x1f'}"
+    base="${ent%%$'\x1f'*}"
+    ent="${ent#*$'\x1f'}"
+    mode_a="${ent%%$'\x1f'*}"
+    hotfix="${ent#*$'\x1f'}"
+    on_base=0
+    [ "$ctx_rc" = 0 ] && [ "$branch" = "$base" ] && on_base=1
+    on_main_modeA=0
+    [ "$mode_a" = 1 ] && [ "$branch" = "main" ] && on_main_modeA=1
+    return "$ctx_rc"
+  fi
+  set_ctx "$1"
+  ctx_rc=$?
+  ctx_cache[$key]="$ctx_rc"$'\x1f'"$branch"$'\x1f'"$base"$'\x1f'"$mode_a"$'\x1f'"$hotfix"
   return "$ctx_rc"
 }
 
@@ -285,10 +314,31 @@ join_path() {
   esac
 }
 
-# Output: a substitution-flag record, then one record per segment (tokens end
-# in \x1f, records in \x1e).
+# Output: one record per segment (tokens end in \x1f, records in \x1e); a lone
+# "(" or ")" record opens or closes a subshell scope.
 read -r -d '' PY_TOKENIZE <<'PY'
-import json, sys
+import json, re, sys
+
+MAXD = 8
+ASSIGN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
+SUBST = re.compile(r"\\.|\$\(|`", re.S)
+KEYWORDS = {"{", "!", "if", "then", "else", "elif", "while", "until", "do"}
+SHELLS = {"bash", "sh", "zsh", "dash"}
+WRAPPERS = {
+    "env": {"-u", "-C", "-S", "--unset", "--chdir", "--split-string"},
+    "command": set(),
+    "timeout": {"-s", "-k", "--signal", "--kill-after"},
+    "nohup": set(),
+    "time": set(),
+    "nice": {"-n", "--adjustment"},
+    "exec": {"-a"},
+    "sudo": {"-u", "-g", "-C", "-h", "-p", "-r", "-t", "-U", "-D", "-R", "-T"},
+}
+
+
+class Unbalanced(Exception):
+    pass
+
 
 def find(o, keys):
     if isinstance(o, dict):
@@ -306,69 +356,364 @@ def find(o, keys):
                 return r
     return None
 
+
+def base(w):
+    return w.rsplit("/", 1)[-1]
+
+
+def skip_paren(s, i):
+    n = len(s)
+    st = ["c"]
+    while i < n:
+        ch = s[i]
+        top = st[-1]
+        if ch == "\\":
+            i += 2
+            continue
+        if top == "d":
+            if ch == '"':
+                st.pop()
+            elif ch == "$" and s.startswith("(", i + 1):
+                st.append("c")
+                i += 1
+            elif ch == "`":
+                st.append("b")
+        elif top == "b":
+            if ch == "`":
+                st.pop()
+        elif ch == "'":
+            j = s.find("'", i + 1)
+            if j < 0:
+                return n
+            i = j
+        elif ch == '"':
+            st.append("d")
+        elif ch == "`":
+            st.append("b")
+        elif ch == "(":
+            st.append("c")
+        elif ch == ")":
+            st.pop()
+            if not st:
+                return i
+        i += 1
+    return n
+
+
+def find_bt(s, i):
+    n = len(s)
+    while i < n:
+        if s[i] == "\\":
+            i += 2
+        elif s[i] == "`":
+            return i
+        else:
+            i += 1
+    return n
+
+
+def skip_opts(toks, j, valued):
+    n = len(toks)
+    while j < n:
+        t = toks[j]
+        if t == "--":
+            return j + 1
+        if len(t) < 2 or t[0] != "-":
+            return j
+        j += 2 if t in valued else 1
+    return j
+
+
+def skip_wrapper(w, toks, j, assigns):
+    n = len(toks)
+    valued = WRAPPERS[w]
+    if w in ("env", "sudo"):
+        while j < n:
+            j = skip_opts(toks, j, valued)
+            if j < n and ASSIGN.match(toks[j]):
+                assigns.append(toks[j])
+                j += 1
+                continue
+            break
+        return j
+    j = skip_opts(toks, j, valued)
+    if w == "timeout" and j < n:
+        j += 1
+    return j
+
+
+def shell_string(toks, j):
+    n = len(toks)
+    while j < n:
+        t = toks[j]
+        if t in ("-o", "-O", "+o", "+O", "--rcfile", "--init-file"):
+            j += 2
+        elif len(t) > 1 and t[0] == "-" and t[1] != "-" and "c" in t:
+            return toks[j + 1] if j + 1 < n else None
+        elif len(t) > 1 and t[0] in "-+":
+            j += 1
+        else:
+            return None
+    return None
+
+
+SPLIT = re.compile(r"&&|\|\||;|\||&|\n|\(|\)|\{|\}|\$\(|`")
+SKIP = KEYWORDS | SHELLS | {"eval"} | set(WRAPPERS)
+
+
+def flat(s):
+    out = []
+    for part in SPLIT.split(s):
+        toks = [t for t in part.replace("'", "").replace('"', "").replace("\\", "").split() if t]
+        i = 0
+        while i < len(toks) and (
+            toks[i] in SKIP or toks[i][0] == "-" or toks[i].isdigit() or ASSIGN.match(toks[i])
+        ):
+            i += 1
+        if i < len(toks) and base(toks[i]) in ("git", "gh", "cd", "pushd"):
+            rest = toks[i:]
+            rest[0] = base(rest[0])
+            out.append("".join(x + "\x1f" for x in rest))
+    return out
+
+
+def nested(s, depth, out):
+    out.append("(")
+    if depth >= MAXD:
+        out.extend(flat(s))
+    else:
+        try:
+            out.extend(analyze(s, depth + 1))
+        except Unbalanced:
+            out.extend(naive(s, depth + 1))
+    out.append(")")
+
+
+def naive(s, depth):
+    out = []
+    for part in re.split(r"&&|\|\||;|\||\n|\(|\)|\$\(|`", s):
+        words = part.split()
+        if words:
+            expand(words, depth, out)
+    return out
+
+
+def expand(toks, depth, out):
+    n = len(toks)
+    i = 0
+    assigns = []
+    while i < n:
+        t = toks[i]
+        if t in KEYWORDS:
+            i += 1
+            continue
+        if ASSIGN.match(t):
+            assigns.append(t)
+            i += 1
+            continue
+        w = base(t)
+        if w in WRAPPERS:
+            i = skip_wrapper(w, toks, i + 1, assigns)
+            continue
+        if w in SHELLS:
+            s = shell_string(toks, i + 1)
+            if s is not None:
+                nested(s, depth, out)
+            return
+        if w == "eval":
+            nested(" ".join(toks[i + 1:]), depth, out)
+            return
+        break
+    if i < n and base(toks[i]) in ("git", "gh", "cd", "pushd"):
+        rest = toks[i:]
+        rest[0] = base(rest[0])
+        out.append("".join(x + "\x1f" for x in assigns + rest))
+
+
+def analyze(cmd, depth):
+    out, toks, cur, pend = [], [], [], []
+    have = False
+    q = None
+    opens = 0
+    n = len(cmd)
+
+    def flush_word():
+        nonlocal have
+        if have:
+            toks.append("".join(cur))
+            cur.clear()
+            have = False
+
+    def flush_seg():
+        flush_word()
+        if toks:
+            expand(toks, depth, out)
+            toks.clear()
+
+    def subst(start, backtick):
+        if backtick:
+            e = find_bt(cmd, start)
+            body = cmd[start:e].replace("\\`", "`")
+        else:
+            e = skip_paren(cmd, start)
+            body = cmd[start:e]
+        nested(body, depth, out)
+        return min(e + 1, n)
+
+    def heredoc_bodies(pos):
+        for delim, quoted, strip in pend:
+            body_start = pos
+            body_end = n
+            while pos < n:
+                line_start = pos
+                e = cmd.find("\n", pos)
+                if e < 0:
+                    e = n
+                pos = min(e + 1, n)
+                line = cmd[line_start:e]
+                if (line.lstrip("\t") if strip else line) == delim:
+                    body_end = line_start
+                    break
+            if not quoted:
+                body = cmd[body_start:body_end]
+                k = 0
+                while True:
+                    m = SUBST.search(body, k)
+                    if not m:
+                        break
+                    if m.group() == "$(":
+                        e = skip_paren(body, m.end())
+                        nested(body[m.end():e], depth, out)
+                        k = e + 1
+                    elif m.group() == "`":
+                        e = find_bt(body, m.end())
+                        nested(body[m.end():e].replace("\\`", "`"), depth, out)
+                        k = e + 1
+                    else:
+                        k = m.end()
+        pend.clear()
+        return pos
+
+    i = 0
+    while i < n:
+        c = cmd[i]
+        if q == "'":
+            j = cmd.find("'", i)
+            if j < 0:
+                raise Unbalanced()
+            cur.append(cmd[i:j])
+            i = j + 1
+            q = None
+            continue
+        if q == '"':
+            if c == '"':
+                q = None
+            elif c == "\\" and i + 1 < n and cmd[i + 1] in '"\\$`':
+                i += 1
+                cur.append(cmd[i])
+            elif c == "$" and cmd.startswith("(", i + 1):
+                i = subst(i + 2, False)
+                cur.append("$")
+                continue
+            elif c == "`":
+                i = subst(i + 1, True)
+                cur.append("$")
+                continue
+            else:
+                cur.append(c)
+            i += 1
+            continue
+        if c == "\\" and i + 1 < n:
+            i += 1
+            if cmd[i] != "\n":
+                cur.append(cmd[i])
+                have = True
+        elif c in "'\"":
+            q = c
+            have = True
+        elif c == "$" and cmd.startswith("(", i + 1):
+            i = subst(i + 2, False)
+            cur.append("$")
+            have = True
+            continue
+        elif c in "<>" and cmd.startswith("(", i + 1):
+            i = subst(i + 2, False)
+            cur.append("$")
+            have = True
+            continue
+        elif c == "`":
+            i = subst(i + 1, True)
+            cur.append("$")
+            have = True
+            continue
+        elif c == "<" and cmd.startswith("<<", i) and not cmd.startswith("<<<", i):
+            flush_word()
+            j = i + 2
+            strip = j < n and cmd[j] == "-"
+            if strip:
+                j += 1
+            while j < n and cmd[j] in " \t":
+                j += 1
+            d, quoted = [], False
+            while j < n and cmd[j] not in " \t\n;&|()<>":
+                ch = cmd[j]
+                if ch in "'\"":
+                    k = cmd.find(ch, j + 1)
+                    if k < 0:
+                        raise Unbalanced()
+                    quoted = True
+                    d.append(cmd[j + 1:k])
+                    j = k + 1
+                elif ch == "\\" and j + 1 < n:
+                    quoted = True
+                    d.append(cmd[j + 1])
+                    j += 2
+                else:
+                    d.append(ch)
+                    j += 1
+            pend.append(("".join(d), quoted, strip))
+            i = j
+            continue
+        elif c in " \t":
+            flush_word()
+        elif c == "\n":
+            flush_seg()
+            if pend:
+                i = heredoc_bodies(i + 1)
+                continue
+        elif c == ";":
+            flush_seg()
+        elif c in "&|":
+            if i + 1 < n and cmd[i + 1] == c:
+                i += 1
+            flush_seg()
+        elif c == "(" and not have and not toks:
+            opens += 1
+            out.append("(")
+        elif c == ")":
+            flush_seg()
+            if opens > 0:
+                opens -= 1
+                out.append(")")
+        else:
+            cur.append(c)
+            have = True
+        i += 1
+    if q is not None:
+        raise Unbalanced()
+    flush_seg()
+    out.extend(")" * opens)
+    return out
+
+
 cmd = find(json.loads(sys.stdin.read()), ("command", "CommandLine"))
 if not cmd:
     sys.exit(3)
 cmd = cmd.replace("\x00", " ")
-
-segs, toks, cur = [], [], []
-state = {"have": False}
-
-def flush_word():
-    if state["have"]:
-        toks.append("".join(cur))
-        cur.clear()
-        state["have"] = False
-
-def flush_seg():
-    flush_word()
-    if toks:
-        segs.append(list(toks))
-        toks.clear()
-
-q = None
-i, n = 0, len(cmd)
-while i < n:
-    c = cmd[i]
-    if q == "'":
-        if c == "'":
-            q = None
-        else:
-            cur.append(c)
-    elif q == '"':
-        if c == '"':
-            q = None
-        elif c == "\\" and i + 1 < n and cmd[i + 1] in '"\\$`':
-            i += 1
-            cur.append(cmd[i])
-        else:
-            cur.append(c)
-    elif c == "\\" and i + 1 < n:
-        i += 1
-        if cmd[i] != "\n":
-            cur.append(cmd[i])
-            state["have"] = True
-    elif c in "'\"":
-        q = c
-        state["have"] = True
-    elif c in " \t":
-        flush_word()
-    elif c in "\n;":
-        flush_seg()
-    elif c in "&|":
-        if i + 1 < n and cmd[i + 1] == c:
-            i += 1
-        flush_seg()
-    else:
-        cur.append(c)
-        state["have"] = True
-    i += 1
-if q is not None:
+try:
+    recs = analyze(cmd, 0)
+except Unbalanced:
     sys.exit(4)
-flush_seg()
-
-flag = "1" if ("$(" in cmd or "`" in cmd) else "0"
-recs = [flag] + ["".join(t + "\x1f" for t in s) for s in segs]
 sys.stdout.write("".join(r + "\x1e" for r in recs))
 PY
 
@@ -379,9 +724,8 @@ else
   cmd=$(field command)
   [ -n "$cmd" ] || cmd=$(field CommandLine)
   [ -n "$cmd" ] || exit 0
-  flag=0
-  case "$cmd" in *'$('* | *'`'*) flag=1 ;; esac
-  records+=("$flag")
+  # the text split cannot see inside substitutions — no opinion rather than guess
+  case "$cmd" in *'$('* | *'`'*) exit 0 ;; esac
   while IFS= read -r line; do
     read -ra words <<<"$line"
     rec=""
@@ -391,9 +735,6 @@ else
 fi
 
 [ "${#records[@]}" -ge 1 ] || exit 0
-# command substitution can hide anything — no opinion rather than guess
-[ "${records[0]}" = 0 ] || exit 0
-records=("${records[@]:1}")
 
 # branch_creation_start_point <tok...> — for a segment that creates a new
 # branch (git checkout -b/-B, git switch -c/-C, git branch <name>, git
@@ -450,9 +791,30 @@ branch_creation_start_point() {
 # cur_dir is the directory the next segment runs in; empty = unresolvable.
 cur_dir="$cwd"
 branch="" base="" mode_a=0 hotfix=0 on_base=0 on_main_modeA=0
+# cur_dir saved at each "(" record, restored at its ")": a cd inside a subshell
+# group or substitution does not reach later segments.
+scope_stack=()
 
 for rec in "${records[@]}"; do
-  mapfile -d $'\x1f' -t toks < <(printf '%s' "$rec")
+  case "$rec" in
+    "(")
+      scope_stack+=("$cur_dir")
+      continue
+      ;;
+    ")")
+      if [ "${#scope_stack[@]}" -gt 0 ]; then
+        cur_dir="${scope_stack[$((${#scope_stack[@]} - 1))]}"
+        unset "scope_stack[$((${#scope_stack[@]} - 1))]"
+      fi
+      continue
+      ;;
+  esac
+  IFS=$'\x1f'
+  set -f
+  toks=($rec)
+  set +f
+  IFS=$' \t\n'
+  [ "${toks[0]:-}" = git ] && [[ "$RO_SUBS" == *" ${toks[1]:-?} "* ]] && continue
 
   seg_gitdir=""
   while [ "${#toks[@]}" -gt 0 ]; do
@@ -523,7 +885,7 @@ for rec in "${records[@]}"; do
   # the --git-dir / GIT_DIR repo
   ctx_ok=0
   eff="$cur_dir"
-  if [ "$is_git" = 1 ]; then
+  if [ "$is_git" = 1 ] && [[ "$RO_SUBS" != *" $sub "* ]]; then
     for p in "${cpaths[@]}"; do
       eff=$(join_path "$eff" "$p") || {
         eff=""
@@ -654,6 +1016,8 @@ for rec in "${records[@]}"; do
       deny "gh pr merge without --squash ('${words[*]}') — squash is universal for this user's repos; use 'gh pr merge --squash'."
     fi
   fi
+
+  [[ "$RO_SUBS" == *" $sub "* ]] || ctx_cache_reset
 done
 
 exit 0
