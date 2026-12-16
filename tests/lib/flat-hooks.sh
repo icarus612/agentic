@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Sourced helper: flat_hooks <claude|agy> prints a new mktemp dir laid out like one tool's installed hooks/ folder.
-# The caller removes the dir.
+# flat_hooks <claude|agy>: prints a new mktemp dir laid out like that tool's installed hooks/; caller removes it.
 
 flat_hooks() {
   local tool="$1" repo specific dir
