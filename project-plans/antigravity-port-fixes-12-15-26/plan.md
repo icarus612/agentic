@@ -21,33 +21,33 @@
 ## Phase syllabus
 
 - [ ] Phase 1: Groundwork
-  - [ ] 1.1: Live probes of both tools                                             (lane 3)
-  - [ ] 1.2: Allow one file move in the shell guard, and add a sealed test runner  (lane 6)
-  - [ ] 1.3: Approve the test runner, and install that one guard early             (after: 1.2)
+  - [done] 1.1: Live probes of both tools                                             (lane 3)
+  - [done] 1.2: Allow one file move in the shell guard, and add a sealed test runner  (lane 6)
+  - [done] 1.3: Approve the test runner, and install that one guard early             (after: 1.2)
 - [ ] Phase 2: Push guard
-  - [ ] 2.1: Catch every way of writing `git ... push`                             (lane 1)
-  - [ ] 2.2: Let a chat run write its notes while on `main`                        (lane 1, after: 2.1)
+  - [done] 2.1: Catch every way of writing `git ... push`                             (lane 1)
+  - [done] 2.2: Let a chat run write its notes while on `main`                        (lane 1, after: 2.1)
 - [ ] Phase 3: Chat-run marker
-  - [ ] 3.1: A main-checkout marker never reaches into a lane                      (lane 2, after: 1.3)
-  - [ ] 3.2: A chat run removes its own marker                                     (lane 2, after: 3.1)
+  - [done] 3.1: A main-checkout marker never reaches into a lane                      (lane 2, after: 1.3)
+  - [done] 3.2: A chat run removes its own marker                                     (lane 2, after: 3.1)
 - [ ] Phase 4: Antigravity runtime
-  - [ ] 4.1: Workers keep their role inside a lane                                 (lane 3, after: 1.1, 1.3)
-  - [ ] 4.2: Permission prompt sees every push                                     (lane 3, after: 4.1, 2.1)
-  - [ ] 4.3: Review steps run in a fresh session                                   (lane 3, after: 4.2)
+  - [done] 4.1: Workers keep their role inside a lane                                 (lane 3, after: 1.1, 1.3)
+  - [done] 4.2: Permission prompt sees every push                                     (lane 3, after: 4.1, 2.1)
+  - [done] 4.3: Review steps run in a fresh session                                   (lane 3, after: 4.2)
 - [ ] Phase 5: Install sync and the hook move
-  - [ ] 5.1: Make `sync-install.sh` safe to run from an old copy                   (lane 4)
-  - [ ] 5.2: Move the five Claude-only hooks, with the sync mapping                (lane 4, after: 5.1, 4.3)
-  - [ ] 5.3: One confirmation-check name on both tools                             (lane 4, after: 5.2)
+  - [done] 5.1: Make `sync-install.sh` safe to run from an old copy                   (lane 4)
+  - [done] 5.2: Move the five Claude-only hooks, with the sync mapping                (lane 4, after: 5.1, 4.3)
+  - [done] 5.3: One confirmation-check name on both tools                             (lane 4, after: 5.2)
 - [ ] Phase 6: Rules, skills and wording
-  - [ ] 6.1: Valid rule triggers and skill headers                                 (lane 5, after: 1.1, 4.3)
-  - [ ] 6.2: Neutral wording and one translation file per tool                     (lane 5, after: 6.1, 3.2, 5.3)
-  - [ ] 6.3: Repo guides describe the new layout                                   (lane 5, after: 6.2)
+  - [done] 6.1: Valid rule triggers and skill headers                                 (lane 5, after: 1.1, 4.3)
+  - [done] 6.2: Neutral wording and one translation file per tool                     (lane 5, after: 6.1, 3.2, 5.3)
+  - [done] 6.3: Repo guides describe the new layout                                   (lane 5, after: 6.2)
 - [ ] Phase 7: Prove it before merge
-  - [ ] 7.1: Affected tests and install rehearsals                                 (after: 2.2, 6.3)
-  - [ ] 7.2: Short live Antigravity checks                                         (after: 7.1)
-  - [ ] 7.3: One full live Antigravity build, with the user present                (after: 7.2)
+  - [done] 7.1: Affected tests and install rehearsals                                 (after: 2.2, 6.3)
+  - [done] 7.2: Short live Antigravity checks                                         (after: 7.1)
+  - [dropped] 7.3: One full live Antigravity build, with the user present                (after: 7.2)
 - [ ] Phase 8: Record
-  - [ ] 8.1: Docs pages, known issues and changelog                                (after: 7.2)
+  - [done] 8.1: Docs pages, known issues and changelog                                (after: 7.2)
 
 ## Goal & scope
 
