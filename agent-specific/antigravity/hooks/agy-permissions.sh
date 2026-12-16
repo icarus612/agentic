@@ -46,6 +46,7 @@ ASK_PREFIX = (
     "git worktree remove", "git branch -D", "git send-pack", "git http-push",
 )
 PUSHERS = ("push", "send-pack", "http-push")
+PUSH_SUB = ("subtree", "lfs")
 EXEC_CMDS = {"xargs", "find", "fd", "fdfind"}
 NONLITERAL = re.compile(r"[$`{}*?\[\\]")
 ALLOW_WORDS = (
@@ -55,6 +56,10 @@ ALLOW_WORDS = (
     "sed", "awk", "cd", "pushd", "popd", "jq", "date",
 )
 HOME = os.environ.get("HOME") or os.path.expanduser("~")
+HOOK_RE = re.compile(
+    r"(?:~|" + re.escape(HOME) + r")/\.gemini/config/hooks/([A-Za-z0-9][A-Za-z0-9._-]*)"
+    r"(?: [A-Za-z0-9._/=:,@%+-]+)*"
+)
 ALLOW_PREFIX = (
     HOME + "/.gemini/config/hooks/", "~/.gemini/config/hooks/",
     HOME + "/.claude/hooks/", "~/.claude/hooks/",
@@ -516,6 +521,16 @@ def resolve_cd(words, cur):
     return os.path.normpath(os.path.join(cur, t))
 
 
+def push_args(w):
+    if not w:
+        return None
+    if w[0] in PUSHERS:
+        return w[1:]
+    if w[0] in PUSH_SUB and len(w) > 1 and w[1] == "push":
+        return w[2:]
+    return None
+
+
 def force_push(args):
     for t in args:
         if t in ("--force", "--mirror", "--force-with-lease", "--force-if-includes"):
@@ -548,8 +563,11 @@ def judge(st, cur):
     first = words[0]
     if text.startswith(DENY_PREFIX):
         return DENY, "Command blocked by agy-permissions deny list"
-    if first == "git" and len(words) > 1 and words[1] in PUSHERS and force_push(words[2:]):
-        return DENY, "force-push in any form is blocked by agy-permissions"
+    pargs = push_args(words[1:]) if first == "git" else None
+    if pargs is not None:
+        if force_push(pargs):
+            return DENY, "force-push in any form is blocked by agy-permissions"
+        return ASK, ""
     if first in FIVE and not st["stripped"] and qual(cur):
         if (
             " /" not in text
@@ -569,8 +587,9 @@ def judge(st, cur):
             if base(t) != "git":
                 continue
             for m in range(k + 1, len(flat)):
-                if flat[m] in PUSHERS:
-                    if force_push([a for a in flat[m + 1:] if a != "+"]):
+                hit = push_args(flat[m:])
+                if hit is not None:
+                    if force_push([a for a in hit if a != "+"]):
                         return DENY, "force-push in any form is blocked by agy-permissions"
                     return ASK, ""
     if first == "date" and date_sets(words[1:]):
@@ -649,6 +668,32 @@ def first_str(data, paths):
     return ""
 
 
+def bypass_state(data):
+    state = "off"
+    for path in (("toolCall", "args"), ("toolCall", "arguments"), ("tool_arguments",)):
+        a = dig(data, *path)
+        if not isinstance(a, dict) or "BypassSandbox" not in a:
+            continue
+        v = a["BypassSandbox"]
+        if isinstance(v, str):
+            v = v.strip().lower()
+            v = True if v == "true" else False if v == "false" else None
+        if v is True:
+            return "on"
+        if v is not False:
+            state = "odd"
+    return state
+
+
+def plain_hook_script(cmd):
+    hooks = HOME + "/.gemini/config/hooks"
+    m = HOOK_RE.fullmatch(cmd.strip())
+    if not m or re.search(r"(^|/)\.\.(/|$)", cmd):
+        return False
+    script = hooks + "/" + m.group(1)
+    return os.path.dirname(os.path.realpath(script)) == os.path.realpath(hooks)
+
+
 def decide():
     raw = sys.stdin.buffer.read().decode("utf-8", "replace")
     try:
@@ -688,6 +733,11 @@ def decide():
         return {"decision": "ask", "reason": "no command found"}
     verdict = Verdict()
     run(stmts, start, verdict)
+    bypass = bypass_state(data)
+    if bypass != "off" and verdict.level != DENY:
+        solo = len(stmts) == 1 and not stmts[0]["subs"] and not stmts[0]["ask"]
+        if bypass == "odd" or verdict.level != ALLOW or not solo or not plain_hook_script(cmd):
+            return {"decision": "ask", "reason": "BypassSandbox is only for one installed hook script"}
     if verdict.level == DENY:
         return {"decision": "deny", "reason": verdict.reason}
     if verdict.level == ASK:
