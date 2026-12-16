@@ -250,7 +250,9 @@ case07() {
     git -C "$main" commit -q -m ignore-workflows
     lane="$main/.workflows/run-l1"
     git -C "$main" worktree add -q -b feature/run-l1 "$lane" >/dev/null 2>&1
-    mkdir -p "$lane/src"
+    mkdir -p "$lane/src" "$lane/node_modules/.bin"
+    cp "$main/node_modules/.bin/vitest" "$lane/node_modules/.bin/vitest"
+    chmod +x "$lane/node_modules/.bin/vitest"
     printf 'console.log("lane change");\n' >"$lane/src/lane.js"
     [ "$m" = 1 ] && printf 'chat marker\n' >"$main/.artifacts/progress-log.md"
 
