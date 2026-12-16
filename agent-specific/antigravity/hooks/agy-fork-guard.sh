@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # PreToolUse guard: the main session must not read a `context: fork` skill itself.
-# Stdin: translated payload. exit 0 = allow, exit 2 = deny (reason on stderr).
 exec python3 -I -c '
 import json, os, re, shlex, sys
 
