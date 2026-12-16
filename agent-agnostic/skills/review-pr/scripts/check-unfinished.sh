@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # usage: check-unfinished.sh <plan-dir> [<known-issues-file>]
-# exit 0: every dropped spec is saved or declined; 1: FAIL lines or usage error
 set -uo pipefail
 
 plan_dir="${1:-}"
