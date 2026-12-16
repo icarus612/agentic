@@ -6,7 +6,7 @@ set -uo pipefail
 REPO_ROOT="${AGENT_HEADERS_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 RULE_MAX=24000
 ALWAYS_MAX=66000
-SHARED_RULES=17
+SHARED_RULES=18
 
 PASS=0; FAIL=0
 ok()  { PASS=$((PASS+1)); printf '  PASS  %s\n' "$1"; }
