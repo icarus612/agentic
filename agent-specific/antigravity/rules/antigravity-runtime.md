@@ -58,4 +58,4 @@ Do not read these skills in your own session. Launch a subagent with `Workspace:
 
 ## `push-pr` Confirmation Verification
 
-In `push-pr --stage open-draft` and `--stage finalize`, replace `confirm-check.sh` with `~/.gemini/config/hooks/agy-confirm-check.sh` using the same flags (`--run-dir`, `--action`, `--repo`, `--branch`, `--pr`, `--consume`). It verifies the user's `ask_question` approval directly against Antigravity's `transcript.jsonl`.
+`confirm-check.sh` verifies the user's `ask_question` approval directly against Antigravity's `transcript.jsonl`.
