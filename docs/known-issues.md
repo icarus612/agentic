@@ -9,6 +9,23 @@ deleted as cleanup.
 Each entry follows the same shape: the limitation, where it's visible in the source, and its
 status (parked with a pointer / no plan / fixed and awaiting removal).
 
+## `art-approval-guard.sh`: known gaps
+
+**Limitation.** The guard checks image files that a git commit, push, `gh pr create` or `gh pr ready` carries. It does not see:
+- An image under another extension, or an image embedded in another file (a base64 data URI, a zip, a font).
+- An upload through the GitHub API or an MCP tool, which skips git.
+- A push run inside a script. It is caught later, at PR creation or the ready flip.
+- A git alias.
+- An agent that rewrites the `origin/<base>` refs or the `CLAUDE_BASE_BRANCH` setting, or builds the approval store path in pieces.
+
+Two more gaps are in the design:
+- The approval hashes the file at the moment the user answers, so the file can change between showing it and the answer.
+- An image added and later removed stays in branch history, because only the net diff is checked.
+
+**Source.** `agent-agnostic/hooks/art-approval-guard.sh`, `agent-agnostic/hooks/art-approval-record.sh`. Behaviour is described in `pipeline.md` and `agent-agnostic/hooks/README.md`.
+
+**Status.** No plan. The hooks are unwired on Antigravity (see `antigravity-known-items.md`).
+
 ## Two pre-plan files with no builder exit report: `57d2a3e`
 
 **Limitation.** `tests/report-middle-contract.test.sh` and `tool-based/confluence/AGENTS.md` carry

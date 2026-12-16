@@ -20,6 +20,11 @@ Things to know when running `agentic` on Antigravity, plus the follow-up boundar
 - `prose-question-guard.sh` reads Claude Code's `Stop` payload (`last_assistant_message`) and Claude's JSONL transcript looking for `AskUserQuestion`.
 - It is intentionally omitted from `agent-specific/antigravity/hooks.json`; the `ask-via-wizard` rule remains advisory on Antigravity until an AGY-specific `Stop` check is added (if desired).
 
+### `art-approval-guard.sh` and `art-approval-record.sh` are unwired on Antigravity
+- Antigravity's `PostToolUse` payload has no tool results, so `art-approval-record.sh` could never record an approval.
+- Wiring only the guard would block every new image with no way to approve it, so neither hook is in `agent-specific/antigravity/hooks.json`.
+- The `no-unrequested-art` rule remains advisory on Antigravity.
+
 ### Worker agent discovery & worktree isolation
 - Antigravity does not auto-discover `~/.gemini/config/agents/*.md`. Before launching `planner`, `builder`, `coder`, `contract-tester`, `documenter`, or `committee`, the session must register them via `define_subagent` per `antigravity-runtime.md`.
 - Always keep `Workspace: "inherit"` for `dae` lanes and `agy-parallel-waves` scripts. Antigravity's `"branch"` and `"share"` workspaces are ephemeral and deleted on agent exit, which breaks `workflow-setup.sh` git merge-back.

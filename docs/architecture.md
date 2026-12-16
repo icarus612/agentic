@@ -44,7 +44,7 @@ agentic/
 ├── AGENTS.md                  # the index (payload)
 ├── agent-agnostic/             # the global layer                (domain: universal)
 │   ├── AGENTS.md
-│   ├── rules/                 #   the always-on set (17)
+│   ├── rules/                 #   the always-on set (18)
 │   ├── skills/                #   the 9 tech-agnostic forks/gates, plus dae (router +
 │   │                          #   workflows.yaml type table + middle files +
 │   │                          #   report-skeleton.md) and orchestrate; plus pixel-art, a
@@ -55,6 +55,7 @@ agentic/
 │   │                          #   lane-bind.sh, lane-bind-on-launch.sh, lane-artifact-shell-guard.sh,
 │   │                          #   builder-launch-guard.sh, confirm-record.sh, confirm-check.sh,
 │   │                          #   guard-run.sh, guard-audit.sh, plan-gate-warning.sh,
+│   │                          #   art-approval-guard.sh, art-approval-record.sh,
 │   │                          #   dae-run-detect.sh (sourced),
 │   │                          #   mark-syllabus.sh, mark-spec.sh, verify-scope.sh, plan-lifecycle.sh, …
 │   ├── agents/                #   planner.md (+ planner/plan-*.md), builder.md, coder.md,

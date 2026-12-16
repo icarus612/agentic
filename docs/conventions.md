@@ -99,12 +99,13 @@ domain: <universal|svelte|django|…>
 <the rule, in a sentence or two>
 ```
 
-The 17 universal rules: `artifact-locations`, `ask-via-wizard`, `caveman-activate`, `doc-format`,
-`minimal-code-comments`, `model-policy`, `no-attribution-trailers`,
+The 18 universal rules: `artifact-locations`, `ask-via-wizard`, `caveman-activate`, `doc-format`,
+`minimal-code-comments`, `model-policy`, `no-attribution-trailers`, `no-unrequested-art`,
 `optional-inputs-are-not-dead-code`, `plan-format`, `push-policy`, `respect-versions-and-conventions`,
 `run-artifacts`, `shell-discipline`, `spec-format`, `tech-agnostic`, `test-scope`, `verify-dont-assume`.
 
 - **`ask-via-wizard`**: a question that needs an answer or a choice goes through the AskUserQuestion wizard (or the harness's structured-question equivalent), never as prose. Terse voice changes the style of prose, not the channel a question takes. The Stop hook `prose-question-guard.sh` enforces it.
+- **`no-unrequested-art`**: never draw, redraw or alter an image unless the user asked for that exact thing, and new or changed image bytes need the user's approval before a commit or push. The approval is an `AskUserQuestion` tagged `[art-ok files=...]` with one option labelled `Approve art`, and it covers those exact bytes only. The hooks `art-approval-guard.sh` and `art-approval-record.sh` enforce it.
 - **`caveman-activate`**: always-on terse replies, vendored from Caveman v5.1.0 (`src/rules/caveman-activate.md`). `/caveman off` turns it off for one session. It writes no hook and no `settings.json` key, and Remote Control is unaffected.
 
 Tech-bound rules live with their layer

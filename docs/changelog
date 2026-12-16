@@ -1,5 +1,9 @@
 # Changelog
 
+## 12-16-26
+
+- Art approval: new universal rule `no-unrequested-art` (18 universal rules now) adds a second part to the no-drawing rule: new or changed image bytes need the user's approval before a commit or push. `art-approval-guard.sh` (`PreToolUse` on Bash, timeout 120; on the file tools, timeout 30) blocks a commit, push, `gh pr create` or `gh pr ready` that carries an unapproved image; `art-approval-record.sh` (`PostToolUse` on `AskUserQuestion`, main session only) stores the sha256 of the file when the answer to a tagged `[art-ok files=...]` question is exactly `Approve art`. Neither hook is wired on Antigravity. New `tests/art-approval-guard.test.sh`; `tests/hook-registrations.test.sh` and `tests/pixel-art-skill.test.sh` updated. `docs/conventions.md`, `docs/architecture.md`, `docs/pipeline.md`, `docs/antigravity-known-items.md` and `docs/known-issues.md` updated; `docs/README.md` suite count is 81.
+
 ## 12-15-26
 
 - Record for `lane-notes-and-guard-fp`: `docs/pipeline.md`, `docs/conventions.md` and `docs/known-issues.md` describe the notes folder and the named-worktree scan (three remaining gaps in a new known-issues entry).
