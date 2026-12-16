@@ -158,13 +158,26 @@ resolve_ctx() {
 # flow) or MERGE_HEAD (an ordinary merge mid-progress, e.g. an authorized
 # Mode-A hotfix merge that hit conflicts). A commit made while either marker
 # is present is COMPLETING that merge, not hand-authoring new work on the
-# integration branch.
+# integration branch — the commit-on-integration-branch/commit-on-main
+# denials below must not apply to it, or the "git merge --squash <branch>
+# then git commit" flow push-policy.md itself documents dead-ends at its
+# own second step.
 #
 # Resolved via `git rev-parse --path-format=absolute --git-path`, never a
 # hand-built ".git/..." path: a worktree's ".git" is a FILE pointing
-# elsewhere and SQUASH_MSG/MERGE_HEAD live in the per-worktree git-dir.
-# --path-format=absolute is NOT optional: bare `--git-path` prints a path
-# relative to THIS SCRIPT's own cwd, not to <dir>.
+# elsewhere, and even where it's a real directory, SQUASH_MSG/MERGE_HEAD
+# live in the per-worktree git-dir, not the shared common dir ($root, used
+# elsewhere in this script for settings resolution) — building the path
+# from $root would silently never match inside a worktree. <dir> here is
+# always $cwd (the shell command's actual execution directory), which is
+# the right context for a shell command exactly as established elsewhere
+# in this file — this is NOT the write-tool cwd-vs-target-file case from
+# an earlier round. --path-format=absolute is NOT optional: bare
+# `--git-path` prints a path relative to THIS SCRIPT's own cwd, not to
+# <dir> — caught live while building this fix (a manual `ls` against the
+# bare relative output failed until absolute was added; the same silent
+# mismatch would have made merge_in_progress() false-negative whenever the
+# hook's own process cwd differs from <dir>, i.e. almost always).
 merge_in_progress() {
   local dir="$1" p
   p=$(gitc "$dir" rev-parse --path-format=absolute --git-path SQUASH_MSG 2>/dev/null) && [ -f "$p" ] && return 0
