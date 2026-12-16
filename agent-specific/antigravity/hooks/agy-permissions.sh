@@ -66,8 +66,9 @@ ALLOW_WORDS = (
 HOME = os.environ.get("HOME") or os.path.expanduser("~")
 HOOK_RE = re.compile(
     r"(?:~|" + re.escape(HOME) + r")/\.gemini/config/hooks/([A-Za-z0-9][A-Za-z0-9._-]*)"
-    r"(?: [A-Za-z0-9._/=:,@%+-]+)*"
+    r"(?: (?:[A-Za-z0-9._/=:,@%+-]+|'[^']*'|\"[^\"$`\\]*\"))*"
 )
+QUOTED = re.compile(r"'[^']*'|\"[^\"]*\"")
 ALLOW_PREFIX = (
     HOME + "/.gemini/config/hooks/", "~/.gemini/config/hooks/",
     HOME + "/.claude/hooks/", "~/.claude/hooks/",
@@ -698,7 +699,7 @@ def bypass_state(data):
 def plain_hook_script(cmd):
     hooks = HOME + "/.gemini/config/hooks"
     m = HOOK_RE.fullmatch(cmd.strip())
-    if not m or m.group(1) not in HELPERS or re.search(r"(^|/)\.\.(/|$)", cmd):
+    if not m or m.group(1) not in HELPERS or re.search(r"(^|[/ ])\.\.(/| |$)", QUOTED.sub("", cmd)):
         return False
     script = hooks + "/" + m.group(1)
     return os.path.dirname(os.path.realpath(script)) == os.path.realpath(hooks)
