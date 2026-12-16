@@ -144,7 +144,11 @@ the **gitignored run dir** `<workflows-dir>/<name>/.artifacts/` — `.artifacts/
 at the root of the run's parent worktree, ignored via a committed `.artifacts/`
 entry and removed with that worktree by post-merge cleanup — holding
 `progress-log.md` (the orchestrator's live run state, rewritten in place,
-never committed), `contracts/<lane-id>.md`, `reports/<lane-id>-exit.md`
+never committed), `contracts/<lane-id>.md`, `reports/<lane-id>-exit.md`,
+`notes/<lane-id>/` (a lane's own hand-off notes: written only by the bound
+builder with the Write tool, shell writes denied; later lanes, the
+orchestrator and gates may read it; never committed, never exit-report
+evidence)
 (lane ids are always `l1`, `l2`, … — the plan's numbered lanes — naming each
 builder's branch `<type>/<name>-l<n>`, worktree, contract, and exit report;
 the parent branch is plain `<type>/<name>`), `committees/<skill>/` (the

@@ -432,7 +432,10 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   parent-worktree marker — no env var; a builder's allowance to write its own
   lane's contract and exit report is keyed on `agent_type=builder` plus the
   `agent_id` bound to that lane in `.artifacts/lanes/<lane-id>.agent`, never
-  on cwd), `lane-bind.sh` (records the lane-to-`agent_id` binding) and
+  on cwd; the same bound builder may also write any file below its own
+  `<run-dir>/notes/<lane-id>/`, judged on the resolved path, so `..` and
+  symlinks cannot reach `lanes/<lane-id>.agent`, and no other role, lane or
+  bare `notes/` target is allowed), `lane-bind.sh` (records the lane-to-`agent_id` binding) and
   `lane-bind-on-launch.sh` (`PostToolUse` on `Agent`; binds the launched
   builder's `agent_id` from the dispatch prompt's `lane-id:`/`run-dir:` lines,
   acting only on launches from the main session, i.e. `agent_id` absent; exit
@@ -469,7 +472,10 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   --set|--append <run-dir> <section> <text>` as the only mutation path, reads
   and `progress-log.sh` calls stay allowed — and subagent
   `lane-bind.sh` calls, pointing at the Write tool — builders write those
-  files with Write/Edit at absolute paths; it also denies destinations built
+  files with Write/Edit at absolute paths; it denies shell writes to
+  `.artifacts/notes/l<n>/...` for every caller in the same forms (redirect,
+  `tee`, `cp`/`mv`, `sed -i`, `$VAR` paths, interpreter text), reads stay
+  allowed; it also denies destinations built
   from variables or expansions (`$R/...`, `~`, `$(...)`, backticks) whose tail
   is a lane-file shape, relative destinations are resolved through a
   tracked in-command cwd (seeded from the payload `cwd`, updated by `cd`/
@@ -489,6 +495,13 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   (`PostToolUse` on `Bash`, on `Stop` and, in credit-only mode, on
   `Write|Edit|MultiEdit`, timeout 60; the credit mode records an
   `agent_type` `planner` or `documenter` agent's own writes and never denies;
+  a Bash call that names a run parent worktree outside its cwd root (absolute,
+  `~/` or `$HOME/` form, ending at a path boundary) also scans that worktree:
+  credit-only for `planner` and `documenter` (never exit 2, never a `deny`
+  line, an existing `deny` stands), full judgment for the orchestrator (no
+  `agent_type`), skipped for `builder`, `coder`, `contract-tester` and
+  `committee`, so a planner's spec edit made from outside the worktree is no
+  longer blamed on the orchestrator's next call;
   catches Bash-side product writes a
   `PreToolUse` hook can't see; a plans-dir file is judged once, by the role
   active when it appears, and that verdict sticks to its content hash in

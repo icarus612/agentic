@@ -74,6 +74,26 @@ the guard to credit a write made under a non-orchestrator agent identity.
 
 **Status.** Resolved (agentic run `agentic-guard-fixes`, 2026-11-05). Ledger `src` lines are role-tagged and inherited under `plans_root`, so a pure move keeps its approval while a fresh-hash orchestrator write is still denied. A credit-only `PostToolUse` Write-family mode keyed on `agent_type` (`planner`, `documenter`) credits those agents' own writes, including the documenter's docs-root edits. Since `backlog-triage-12-14-26` the `dae-role` marker and the `push-main` skill named above no longer exist: the role comes from the harness `agent_type`, and every plan move uses `plan-lifecycle.sh --commit`.
 
+## `parent-tree-guard.sh`: the named-worktree scan has three gaps
+
+**Limitation.** A Bash call that names a run parent worktree outside its cwd root makes
+`parent-tree-guard.sh` scan that worktree (credit-only for `planner` and `documenter`). Three cases
+are not covered:
+
+- A path built at run time, for example `D=$(git rev-parse --show-toplevel)`, is not seen as naming
+  a worktree. Only the literal absolute, `~/` and `$HOME/` forms count.
+- A worktree in a repo other than the cwd's is not listed, so it is not scanned.
+- A planner whose cwd sits in an unrelated run's parent worktree still has that run judged under
+  the planner role. This predates the change.
+
+Unverified until the post-landing check: a subagent's `PostToolUse` Bash payload must carry
+`tool_input.command` and its own `cwd`. If it does not, the scan does nothing and the old false
+positive returns.
+
+**Source.** `agent-agnostic/hooks/parent-tree-guard.sh` (`scan_named_parents`, `names_path`).
+
+**Status.** Open. Lane notes plan `lane-notes-and-guard-fp-12-14-26`.
+
 ## `check-diff-hygiene.sh`: reworded comments count as new comments
 
 **Limitation.** The comment checks (banner and density) count every `+` line in the diff. git shows

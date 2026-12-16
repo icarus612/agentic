@@ -136,17 +136,21 @@ if [[ "$path" =~ /\.artifacts/(.*/)?confirmations/ ]]; then
   exit 2
 fi
 
-# A builder may write only its own lane's contract/exit report, and only
+# A builder may write only its own lane's contract/exit report/notes, and only
 # while lanes/l<n>.agent binds that lane to the harness-supplied agent_id.
 lane_note=""
-lane_dir=$(dirname -- "$path"); lane_base=$(basename -- "$path"); lane_n=""
+lane_dir=$(dirname -- "$path"); lane_base=$(basename -- "$path"); lane_n=""; lane_run_dir=""
 if [ "$(basename -- "$lane_dir")" = "contracts" ] && [[ "$lane_base" =~ ^l([0-9]+)\.md$ ]]; then
   lane_n="${BASH_REMATCH[1]}"
+  lane_run_dir=$(dirname -- "$lane_dir")
 elif [ "$(basename -- "$lane_dir")" = "reports" ] && [[ "$lane_base" =~ ^l([0-9]+)-exit\.md$ ]]; then
   lane_n="${BASH_REMATCH[1]}"
+  lane_run_dir=$(dirname -- "$lane_dir")
+elif [[ "$path" =~ ^(.*)/\.artifacts/notes/l([0-9]+)/.+$ ]]; then
+  lane_n="${BASH_REMATCH[2]}"
+  lane_run_dir="${BASH_REMATCH[1]}/.artifacts"
 fi
 if [ -n "$lane_n" ]; then
-  lane_run_dir=$(dirname -- "$lane_dir")
   if [ "$(basename -- "$lane_run_dir")" = ".artifacts" ] \
      && [ "$(dae_worktree_kind "$(dirname -- "$lane_run_dir")")" = "parent" ] \
      && [ "$agent_type" = "builder" ]; then
@@ -176,7 +180,7 @@ role=$(resolve_role "$marked" "$is_lane" "$agent_type")
 case "$role" in
   builder)
     if [ "$is_lane" = 0 ]; then
-      echo "scope-writes: DENIED — $tool to '$path' is outside any lane worktree (this is the lane-root rule). A ${agent_type:-builder} writes only inside its own lane child worktree (<parent>-l<n>), never in the run's parent worktree; its only exception is its own bound lane contract and exit report under the run dir.${lane_note:+ Lane-file write refused: $lane_note.}" >&2
+      echo "scope-writes: DENIED — $tool to '$path' is outside any lane worktree (this is the lane-root rule). A ${agent_type:-builder} writes only inside its own lane child worktree (<parent>-l<n>), never in the run's parent worktree; its only exceptions are its own bound lane contract, exit report and notes under the run dir.${lane_note:+ Lane-file write refused: $lane_note.}" >&2
       exit 2
     fi
     # Deny-list: everything is allowed except the plans/docs roots, which

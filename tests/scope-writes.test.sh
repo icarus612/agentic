@@ -609,6 +609,68 @@ forge_deny "F3b Edit, documenter, confirmation record" Edit documenter
 chk "F3c planner Write, confirmation record -> deny" d "$P/.artifacts/confirmations/push-pr-open-draft.json" planner
 chk "F4 positive control: planner Write to .artifacts/explore-map-x-12-13-26.md -> allow" a "$P/.artifacts/explore-map-x-12-13-26.md" planner
 
+# N1-N6: lane notes allowance
+case_notes() {
+  local n t at
+  fixture n1
+  bind_lane "$PARENT" l1 "$A1"
+  bind_lane "$PARENT" l2 "$A2"
+  n="$PARENT/.artifacts/notes"
+
+  run_hook "$(mk_payload Write "$n/l1/review.md" builder "$A1")"
+  expect_allow "N1a: bound builder Write notes/l1/review.md"
+  run_hook "$(mk_payload Edit "$n/l1/sub/dir/coverage.md" builder "$A1")"
+  expect_allow "N1b: bound builder Edit notes/l1/sub/dir/coverage.md"
+
+  for at in coder contract-tester planner documenter committee ""; do
+    t="$n/l1/review.md"
+    run_hook "$(mk_payload Write "$t" "$at" "$A1")"
+    expect_deny "N2a [${at:-no agent_type}]: same id, notes/l1/review.md" "$t"
+  done
+
+  t="$n/l1/review.md"
+  run_hook "$(mk_payload Write "$t" builder "$A9")"
+  expect_deny "N2c: builder with another id, notes/l1/review.md" "$t"
+  run_hook "$(mk_payload Write "$t" builder "$A2")"
+  expect_deny "N2c: builder bound to l2 writing notes/l1" "$t"
+
+  t="$n/l2/x.md"
+  run_hook "$(mk_payload Write "$t" builder "$A1")"
+  expect_deny "N2d: builder bound to l1 writing notes/l2/x.md" "$t"
+  run_hook "$(mk_payload Write "$t" builder "$A2")"
+  expect_allow "N2d (control): builder bound to l2 writing notes/l2/x.md"
+
+  t="$n/l1"
+  run_hook "$(mk_payload Write "$t" builder "$A1")"
+  expect_deny "N2e: target is notes/l1 itself" "$t"
+
+  t="$n/shared/x.md"
+  run_hook "$(mk_payload Write "$t" builder "$A1")"
+  expect_deny "N2f: target notes/shared/x.md" "$t"
+
+  t="$PARENT/.artifacts/lanes/l1.agent"
+  run_hook "$(mk_payload Write "$t" builder "$A1")"
+  expect_deny "N3a: bound builder writing lanes/l1.agent" "$t"
+
+  t="$n/l1/../../lanes/l1.agent"
+  run_hook "$(mk_payload Write "$t" builder "$A1")"
+  expect_deny "N3b: notes/l1/../../lanes/l1.agent traversal" ".artifacts/lanes/l1.agent"
+  run_hook "$(mk_payload Edit "$t" builder "$A1")"
+  expect_deny "N3b: same via Edit" ".artifacts/lanes/l1.agent"
+
+  mkdir -p "$n/l1"
+  ln -s ../../lanes/l1.agent "$n/l1/link"
+  t="$n/l1/link"
+  run_hook "$(mk_payload Write "$t" builder "$A1")"
+  expect_deny "N4: symlink notes/l1/link -> lanes/l1.agent judged by resolved path" ".artifacts/lanes/l1.agent"
+
+  fixture n2
+  t="$PARENT/.artifacts/notes/l1/review.md"
+  run_hook "$(mk_payload Write "$t" builder "$A1")"
+  expect_deny "N2b: no lanes/l1.agent file" "$t"
+}
+case_notes
+
 echo "$TOTAL_PASS passed, $TOTAL_FAIL failed"
 if [ "$TOTAL_FAIL" -eq 0 ]; then
   exit 0
