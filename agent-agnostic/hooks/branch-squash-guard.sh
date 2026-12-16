@@ -240,11 +240,12 @@ cwd=$(field cwd)
 # segment loop reads. Returns non-zero (globals cleared) when unresolvable.
 #
 # RECURRING BUG CLASS — resolve git state from the directory the command
-# ACTUALLY runs in, never from the payload's cwd alone: the write-tool check
-# (the target file's own path), `git rev-parse --git-path` (hook process
-# cwd), `cd <dir> && git ...`, and `git -C <dir>` / `--git-dir` all change
-# the repo a command acts on. Any new resolution added here must answer
-# "which directory does this specific thing run in?" before reading git state.
+# ACTUALLY runs in, never from the payload's cwd alone. This has now bitten
+# three times: the write-tool check (cwd vs the target file's own path),
+# `git rev-parse --git-path` (resolved against the hook's process cwd), and
+# `cd <dir> && git ...` (the leading cd changes the repo for everything
+# after it). Any new resolution added here must answer "which directory does
+# this specific thing run in?" before reading git state.
 set_ctx() {
   local d="$1" c
   c=$(resolve_ctx "$d") || {
@@ -284,9 +285,8 @@ join_path() {
   esac
 }
 
-# Decode the JSON command and split it into segments of tokens. Output: a
-# substitution flag record, then one record per segment (tokens each
-# terminated by \x1f); records are terminated by \x1e.
+# Output: a substitution-flag record, then one record per segment (tokens end
+# in \x1f, records in \x1e).
 read -r -d '' PY_TOKENIZE <<'PY'
 import json, sys
 
@@ -398,12 +398,13 @@ records=("${records[@]:1}")
 # explicit one if given, else the CURRENT branch ($branch, a global set
 # from resolve_ctx before the segment loop) — because with NO start-point
 # argument, git cuts the new branch from HEAD, which is exactly the common,
-# easy-to-miss way "branch from main" actually happens. Prints nothing and
-# returns 1 if this segment doesn't create a branch at all (list/delete/
-# rename forms, or a non-git command). git's own grammar fixes argument
-# order for these forms, so fixed-position checks are safe; flags
-# interleaved in unusual orders are a known, accepted gap — no opinion, not
-# a false deny.
+# easy-to-miss way "branch from main" actually happens (HEAD already on
+# main, plain `git checkout -b feature/x`, no explicit "main" anywhere in
+# the command to grep for). Prints nothing and returns 1 if this segment
+# doesn't create a branch at all (list/delete/rename forms, or a non-git
+# command). git's own grammar fixes argument order for these forms, so
+# fixed-position checks are safe; flags interleaved in unusual orders are a
+# known, accepted gap — no opinion, not a false deny.
 branch_creation_start_point() {
   local a=("$@") n="${#a[@]}"
   [ "${a[0]:-}" = "git" ] || return 1
