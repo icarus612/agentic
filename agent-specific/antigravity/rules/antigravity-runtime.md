@@ -1,7 +1,8 @@
 ---
 name: antigravity-runtime
 description: Antigravity-only runtime mapping for universal skills, dae worker subagents, worktrees, and push-pr confirmations.
-domain: universal
+domain: antigravity
+trigger: always_on
 ---
 
 # Antigravity Runtime Mapping
@@ -40,6 +41,20 @@ Antigravity does not auto-discover `~/.gemini/config/agents/*.md`. Before invoki
    ```
    Pass `--lane l<n>` for every `builder` so `lane-bind.sh` binds `lanes/l<n>.agent`.
 4. For `committee` fan-out or a `builder`'s parallel `coder` ‖ `contract-tester` packet wave, prefer the `agy-parallel-waves` skill (`run_workflow` scripts).
+
+## Skills marked `context: fork`
+
+Do not read these skills in your own session. Launch a subagent with `Workspace: "inherit"` whose prompt gives the skill's path, the arguments and the report path; wait for it; read only its result. A guard denies the read in the main session.
+
+- `review-plan`
+- `review-code`
+- `review-pr`
+- `review-race`
+- `explore`
+- `push-pr`
+- `comment-pr`
+- `cleanup-merged`
+- `init-workspace`
 
 ## `push-pr` Confirmation Verification
 
