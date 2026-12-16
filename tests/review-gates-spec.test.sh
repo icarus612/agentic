@@ -108,5 +108,75 @@ promote_commit="$(grep -rnoE 'plan-lifecycle\.sh promote( <[a-z-]+>)? --commit' 
 check "G7 promote mentions exist" test "$promote_all" -gt 0
 check "G7 every promote has --commit ($promote_all vs $promote_commit)" test "$promote_all" -eq "$promote_commit"
 
+# G8 unfinished-items wiring
+SK_DOCLOCAL="$SKILLS_DIR/document-local/SKILL.md"
+PLANNER="$REPO_ROOT/agent-agnostic/agents/planner.md"
+R_PLANFMT="$REPO_ROOT/agent-agnostic/rules/plan-format.md"
+
+strip_key() { local src="$1" dst="$2" key="$3" content; content="$(cat "$src")"; printf '%s\n' "${content//"$key"/}" > "$dst"; }
+line_of() { grep -nF -- "$2" "$1" | head -n1 | cut -d: -f1; }
+line_has_both() { [ -f "$1" ] && grep -F -- "$2" "$1" | grep -qF -- "$3"; }
+save_before_gate() {
+  local s g
+  s="$(line_of "$1" '**Save unfinished items**')"; g="$(line_of "$1" '**PR gate')"
+  [ -n "$s" ] && [ -n "$g" ] && [ "$s" -lt "$g" ]
+}
+amend_mentions_save() { line_has_both "$1" 'amendable at ANY stage' 'Save unfinished items'; }
+
+g8_i=0
+g8_has() {
+  local file="$1" key="$2" mut
+  g8_i=$((g8_i + 1)); mut="$TMP/g8-$g8_i.md"
+  check "G8 ${file#$REPO_ROOT/} contains: $key" file_has "$file" "$key"
+  strip_key "$file" "$mut" "$key"
+  control "G8 ${file#$REPO_ROOT/} without: $key" "$(ok file_has "$file" "$key")" "$(ok file_has "$mut" "$key")"
+}
+g8_fn() {
+  local label="$1" file="$2" key="$3" fn="$4"; shift 4
+  g8_i=$((g8_i + 1)); local mut="$TMP/g8-$g8_i.md"
+  check "G8 $label" "$fn" "$file" "$@"
+  strip_key "$file" "$mut" "$key"
+  control "G8 $label (key removed: $key)" "$(ok "$fn" "$file" "$@")" "$(ok "$fn" "$mut" "$@")"
+}
+
+for k in 'check-unfinished.sh' '### Unfinished items' 'standalone'; do g8_has "$SK_PR" "$k"; done
+g8_fn "review-pr list check names unfinished-items.md and HEAD" "$SK_PR" "HEAD" line_has_both "unfinished-items.md" "HEAD"
+
+for k in 'check-unfinished.sh' 'proposals/.gitattributes'; do g8_has "$DAE_SKILL" "$k"; done
+g8_fn "dae Save unfinished items precedes PR gate bullet" "$DAE_SKILL" '**Save unfinished items**' save_before_gate
+g8_fn "dae amendable bullet mentions Save unfinished items" "$DAE_SKILL" 'Save unfinished items' amend_mentions_save
+
+for k in 'unfinished-items.md' 'Saved from:' 'merge=union'; do g8_has "$PLANNER" "$k"; done
+for k in 'declined:' 'check-unfinished.sh'; do g8_has "$SK_DOCLOCAL" "$k"; done
+for k in 'unfinished-items.md' 'never promoted'; do g8_has "$R_PLANFMT" "$k"; done
+
+attr_line() { grep -oE 'unfinished-items\.md merge=union' "$PLANNER" | head -n1; }
+ENTRY_A='- **12-15-26, a.** Asked: "x" Missing: y. Stopped: z. Saved from: p S1'
+ENTRY_B='- **12-15-26, b.** Asked: "x" Missing: y. Stopped: z. Saved from: p S1'
+
+merge_case() {
+  local dir="$1" attrs="$2" g="git -C $1 -c user.name=t -c user.email=t@t"
+  git init -q "$dir" || return 9
+  mkdir -p "$dir/proposals"
+  [ -n "$attrs" ] && printf '%s\n' "$attrs" > "$dir/proposals/.gitattributes"
+  printf '# Unfinished items\n\n' > "$dir/proposals/unfinished-items.md"
+  $g add proposals >/dev/null && $g commit -q -m base || return 9
+  local base; base="$($g rev-parse --abbrev-ref HEAD)"
+  $g checkout -q -b ba && printf '%s\n' "$ENTRY_A" >> "$dir/proposals/unfinished-items.md" \
+    && $g commit -q -am a || return 9
+  $g checkout -q "$base" && $g checkout -q -b bb && printf '%s\n' "$ENTRY_B" >> "$dir/proposals/unfinished-items.md" \
+    && $g commit -q -am b || return 9
+  $g merge -q --no-edit ba >/dev/null 2>&1
+}
+merge_clean_with_both() {
+  merge_case "$1" "$2" || return 1
+  grep -qxF -- "$ENTRY_A" "$1/proposals/unfinished-items.md" && grep -qxF -- "$ENTRY_B" "$1/proposals/unfinished-items.md"
+}
+
+ATTR="$(attr_line)"
+check "G8 planner attribute line extracted" test -n "$ATTR"
+check "G8 union merge keeps both entries" merge_clean_with_both "$TMP/g8-merge-union" "$ATTR"
+check_not "G8 control: merge without .gitattributes conflicts" merge_case "$TMP/g8-merge-plain" ""
+
 [ "$FAILED" = 0 ] && exit 0
 exit 1
