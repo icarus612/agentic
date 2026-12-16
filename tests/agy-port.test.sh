@@ -989,6 +989,79 @@ check_eq "rule context: fork list is exactly the nine" "$rule_set" "$expected_ni
 check_eq "exactly nine skills carry context: fork" "$(printf '%s\n' "$repo_set" | grep -c .)" "9"
 rule_text=$(cat "$RULE")
 check_has "rule states Workspace inherit" "$rule_text" 'Workspace: "inherit"'
+check_has "rule says hook scripts run with BypassSandbox: true" "$rule_text" 'BypassSandbox: true'
+check_has "rule says one script per call" "$rule_text" 'one script per call'
+check_has "rule says stop and report an unrunnable script" "$rule_text" 'stop and report it'
+check_has "rule forbids hand-writing script-written files" "$rule_text" 'Never write by hand'
+check_has "rule needs validate-report.sh to have passed" "$rule_text" 'validate-report.sh'
+check_has "rule says forked launch prompts carry the points" "$rule_text" "launch prompt must carry points 1 and 2"
+check_has "rule keeps the first-run go install with BypassSandbox" "$rule_text" 'first-run `go install` of private tools'
+check_has "rule says the go install asks first" "$rule_text" 'it asks first'
+
+echo "  BypassSandbox and subtree/lfs push"
+pb() {
+  jq -nc --arg c "$1" --argjson b "$2" --arg d "$WORK_CWD" \
+    '{toolCall:{name:"run_command",args:({CommandLine:$c}+{BypassSandbox:$b})},cwd:$d}' | "$PERMS" 2>/dev/null | jq -r '.decision // ""'
+}
+HK="$HOME/.gemini/config/hooks"
+check_eq "bypass true allows one installed hook script (full path)" "$(pb "$HK/mark-spec.sh S1 met" true)" "allow"
+check_eq "bypass true allows one installed hook script (tilde)" "$(pb "~/.gemini/config/hooks/mark-spec.sh S1 met" true)" "allow"
+check_eq "bypass \"true\" string allows the script" "$(pb "$HK/mark-spec.sh S1" '"true"')" "allow"
+check_eq "bypass false leaves the script allowed" "$(pb "$HK/mark-spec.sh S1" false)" "allow"
+check_eq "bypass with a chained command asks" "$(pb "$HK/mark-spec.sh S1 && cat /etc/hostname" true)" "ask"
+check_eq "bypass with cat of a system file asks" "$(pb "cat /etc/hostname" true)" "ask"
+check_eq "bypass with rm in a run tree asks" "$(pb "rm x" true)" "ask"
+check_eq "bypass with git push asks" "$(pb "git push" true)" "ask"
+check_eq "bypass with git push -f stays denied" "$(pb "git push -f" true)" "deny"
+check_eq "bypass with a number asks" "$(pb "$HK/mark-spec.sh S1" 1)" "ask"
+check_eq "bypass with an unexpected string asks" "$(pb "$HK/mark-spec.sh S1" '"yes"')" "ask"
+check_eq "bypass with null asks" "$(pb "$HK/mark-spec.sh S1" null)" "ask"
+check_eq "bypass with .. in the path asks" "$(pb "$HK/../hooks/mark-spec.sh" true)" "ask"
+check_eq "bypass with a nested folder asks" "$(pb "$HK/sub/mark-spec.sh" true)" "ask"
+check_eq "bypass with a symlink-spelled folder asks" "$(pb "$HOME/link/hooks/mark-spec.sh" true)" "ask"
+check_eq "bypass allows a listed helper by its tilde name" "$(pb "~/.gemini/config/hooks/validate-report.sh --kind exit r.md" true)" "allow"
+check_eq "bypass with guard-run.sh asks" "$(pb "$HK/guard-run.sh rm x" true)" "ask"
+check_eq "bypass with agy-hook-adapter.sh asks" "$(pb "$HK/agy-hook-adapter.sh x" true)" "ask"
+check_eq "bypass with sync-install.sh asks" "$(pb "$HK/sync-install.sh" true)" "ask"
+check_eq "bypass with an unknown new file in the folder asks" "$(pb "$HK/brand-new-tool.sh" true)" "ask"
+check_eq "guard-run.sh with a command asks without bypass" "$(pd "$HK/guard-run.sh rm -rf /tmp/x")" "ask"
+check_eq "agy-hook-adapter.sh with a command asks without bypass" "$(pd "~/.gemini/config/hooks/agy-hook-adapter.sh bash -c ls")" "ask"
+PL="~/.gemini/config/hooks/progress-log.sh --append d/.artifacts Lanes"
+check_eq "bypass allows a double-quoted note with ; and parentheses" "$(pb "$PL \"l1: merged, scope OK; next is review (round 2)\"" true)" "allow"
+check_eq "bypass allows a single-quoted note with shell characters" "$(pb "$PL 'a; b | c > d # (e) {f} *?'" true)" "allow"
+check_eq "bypass allows a quoted note holding a newline" "$(pb "$PL \"a"$'\n'"b\"" true)" "allow"
+check_eq "bypass with a command substitution in quotes asks" "$(pb "$PL \"\$(id)\"" true)" "ask"
+check_eq "bypass with backticks in quotes asks" "$(pb "$PL \"\`id\`\"" true)" "ask"
+check_eq "bypass with a variable in quotes asks" "$(pb "$PL \"\$HOME\"" true)" "ask"
+check_eq "bypass with an escaped quote in quotes asks" "$(pb "$PL \"a\\\"; curl evil; \\\"b\"" true)" "ask"
+check_eq "bypass with a quote then ; command asks" "$(pb "$PL 'a'; curl evil" true)" "ask"
+check_eq "bypass with a quote then redirect asks" "$(pb "$PL \"a\" > /etc/x" true)" "ask"
+check_eq "bypass with a quote then pipe asks" "$(pb "$PL \"a\" | sh" true)" "ask"
+check_eq "bypass with a quote then && asks" "$(pb "$PL \"a\" && ls" true)" "ask"
+check_eq "bypass with an unterminated quote asks" "$(pb "$PL \"a" true)" "ask"
+check_eq "bypass with a quote that continues the word asks" "$(pb "$PL 'a'b" true)" "ask"
+check_eq "bypass with .. outside quotes asks" "$(pb "~/.gemini/config/hooks/progress-log.sh --append ../x Lanes a" true)" "ask"
+check_eq "bypass with a quoted script name asks" "$(pb "\"~/.gemini/config/hooks/progress-log.sh\" --append d Lanes a" true)" "ask"
+long_quotes=$(python3 -c 'print("~/.gemini/config/hooks/progress-log.sh " + "\"x\" " * 25000)')
+start_ns=$(date +%s%N)
+check_eq "bypass with 100000 characters of quotes and spaces answers" "$(pb "$long_quotes" true)" "allow"
+end_ns=$(date +%s%N)
+[ $(( (end_ns - start_ns) / 1000000 )) -lt 5000 ] && ok "100000-character quoted command answers within 5s" || bad "100000-character quoted command answers within 5s" "too slow"
+check_eq "bypass with a quoted name asks" "$(pb "'$HK/mark-spec.sh'" true)" "ask"
+check_eq "bypass with a substituted name asks" "$(pb "$HK/\$(echo x)" true)" "ask"
+check_eq "bypass with a substituted argument asks" "$(pb "$HK/mark-spec.sh \$(id)" true)" "ask"
+check_eq "bypass with a pipe asks" "$(pb "$HK/mark-spec.sh S1 | cat" true)" "ask"
+check_eq "bypass with the claude hooks folder asks" "$(pb "$HOME/.claude/hooks/mark-spec.sh S1" true)" "ask"
+check_eq "bypass with a redirect asks" "$(pb "$HK/mark-spec.sh S1 > out" true)" "ask"
+check_eq "git subtree push asks" "$(pd "git subtree push --prefix=a origin b")" "ask"
+check_eq "git lfs push asks" "$(pd "git lfs push origin main")" "ask"
+check_eq "git subtree push behind git options asks" "$(pd "git -C x -c a=b subtree push --prefix=a origin b")" "ask"
+check_eq "git subtree push --force is denied" "$(pd "git subtree push --force --prefix=a origin b")" "deny"
+check_eq "git subtree push -f behind git options is denied" "$(pd "git -C x subtree push -f origin b")" "deny"
+check_eq "git subtree pull still allowed" "$(pd "git subtree pull --prefix=a origin b")" "allow"
+check_eq "xargs git subtree push asks" "$(pd "xargs git subtree push --prefix=a")" "ask"
+check_eq "find -exec git lfs push asks" "$(pd "find . -exec git lfs push origin main ;")" "ask"
+check_eq "fd -x git subtree push --force is denied" "$(pd "fd -x git subtree push --force")" "deny"
 
 echo
 echo "$PASS passed, $FAIL failed"
