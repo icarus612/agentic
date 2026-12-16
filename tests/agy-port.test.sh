@@ -699,7 +699,7 @@ for c in "FOO=1 git status" "env git status" "env -i A=1 git status" "command gi
   [ "$(pd "$c")" != "allow" ] && ok "wrapper/assignment never allows: $c" || bad "wrapper/assignment never allows: $c" "got allow"
 done
 check_eq "bash -c analyses inner text: allow" "$(pd "bash -c 'git status'")" "allow"
-check_eq "eval analyses inner text: allow" "$(pd "eval git status")" "allow"
+check_eq "eval always asks" "$(pd "eval git status")" "ask"
 check_eq "bash -c inner force push denied" "$(pd "bash -c 'git push --force origin feature/x'")" "deny"
 check_eq "bash -c inner push asks" "$(pd "bash -c 'git push origin feature/x'")" "ask"
 check_eq "sudo bash -c caps at ask" "$(pd "sudo bash -c 'git status'")" "ask"
@@ -713,6 +713,45 @@ check_eq "backtick body analysed" "$(pd 'echo `git push --force`')" "deny"
 deep='echo '; for _ in 1 2 3 4 5 6 7 8 9 10; do deep+='$('; done; deep+='echo x'; for _ in 1 2 3 4 5 6 7 8 9 10; do deep+=')'; done
 check_eq "nesting deeper than 8 asks" "$(pd "$deep")" "ask"
 check_eq "non run_command tool allowed" "$(printf '{"toolCall":{"name":"read_file","args":{"Path":"/x"}},"cwd":"/"}' | "$PERMS" 2>/dev/null | jq -r '.decision')" "allow"
+
+echo "  4.2 amendment: wrappers, assignments, shells, non-literal git, xargs/find/fd"
+
+AM_CWD="$HOME/repos/x/.workflows/y"
+AM_ASK=(
+  'sudo -s' 'sudo -i' 'sudo' 'env' 'env -i'
+  "env -S 'rm -rf /'" 'env -S "git push"' "env -S'rm -rf /'" "env --split-string='rm -rf /'"
+  'exec' 'nohup' 'time' 'command' 'timeout 5' 'eval'
+  'LD_PRELOAD=/tmp/x' 'PATH=/tmp/evil' 'PATH=/tmp/evil; ls' 'x=1'
+  'BASH_ENV=/tmp/x bash -c ls' 'bash --rcfile /tmp/evil -c ls' 'bash -ic ls' 'bash' 'bash script.sh'
+  'date -s 2020-01-01' 'date --set=2020-01-01'
+  'git $g' 'git "$g" origin' 'git ${g}' 'git $(echo push)' 'git `echo push`' "git \$'push'" 'git {push,origin}'
+  'git send-pack origin' 'git http-push x' 'git -c alias.z=push z'
+  'xargs git push origin feature/x' 'ls | xargs git push origin feature/x'
+  'find . -exec git push origin feature/x \;' 'find . -execdir git push origin feature/x \;'
+  'fd x -x git push origin feature/x' 'fd x -X git push origin feature/x'
+  $'git p\\\nush'
+)
+for c in "${AM_ASK[@]}"; do
+  check_eq "amendment ask: $c" "$(pd "$c" "$AM_CWD")" "ask"
+done
+for c in "${AM_ASK[@]}"; do
+  [ "$(pd "$c" "$AM_CWD")" != "allow" ] && ok "amendment never allows: $c" || bad "amendment never allows: $c" "got allow"
+done
+
+AM_DENY=(
+  'xargs git push --force origin feature/x'
+  'find . -exec git push --force origin feature/x \;'
+  "bash -ic 'git push --force origin feature/x'"
+  'x=$(git push --force origin feature/x)'
+)
+for c in "${AM_DENY[@]}"; do
+  check_eq "amendment deny: $c" "$(pd "$c" "$AM_CWD")" "deny"
+done
+
+AM_ALLOW=('date' 'date +%Y' 'ls' 'git status' 'git log --oneline' "bash -c 'ls'" '(cd src && ls)' '{ ls; }')
+for c in "${AM_ALLOW[@]}"; do
+  check_eq "amendment still allows: $c" "$(pd "$c" "$AM_CWD")" "allow"
+done
 
 echo "  git-push-forms.tsv"
 

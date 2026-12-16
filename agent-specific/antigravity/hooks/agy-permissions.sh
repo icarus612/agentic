@@ -43,8 +43,11 @@ DENY_PREFIX = (
 FIVE = ("rm", "mv", "cp", "mkdir", "touch")
 ASK_PREFIX = (
     "git push", "sed -i", "sed --in-place", "awk -i", "awk --in-place",
-    "git worktree remove", "git branch -D",
+    "git worktree remove", "git branch -D", "git send-pack", "git http-push",
 )
+PUSHERS = ("push", "send-pack", "http-push")
+EXEC_CMDS = {"xargs", "find", "fd", "fdfind"}
+NONLITERAL = re.compile(r"[$`{}*?\[\\]")
 ALLOW_WORDS = (
     "locate", "fd", "xargs", "less", "more", "bat", "pnpm", "grep", "git", "ls", "cat",
     "find", "echo", "head", "tail", "wc", "which", "file", "stat", "tree", "du", "df",
@@ -183,7 +186,23 @@ def norm_git(words):
             j += 1
         else:
             break
-    return ["git"] + words[j:]
+    odd = any("alias." in t for t in words[1:j])
+    if j < n and NONLITERAL.search(words[j]):
+        odd = True
+    return ["git"] + words[j:], odd
+
+
+def env_split(toks, start, end):
+    for t in toks[start:end]:
+        if t.startswith("--split-string"):
+            return True
+        if t.startswith("-") and not t.startswith("--") and "S" in t:
+            return True
+    return False
+
+
+def strict_shell(toks, i):
+    return i + 3 == len(toks) and toks[i + 1] in ("-c", "-lc")
 
 
 def mk(words, raw, stripped, subs, ask):
@@ -195,6 +214,7 @@ def make_stmt(toks, subs, group, depth):
     if group:
         return mk([], raw, False, subs, False)
     stripped = False
+    odd = False
     n = len(toks)
     i = 0
     while i < n:
@@ -209,22 +229,28 @@ def make_stmt(toks, subs, group, depth):
         w = base(t)
         if w in WRAPPERS:
             stripped = True
-            i = skip_wrapper(w, toks, i + 1)
+            e = skip_wrapper(w, toks, i + 1)
+            if w == "env" and env_split(toks, i + 1, e):
+                odd = True
+            i = e
             continue
         if w in SHELLS:
             s = shell_string(toks, i + 1)
             if s is not None:
                 subs.append(analyze(s, depth + 1))
-                return mk([], raw, stripped, subs, stripped)
-            break
+                return mk([], raw, stripped, subs, stripped or odd or not strict_shell(toks, i))
+            return mk([], raw, stripped, subs, True)
         if w == "eval":
             subs.append(analyze(" ".join(toks[i + 1:]), depth + 1))
-            return mk([], raw, stripped, subs, stripped)
+            return mk([], raw, stripped, subs, True)
         break
     words = toks[i:]
     if words and base(words[0]) == "git":
-        words = norm_git(words)
-    return mk(words, raw, stripped, subs, False)
+        words, gitodd = norm_git(words)
+        odd = odd or gitodd
+    if not words and stripped:
+        odd = True
+    return mk(words, raw, stripped, subs, odd)
 
 
 def analyze(cmd, depth):
@@ -503,13 +529,26 @@ def force_push(args):
     return False
 
 
+def date_sets(args):
+    for t in args:
+        if t == "--":
+            return False
+        if t.startswith("--"):
+            name = t.split("=", 1)[0]
+            if len(name) >= 3 and "--set".startswith(name):
+                return True
+        elif t.startswith("-") and "s" in t:
+            return True
+    return False
+
+
 def judge(st, cur):
     words = st["words"]
     text = " ".join(words)
     first = words[0]
     if text.startswith(DENY_PREFIX):
         return DENY, "Command blocked by agy-permissions deny list"
-    if first == "git" and len(words) > 1 and words[1] == "push" and force_push(words[2:]):
+    if first == "git" and len(words) > 1 and words[1] in PUSHERS and force_push(words[2:]):
         return DENY, "force-push in any form is blocked by agy-permissions"
     if first in FIVE and not st["stripped"] and qual(cur):
         if (
@@ -523,6 +562,18 @@ def judge(st, cur):
         ):
             return ALLOW, ""
     if text.startswith(ASK_PREFIX):
+        return ASK, ""
+    if base(first) in EXEC_CMDS:
+        flat = [p for t in words[1:] for p in t.split()]
+        for k, t in enumerate(flat):
+            if base(t) != "git":
+                continue
+            for m in range(k + 1, len(flat)):
+                if flat[m] in PUSHERS:
+                    if force_push([a for a in flat[m + 1:] if a != "+"]):
+                        return DENY, "force-push in any form is blocked by agy-permissions"
+                    return ASK, ""
+    if first == "date" and date_sets(words[1:]):
         return ASK, ""
     if st["raw"].startswith(GODOT_RAW):
         return ALLOW, ""
