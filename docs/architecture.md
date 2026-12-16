@@ -55,15 +55,15 @@ agentic/
 │   │                          #   lane-bind.sh, lane-artifact-shell-guard.sh,
 │   │                          #   builder-launch-guard.sh,
 │   │                          #   guard-run.sh, guard-audit.sh, plan-gate-warning.sh,
-│   │                          #   art-approval-guard.sh, art-approval-record.sh,
 │   │                          #   dae-run-detect.sh (sourced),
 │   │                          #   mark-syllabus.sh, mark-spec.sh, verify-scope.sh, plan-lifecycle.sh, …
 │   └── agents/                #   planner.md (+ planner/plan-*.md), builder.md, coder.md,
 │                              #   contract-tester.md, committee.md
 ├── agent-specific/            # bound to ONE agent tool
 │   ├── claude/                #   settings.json — versioned source of ~/.claude/settings.json
-│   │   ├── hooks/             #   Claude-only: claude-install-drift.sh, confirm-check.sh,
-│   │   │                      #   confirm-record.sh, lane-bind-on-launch.sh, prose-question-guard.sh
+│   │   ├── hooks/             #   Claude-only: art-approval-guard.sh, art-approval-record.sh,
+│   │   │                      #   claude-install-drift.sh, confirm-check.sh, confirm-record.sh,
+│   │   │                      #   lane-bind-on-launch.sh, prose-question-guard.sh
 │   │   └── rules/             #   claude-runtime.md (translation file)
 │   └── antigravity/           #   hooks.json, hooks/ (agy-*.sh and its own confirm-check.sh),
 │                              #   rules/ (antigravity-runtime.md), skills/ — see antigravity-port.md

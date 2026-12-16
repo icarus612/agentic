@@ -22,7 +22,7 @@ Two more gaps are in the design:
 - The approval hashes the file at the moment the user answers, so the file can change between showing it and the answer.
 - An image added and later removed stays in branch history, because only the net diff is checked.
 
-**Source.** `agent-agnostic/hooks/art-approval-guard.sh`, `agent-agnostic/hooks/art-approval-record.sh`. Behaviour is described in `pipeline.md` and `agent-agnostic/hooks/README.md`.
+**Source.** `agent-specific/claude/hooks/art-approval-guard.sh`, `agent-specific/claude/hooks/art-approval-record.sh`. Behaviour is described in `pipeline.md` and `agent-agnostic/hooks/README.md`.
 
 **Status.** No plan. The hooks are unwired on Antigravity (see `antigravity-known-items.md`).
 
