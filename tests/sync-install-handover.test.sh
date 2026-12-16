@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Contract test for sync-install.sh: hand-over from an outdated copy, gap filling,
-# and surviving a self-replace. Every fixture is a throwaway mktemp -d.
+# Contract test for sync-install.sh hand-over, gap filling and self-replace.
 
 set -uo pipefail
 
