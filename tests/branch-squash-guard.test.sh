@@ -361,5 +361,85 @@ else
   bad "feature write fixture" "$FIXTURE_ERR"
 fi
 
+echo "hostile input robustness"
+GEN="$SANDBOX/gen_payload.py"
+cat > "$GEN" <<'PYEOF'
+import json, sys
+shape, case, cwd, out = sys.argv[1:5]
+force = "git push --force origin feature/x"
+cmds = {
+    "dq": 'echo "abc ; ' + force,
+    "sq": "echo 'abc ; " + force,
+    "nul": "echo a\x00b ; " + force,
+    "sur": "echo a\ud800b ; " + force,
+    "big": "echo " + "a" * 1000000 + " ; " + force,
+    "bs": force + " \\",
+    "plain": force,
+    "ctl": "git push origin feature/x",
+}
+cmd = cmds[case]
+if shape == "claude":
+    d = {"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": cwd}
+else:
+    d = {"toolCall": {"name": "run_command", "args": {"CommandLine": cmd, "Cwd": cwd}, "id": "call-1"}, "cwd": cwd, "conversationId": "conv-1"}
+with open(out, "w", encoding="ascii") as f:
+    f.write(json.dumps(d))
+PYEOF
+
+# rverdict <shape> <case> <cwd> -> sets V (deny|allow|timeout|other) and ERR
+rverdict() {
+  local shape="$1" case_id="$2" cwd="$3" pf="$SANDBOX/payload.json" out
+  python3 "$GEN" "$shape" "$case_id" "$cwd" "$pf" || { V="payload-gen-failed"; return; }
+  if [ "$shape" = claude ]; then
+    ERR=$(HOME="$EMPTY_HOME" timeout 20 bash "$HOOK" < "$pf" 2>&1 >/dev/null)
+    RC=$?
+    if [ "$RC" -eq 124 ]; then V=timeout
+    elif [ "$RC" -eq 2 ] && [[ "$ERR" == "branch-squash-guard: DENIED"* ]]; then V=deny
+    elif [ "$RC" -eq 0 ]; then V=allow
+    else V="rc=$RC $ERR"; fi
+    return
+  fi
+  out=$(HOME="$EMPTY_HOME" timeout 20 bash "$ADAPTER" "$HOOK" < "$pf" 2>/dev/null)
+  RC=$?
+  if [ "$RC" -eq 124 ]; then V=timeout; ERR=""; return; fi
+  V=$(printf '%s' "$out" | python3 -c '
+import json, sys
+try:
+    d = json.load(sys.stdin)
+except ValueError:
+    print("badjson"); sys.exit()
+dec = d.get("decision", "")
+if dec == "deny" and not str(d.get("reason", "")).startswith("branch-squash-guard: DENIED"):
+    dec = "deny-badreason"
+print(dec)
+')
+  ERR="${out:0:300}"
+}
+
+# rexpect <name> <deny|allow> <case> <cwd>
+rexpect() {
+  local name="$1" want="$2" case_id="$3" cwd="$4" shape
+  for shape in claude agy; do
+    rverdict "$shape" "$case_id" "$cwd"
+    if [ "$V" = "$want" ]; then ok "$name [$shape]"; else bad "$name [$shape]" "want=$want got=$V $ERR"; fi
+  done
+}
+
+python3 "$GEN" claude nul "$B_FEAT" "$SANDBOX/chk-nul.json"
+python3 "$GEN" claude sur "$B_FEAT" "$SANDBOX/chk-sur.json"
+grep -q '\\u0000' "$SANDBOX/chk-nul.json" && ok "payload carries NUL escape" || bad "payload carries NUL escape" "missing \\u0000"
+grep -q '\\ud800' "$SANDBOX/chk-sur.json" && ok "payload carries lone surrogate escape" || bad "payload carries lone surrogate escape" "missing \\ud800"
+
+rexpect "unbalanced double quote then force denied" deny dq "$B_FEAT"
+rexpect "unbalanced single quote then force denied" deny sq "$B_FEAT"
+rexpect "NUL before force denied" deny nul "$B_FEAT"
+rverdict claude sur "$B_FEAT"
+if [ "$V" = "deny" ]; then ok "lone surrogate before force denied [claude]"; else bad "lone surrogate before force denied [claude]" "want=deny got=$V $ERR"; fi
+rexpect "1 MB command then force denied within 20s" deny big "$B_FEAT"
+rexpect "trailing backslash after force denied" deny bs "$B_FEAT"
+rexpect "unbalanced quote, non-repo cwd: force denied" deny dq "$NEUTRAL"
+rexpect "control: plain force denied" deny plain "$B_FEAT"
+rexpect "control: feature push allowed" allow ctl "$B_FEAT"
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -309,6 +309,7 @@ def find(o, keys):
 cmd = find(json.loads(sys.stdin.read()), ("command", "CommandLine"))
 if not cmd:
     sys.exit(3)
+cmd = cmd.replace("\x00", " ")
 
 segs, toks, cur = [], [], []
 state = {"have": False}
@@ -362,6 +363,8 @@ while i < n:
         cur.append(c)
         state["have"] = True
     i += 1
+if q is not None:
+    sys.exit(4)
 flush_seg()
 
 flag = "1" if ("$(" in cmd or "`" in cmd) else "0"
