@@ -26,6 +26,10 @@ I accidentally just merged it pr#9 so you will need to make a new pr. Whats the 
 
 Approve
 
+**12-16-26 - appended, mid-build, answer on the test box after its third review**
+
+One last fix (Recommended)
+
 ## Specs
 
 "Item n" is the numbering of the audit answer the user had read when asking for "all of this".
@@ -50,7 +54,7 @@ Approve
 | S16 | Item 13. A chat-only run can use the Write tool inside its own notes folder while the checkout is on `main`. Every other write on `main` stays denied. | `open` |
 | S17 | Claude Code does not regress: every Claude hook still installs and is wired, `agent-specific/claude/settings.json` is unchanged, and each changed shared guard passes its existing suite plus new Claude-payload cases. | `open` |
 | S18 | All of this lands from branch `feature/antigravity-port`: the part already merged in PR #9 (`c84e0c5`), and everything else in one follow-up PR, #16. | `open` |
-| S19 | Needed to move one hook for item 7 and to run the tests for items 2, 3, 7, 11 and 12. `lane-artifact-shell-guard.sh` allows a plain `git mv` of the repo's own copy of the confirmation recorder, and still denies everything else it denies today, including any shell write to a real confirmation record, run file, lane binding or installed recorder hook. The blocked repo tests run only through `tests/run-isolated.sh`, at the SHA-256 the user approved. Its own test shows that a test inside cannot write the checkout, the shared `.git`, or any file or socket the caller left open (number 255 included), and can reach no outside socket, named pipe, network or process. It also cannot read, add or change any key in the caller's user or session keyring, because the runner blocks the kernel's key calls and refuses to start if that block cannot be set up. | `open` |
+| S19 | Needed to move one hook for item 7 and to run the tests for items 2, 3, 7, 11 and 12. `lane-artifact-shell-guard.sh` allows one exact `git mv`, written with absolute paths, of the repo's own copy of the confirmation recorder, and still denies everything else it denies today, including any shell write to a real confirmation record, run file, lane binding or installed recorder hook. The blocked repo tests run only through `tests/run-isolated.sh`, at the SHA-256 the user approved. Its own test shows that a test inside cannot write the checkout, the shared `.git`, or any file or socket the caller left open (number 255 included), and can reach no outside socket, named pipe, network or process. It also cannot read, add or change any key in the caller's user or session keyring, because the runner blocks the kernel's key calls, `AF_ALG` sockets and `io_uring_setup`, and refuses to start if that block cannot be set up. No process inside shows the caller's environment. The box is there to stop a test from changing things, reaching the network or forging an approval. It is not a vault for secrets: what a test can still read is listed in the plan. | `open` |
 
 ## Rounds
 
@@ -69,3 +73,5 @@ Approve
 | 12-16-26 | S19 changed after the second cold review of 1.2. Old value of its last sentence: "Its own test shows that a test inside cannot write the checkout, the shared `.git`, or a file or socket the caller left open, and can reach no outside socket, network or process." | The review failed both the guard and the runner. It got out through open file 255, the kernel keyring and a named pipe. |
 | 12-16-26 | S18 changed after plan review round 5. Old value of its last sentence, now removed: "Neither install is synced from `main` until PR #16 has merged." | The user did not ask for this rule. It is the plan's own safety decision, and it stays in the plan. |
 | 12-16-26 | S19 changed after plan review round 5. Old value of its last sentence: "It also cannot read or add keys in the caller's kernel keyring, or the user is told that it can before approving the runner." | A new session keyring would have left the user keyring open. The runner now blocks the key calls themselves. |
+| 12-16-26 | Third cold review of 1.2: the guard passed, the runner failed. The user was offered "One last fix": close both leaks, then one short check of just those fixes, and if that finds another serious hole, the box is dropped instead of tried again. The other two options were to drop the box and run the 13 tests themselves, or to drop the box and the tests. | The user picked "One last fix (Recommended)". |
+| 12-16-26 | S19 changed after the third cold review. Old value, part one: "allows a plain `git mv` of the repo's own copy of the confirmation recorder". Old value of its last sentence: "It also cannot read, add or change any key in the caller's user or session keyring, because the runner blocks the kernel's key calls and refuses to start if that block cannot be set up." | A test could read the caller's environment, and could use a stored key through an `AF_ALG` socket. The row now also says what the box is for. |

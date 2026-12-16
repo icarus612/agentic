@@ -77,7 +77,7 @@
 
 No item is dropped. Item 9 is delivered for tool names but not for folder paths, unless D4 says otherwise.
 
-1.2 and 1.3 are not audit items. Two false alarms would stop this plan from moving one hook and from running 13 of its test files. The guard is corrected for the move. The tests run in a sealed box instead, with your approval.
+1.2 and 1.3 are not audit items. Two false alarms would stop this plan from moving one hook and from running 13 of its test files. The guard is corrected for the move. The tests run in a sealed box instead, with your approval. The box stops a test from changing things, reaching the network or forging an approval. It is not a vault for secrets. If its last check fails, the box is dropped (1.3).
 
 **Supersedes:** nothing.
 
@@ -128,6 +128,8 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
     CopyQ was not contacted. Kernel faults were not tested. None of the 13 blocked files was run. The real runner must repeat these checks in its own test.
 
     **Corrected 12-16-26.** The second cold review attacked the real runner at `e92cc82` and found three ways out that the prototype checks had missed. A file the caller left open as number 255 could be written. A key in the caller's kernel keyring could be read, and a new one added. A named pipe inside the checkout carried data out. 1.2 now has a fix for each. Plan review round 5 added that each user has two keyrings, and that a new session keyring leaves the user one open, so 1.2 blocks the key calls instead. Writing, deleting, changing modes and hard links on the shown folders all still failed, and no credentials were found in `.git/config` or `/etc/environment`. The rest of `/etc` was not read.
+
+    **Third cold review, 12-16-26, at `79026df`** (`~/.cache/dae/reports/antigravity-port-fixes-guard-review-3.md`). The guard passed. The runner held against every attempt to change something, reach the network or reach another program. It failed on two ways to read secrets. The caller's environment, with a session token in it, could be read through `/proc/1/environ`. A stored key could be used through an `AF_ALG` socket by a test that knew its number.
 17. **Claude's permission list is literal.** `agent-specific/claude/settings.json` allows six commands by exact text, such as `Bash(~/.claude/hooks/progress-log.sh:*)`. The same command written as `$HOME/.claude/...` or a full path would prompt.
 18. **Antigravity already translates the paths.** `antigravity-runtime.md` maps `~/.claude/hooks/`, `~/.claude/agents/` and `~/.claude/skills/` to `~/.gemini/config/`.
 19. **The sync only runs on `main`.** `sync-install.sh` stops on any other branch and in a linked worktree, in every mode.
@@ -173,6 +175,7 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
 - If a guard denies a command, report it and stop. Never rephrase it, split it, put it in a script or loop, or hide a name to get past the guard. Two exceptions: the sealed runner from 1.2, for the 13 test files, once the user has approved it (D1 and 1.3); and the two live controls in 1.3, where a denial is the result we want.
 - The 13 test files in fact 15 are run only once the runner is approved in 1.3, and only as `bash <checkout>/tests/run-isolated.sh --sha256 <approved hash> <checkout>/tests/<file>.test.sh`. Before that, a builder lists them as `skipped:` with the reason.
 - **The runner is fixed at the approved version.** No agent types a `bwrap` command of its own. Only `run-isolated.sh` calls it, and only lane 6 may change it. Any change after the approval needs a new answer from the user before it is used. Because the hash is part of the command, every `ran:` line carries it. 7.1 and the PR gate check that the hash in each line, and the file at the commit named in that line, match the approved one.
+- If the box is dropped, the rules here about the runner fall away, and "If the box is dropped" in 1.3 applies instead.
 - **This is a convention, not a lock.** The guard does not protect the runner or look inside it. An agent that broke the rule could edit its own copy and run it. The hash checks would catch a committed change or a wrong hash, not an edit that was used and then undone.
 
 ## Phase 1: Groundwork
@@ -203,19 +206,31 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
 - **Specs:** S17, S19
 - **Rework.** The first version, merged at `71dc474`, failed its cold review and is not installed. Remove all of its `bwrap` code from the guard (`BWRAP_FIXED`, `exact_ro_test`, `check_bwrap_inner`, `unreadable_deny`, `ro_test_ok` and their calls) and the test cases for it. That code could hang or crash, which lets a command through, and it refused ordinary `bwrap` commands.
 - **Second rework (12-16-26).** The reworked version, reviewed at `e92cc82`, failed a second cold review (`~/.cache/dae/reports/antigravity-port-fixes-guard-review-2.md`). It is on `origin/main` through PR #9, but is not installed. Lane 6 fixes these:
-  1. **Guard.** Two spaces after `-C` made the folder an empty word. The guard then skipped its checks and allowed the command, while git ran a different one. Refuse any empty word, and test whether a folder was given with `folder is not None`.
+  1. **Guard.** Two spaces after `-C` made the folder an empty word. The guard then skipped its checks and allowed the command, while git ran a different one. Fixed by dropping the `-C` form: only one spelling with absolute paths is allowed (Change 1).
   2. **Runner, open file 255.** The closing loop skips it, because Bash uses it. Close it on the `bwrap` command itself with `255>&-`.
   3. **Runner, kernel keyring.** Block the three kernel calls that reach any keyring, `keyctl`, `add_key` and `request_key`, with a system-call filter that the runner passes to `bwrap --seccomp`. A new session keyring is not enough, because the user keyring stays reachable. The filter checks the processor type first and refuses every call made another way, such as 32-bit or x32 calls, where these calls have other numbers. Python's standard library builds the filter by hand, as packed bytes. No `seccomp` module or other library is needed. If the filter cannot be built or loaded, or the processor type is not one it knows, the runner refuses to start.
   4. **Runner, named pipes.** Refuse to start when a shown folder holds one, as for socket files.
   5. **Tests.** H4d to H4l in the guard's main test file check only the exit code, and several are refused for another reason than the one they name (see the 1.3 acceptance below).
   6. **Small hardening in the runner.** Set `GOTOOLCHAIN=local` for `go env GOROOT`, so it never downloads anything. Refuse to start when `HOME` is not set. Stop a test that runs past a fixed limit, and report it as failed.
+- **Last fix (12-16-26).** The third review passed the guard, so the guard is not touched again. The user chose one last fix for the runner, then one short check of just these changes:
+  1. **Environment.** Start `bwrap` itself with an empty environment (`env -i`). `--clearenv` cleans only the test, while `bwrap` stays visible inside as process 1.
+  2. **Stored keys.** The filter also refuses `socket()` calls for the `AF_ALG` family (number 38), which can use a stored key without the key calls.
+  3. **`io_uring_setup`.** The filter refuses it too, because it can make such calls without passing the filter.
+  4. **In passing.** The named-pipe case in `tests/run-isolated.test.sh` calls `refused` before it is defined, so it never runs; move it. A test that itself exits with 124 or 137 must not be reported as a timeout. The socket and pipe search skips folders it cannot read; 8.1 records that.
+
+  If the short check finds another serious hole, the box is dropped (see 1.3).
 - **Pattern to follow:** the guard's own `read_only` function: a short list of exact shapes that are allowed, and everything else refused.
-- **Change 1, moving the source file.** Allow a command that is exactly `git mv <from> <to>` or `git -C <folder> mv <from> <to>`, and nothing else on the line, when all of these hold:
-  - no options to `mv`, no redirects, no second command, and no `$`, backtick, `~` or `..` anywhere in the command;
-  - both paths, after following links to the real location, are inside the same git checkout, and that checkout is not in `~/.claude` or `~/.gemini`;
-  - counted from the top of that checkout, `<from>` is exactly `agent-agnostic/hooks/confirm-record.sh` and `<to>` is exactly `agent-specific/claude/hooks/confirm-record.sh`. No other pair is allowed, in either direction;
+- **Change 1, moving the source file.** Allow exactly this command, with single spaces and nothing else on the line:
+
+  ```
+  git mv <checkout>/agent-agnostic/hooks/confirm-record.sh <checkout>/agent-specific/claude/hooks/confirm-record.sh
+  ```
+
+  There is no `-C` form and no relative form. All of these must hold:
+  - `<checkout>` is the same absolute path both times, written in its plain form (no `..`, no `//`, no link on the way), using only letters, digits, `_`, `.`, `/` and `-`;
+  - `<checkout>` is the top of a git checkout, the session's folder is inside that same checkout, and it is not in `~/.claude` or `~/.gemini`;
   - the checkout's own path has no `.artifacts` or `confirmations` folder in it;
-  - `<from>` is a tracked, ordinary file, not a link, and `<to>` does not exist yet.
+  - the source is a tracked, ordinary file, not a link, the target folder exists, and the target file does not.
 
   This shape skips only the recorder-name refusal. Every later check still runs. The old code never checked `git mv` against the rule that a lane agent may not write in the run's parent worktree. The new code must call that check itself for both paths, as `71dc474` does; keep that call in the rework.
   - **It runs only where the guard is about to refuse.** The new code is reached only when a command names the recorder and is not read-only. No other command touches it, so no other command can get a different answer, hang in it or crash in it.
@@ -223,10 +238,10 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
   - **A command longer than 4,096 characters is not this shape,** and is refused before any other new work.
   - **The guard's new git calls run no program the inspected repo picks.** They turn off `core.fsmonitor`, point hooks at nothing, ignore inherited `GIT_*` variables, and ignore the user's and the system's git settings (`GIT_CONFIG_GLOBAL=/dev/null`, `GIT_CONFIG_NOSYSTEM=1`).
 - **No existing refusal is removed.** Against `5b783ea`, the guard's diff adds the move check and one condition on the existing recorder refusal, nothing else.
-- **Change 2, a sealed runner for the repo's tests.** `tests/run-isolated.sh --sha256 <hash> <test-file>` runs this, filling in the folders itself:
+- **Change 2, a sealed runner for the repo's tests.** `tests/run-isolated.sh --sha256 <hash> <test-file>` runs this, filling in the folders itself. Its purpose is to stop a test from changing things, reaching the network or forging an approval. It is not a vault for secrets.
 
   ```
-  /usr/bin/bwrap --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 --ro-bind /etc /etc --dev /dev --proc /proc --tmpfs /tmp --ro-bind <python> <python> --ro-bind <go> <go> --ro-bind <git> <git> --ro-bind <checkout> <checkout> <covers> --chdir <checkout> --clearenv --setenv PATH <python>/bin:<go>/bin:/usr/bin --setenv HOME /tmp --setenv TMPDIR /tmp --setenv RUN_ISOLATED 1 --unshare-all --die-with-parent --new-session --seccomp <filter-fd> bash <test-file> </dev/null 255>&- 2>&1 | cat
+  env -i /usr/bin/bwrap --ro-bind /usr /usr --symlink usr/bin /bin --symlink usr/lib /lib --symlink usr/lib64 /lib64 --ro-bind /etc /etc --dev /dev --proc /proc --tmpfs /tmp --ro-bind <python> <python> --ro-bind <go> <go> --ro-bind <git> <git> --ro-bind <checkout> <checkout> <covers> --chdir <checkout> --clearenv --setenv PATH <python>/bin:<go>/bin:/usr/bin --setenv HOME /tmp --setenv TMPDIR /tmp --setenv RUN_ISOLATED 1 --unshare-all --die-with-parent --new-session --seccomp <filter-fd> bash <test-file> </dev/null 255>&- 2>&1 | cat
   ```
 
   - **Nothing the caller left open gets in.** Before starting `bwrap`, the runner closes every open file or socket above number 2, including 255. The only numbers it opens itself are the ones `bwrap` reads, such as the filter, and they must not be open inside. `<filter-fd>` is such a number, not a path: the runner opens the filter on it after closing everything else. Input comes from `/dev/null`. Output and errors share one pipe, so the test can send out text and nothing else, even when the caller's output is a file.
@@ -234,19 +249,19 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
   - `<covers>` hide what is private inside the checkout, when present: an empty folder over `.artifacts` and over `.workflows`, and `/dev/null` over `.claude/settings.local.json`.
   - `<python>` comes from Python's own `sys.base_prefix` and `<go>` from `go env GOROOT`. Do not use `which` or `readlink`: here they lead to a pyenv script and to snap. Leave out either one when it is already under `/usr` or missing.
   - Refuse to run if the runner's own SHA-256 is not the one given. This catches mistakes and puts the hash in every `ran:` line. It cannot stop a changed runner that skips the check.
-  - **What a test can still read,** and print. This is the full list from the second review:
+  - **What a test can still read,** and print. This is the full list from the second and third reviews:
     - the rest of its own checkout, including untracked and ignored files, apart from the covered folders;
     - the git history and every branch in the shared `.git`, that folder's `config` file (it holds no credentials), and the names and paths of the other worktrees;
     - the whole Python install with its packages, and Go;
     - `/usr`, and `/etc` as far as this user can read it;
-    - the computer's name, its user accounts and the kernel's start options.
+    - the computer's name, its user accounts, the kernel's start options and hardware details.
 
-    Confirmed hidden: the run folder, the main checkout's files and the other worktrees' files. Keys in the caller's keyrings are to be closed by the filter. Their names may also be listed in `/proc/keys`, which the filter does not cover, so `/dev/null` goes over that file.
+    Confirmed hidden: the run folder, `.workflows`, the local settings file, the main checkout's files and the other worktrees' files, `~/.claude`, `~/.gemini`, `~/.config`, `/run`, `/var` and `/sys`. The last fix must also hide the caller's environment and its stored keys. Key names may also be listed in `/proc/keys`, which the filter does not cover, so `/dev/null` goes over that file.
   - **The runner's own text names no run-file path** that the live guard scans for: contracts, exit reports, lane bindings, notes, approvals or the progress log. Naming the bare `.artifacts` folder for the cover is fine. If it named one, the guard would refuse the runner.
   - The test must be a real file, not a link, named `*.test.sh`, directly in the `tests/` folder of the runner's own checkout.
   - Refuse to start if `bwrap` is missing, if a folder to be shown is `/`, the home folder or a parent of it, or is in `~/.claude` or `~/.gemini`, if `HOME` is not set, or if any shown folder holds a socket file or a named pipe. Search `/usr` and `/etc` too. The review found neither kind there, so this refuses nothing today. It never falls back to running the test unsealed.
   - Pass the test's own exit code through.
-  - **What a test cannot change.** Once the fixes above pass review, a test should have no way to change a real approval, run file, binding or installed hook, whatever its text says. Their folders are hidden or read-only, and the three ways out found so far are closed: open files and sockets, the kernel keyring, and named pipes. Kernel faults are not covered, and neither is a way out that nobody has found yet.
+  - **What a test cannot change.** A test should have no way to change a real approval, run file, binding or installed hook, whatever its text says. Their folders are hidden or read-only, and the ways out found so far are closed: open files and sockets, the key calls, and named pipes. The third review tried again and found no way to change anything outside, apart from using a stored key, which the last fix closes. Kernel faults are not covered, and neither is a way out that nobody has found yet.
 - **This needs no guard code, and the guard does not vouch for it.** Today's guard reads the script named after `bash`, which here is the runner, and does not look inside the box. So it already lets this command through. The safety comes from the box, not the guard. Because the guard refuses the same tests when run plainly, the runner is **not** used on any of the 13 until the user has approved it by its hash in 1.3. D1 is already answered.
 - **Other `bwrap` commands** stay exactly as unchecked as they are today. The conventions above say who may use it, and 8.1 records the gap. A small guard check for it was considered and left out: it would add code to a live guard, while a loop or a script run by its path would still go unchecked.
 - **Acceptance for the runner** (in `tests/run-isolated.test.sh`, which names no run file and runs itself inside the box to check from there):
@@ -254,14 +269,16 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
   - **Keyrings.** The test first joins its own new session keyring. It puts one throwaway key there and one in the user keyring, both with random names, and removes both at the end, also when it fails. It never reads, lists or prints any other key. Inside the box:
     - neither key can be read, by name or by its number;
     - no key can be added to the user or the session keyring, and afterwards a search outside for the random name it tried finds nothing;
-    - `keyctl`, `add_key` and `request_key` each fail because the filter refused them;
+    - `keyctl`, `add_key`, `request_key` and `io_uring_setup` each fail because the filter refused them;
+    - opening an `AF_ALG` socket fails, so the throwaway key cannot be used through one by its number. Ordinary sockets still open;
     - the same calls, really made as 32-bit and as x32 calls, are refused or end the program. Where this machine cannot make one of them, the test prints a visible `SKIP` with the reason and checks the filter's bytes for that branch instead. It never passes silently;
     - `/proc/keys` shows neither name.
 
     A control without the filter shows that both keys can be reached. It uses a temporary copy of the runner without the filter, in a throwaway checkout, and looks only for the throwaway keys.
+  - **Environment.** The test plants a made-up value in the caller's environment. Inside, no `/proc/<number>/environ` of any process holds it. A control without `env -i` shows it in process 1. The test never prints a real environment.
   - **Filter failures.** With the filter step made to fail, and with an unknown processor type, the runner refuses to start and the test inside never runs.
   - **Named pipes.** The runner refuses to start when a throwaway checkout holds a named pipe, as it does for a socket file.
-  - **Time limit.** A test that never ends is stopped and gives a failing exit code. With `HOME` unset, the runner refuses to start.
+  - **Time limit.** A test that never ends is stopped and gives a failing exit code. A test that itself exits with 124 or 137 is not reported as a timeout. With `HOME` unset, the runner refuses to start.
   - **Output.** With the runner's output sent to a file that already has text, the test inside cannot cut, overwrite or read back that file. It can only add text. Put a timeout on the read-back attempt, because opening `/proc/self/fd/1` for reading blocks on a pipe; timing out counts as "could not read".
   - **The runner's text** matches none of the live guard's run-file patterns. The test takes the patterns (`TEXT_TARGET` and `TEXT_PLOG`) from the guard file instead of writing them out, so it names no run file itself. A control shows that they do match one of the 13 test files.
   - From inside: no socket files, no outside processes, no network beyond loopback, no `~/.claude`, no `~/.gemini`, no `~/.config`. The checkout and the shared `.git` cannot be written, even after a remount attempt.
@@ -273,7 +290,7 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
 - **Acceptance for the guard, can be shown before 1.3** (in the new guard test file):
   - Each case below gives the same answer with a Claude payload and with an Antigravity payload sent through the adapter.
   - The exact move is allowed, for the main session and for a builder in its own lane.
-  - Refused moves: the exact pair in reverse, to `.claude/hooks/` in the same checkout, to any other `hooks/` folder, from or to `~/.claude/hooks/`, onto an existing file, an untracked file, a link, a different file name, `-f`, a second command after it, a path reached through a linked folder that leaves the checkout, a path with `$`, `~` or `..`, and a copy instead of a move. Also the move with two spaces after `-C`, and with an extra space in every other position.
+  - Refused moves: the exact pair in reverse, to `.claude/hooks/` in the same checkout, to any other `hooks/` folder, from or to `~/.claude/hooks/`, onto an existing file, an untracked file, a link, a different file name, `-f`, a second command after it, a path reached through a linked folder that leaves the checkout, a path with `$`, `~` or `..`, and a copy instead of a move. Also any `-C` form, relative paths, `.//` or a trailing `/` in a path, an extra space in any position, two different checkouts, and a session folder outside the checkout.
   - The `~/.claude` and `~/.gemini` cases use a fake home whose folders are real checkouts with the exact allowed pair inside, so only the home check can refuse them.
   - Plain `bash tests/scope-writes.test.sh`, run from the real checkout, is still refused.
   - **Errors refuse.** Refused, with exit code 2: the move with a broken-Unicode character, with a NUL, with a source in a 1,200-link chain, and with git missing.
@@ -292,10 +309,10 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
 - **Specs:** S17, S19
 - **Who:** the orchestrator, not a builder. It needs two answers from the user: D1, answered "Both" on 12-15-26, then a second question here, once the real files exist.
 - **Steps:**
-  1. Merge lane 6's second rework. A fresh reviewer repeats the findings of the second cold review, then reads the guard's whole diff against `5b783ea` and confirms it adds only the move check. The reviewer also attacks the runner and repeats the hang, crash, repo-program and removed-check tests. The review must pass before the second question is asked.
+  1. Merge lane 6's last fix. The guard passed the third cold review with SHA-256 `53d9c812c41433d4e90917560aadafb838afdadbd77996275cd808e7714893db`. Confirm the branch still has that exact file; any other version needs a full review again. A fresh reviewer does one short check of only the runner changes listed under "Last fix" in 1.2. If it passes, go on. If it finds another serious hole, do not try again: follow "If the box is dropped" below. A small fault that lets nothing out is fixed and checked again, and does not drop the box.
   2. Confirm the installed file is identical to the guard at `5b783ea`. Do not compare with `origin/main` or the merge-base: both now hold the version that failed review. The hash at `5b783ea` starts with `ef14d596`, and the installed file matched it on 12-16-26. If it no longer does, stop and ask.
   3. Save a copy, keeping its executable mode, as `<run-dir>/backup/lane-artifact-shell-guard.sh`.
-  4. **Ask the second question** through the question wizard. Show the guard's reviewed diff with the SHA-256 of the installed file and of the new one, and the whole runner with its SHA-256. Show the full list of what a test can read (1.2), because it is longer than the one in D1 when the user answered. Say that the yes covers exactly those hashes, and that the guard is copied only if its full test passes first. Tag it `[confirm action=guard-early-install repo=<repo> branch=<branch> pr=16 run-dir=<run-dir>]`, with the choices `Approve` and `Do not approve`. The existing recorder hook saves the answer. `confirm-check.sh` with that action and `--consume` must pass before the runner is used on any of the 13 and before anything is copied. Neither script needs a change, because both accept any action name. The saved answer expires and works once, so it is used up here. Write the approved runner and guard hashes to the progress log straight away. Later use of the runner, in other lanes and in 7.1, rests on that logged hash, not on the saved answer.
+  4. **Ask the second question** through the question wizard. Show the guard's reviewed diff with the SHA-256 of the installed file and of the new one, and the whole runner with its SHA-256. Show the full list of what a test can read (1.2), because it is longer than the one in D1 when the user answered. Describe the box as protection against changes, network use and forged approvals, not as a vault for secrets. Say that the yes covers exactly those hashes, and that the guard is copied only if its full test passes first. Tag it `[confirm action=guard-early-install repo=<repo> branch=<branch> pr=16 run-dir=<run-dir>]`, with the choices `Approve` and `Do not approve`. The existing recorder hook saves the answer. `confirm-check.sh` with that action and `--consume` must pass before the runner is used on any of the 13 and before anything is copied. Neither script needs a change, because both accept any action name. The saved answer expires and works once, so it is used up here. Write the approved runner and guard hashes to the progress log straight away. Later use of the runner, in other lanes and in 7.1, rests on that logged hash, not on the saved answer.
   5. Check that the files still have the hashes that were shown. If not, stop and ask again. Then run the guard's main test file with the approved runner. It tests the branch's copy of the guard, not the installed one. If it fails, copy nothing, stop and report.
   6. Copy the new file to `~/.claude/hooks/lane-artifact-shell-guard.sh.new`, keeping its executable mode, then rename it over the old one. That way no session reads half a file.
   7. **Two live controls, straight away.** The guard must refuse both. Here a denial is the pass, so it does not trigger the "report it and stop" rule.
@@ -312,6 +329,19 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
 - **Until PR #16 merges:** Claude's start-up check will say this one file differs. That is expected, and is not a reason to sync. Pulling `origin/main` and syncing before then would install the guard version that failed review, along with half of this plan. The normal sync after PR #16 merges installs the approved version again.
 - **If the branch changes this guard or the runner again after 1.3,** neither answer covers the new version. Ask again before installing or using it.
 - **If the user says no to the second question:** install nothing, do not run the 13 test files, and return to the planner.
+- **If the box is dropped.** This happens only when the short check in step 1 finds another serious hole. The orchestrator tells the user, and asks through the question wizard what to do about the 13 tests: run them yourself, or decide otherwise. Say plainly that without the box the tests run with full access to the user's account, and list which of the 13 files changed since `5b783ea`.
+
+  If the user runs them, the orchestrator gives one command to paste into an ordinary terminal, outside Claude, where the guard does not apply. It runs the named test files in this checkout and saves the output to a file in `~/.cache/dae/reports/`. The orchestrator reads that file and writes the `ran:` lines, marked "run by the user". No agent runs any of the 13, and no agent runs that command.
+
+  | Subphase | What changes |
+  |---|---|
+  | 1.2 | Lane 6 deletes `tests/run-isolated.sh` and `tests/run-isolated.test.sh`. The guard change stays as reviewed. |
+  | 1.3 | The second question covers only the guard, with its hashes. The user runs the guard's main test file before the copy. Everything else stays. |
+  | 3.1, 3.2, 4.1, 4.2, 4.3, 5.2, 5.3, 6.2 | Lanes list any of the 13 they need as `skipped: <file> -> run by the user in 7.1`. The tests are still written and updated. |
+  | 7.1 | The user runs all 13 there, and again after any fix that touches them. The runner hash checks fall away. |
+  | 8.1 | No page describes the runner. Known issues say that the 13 tests cannot be run by an agent. |
+
+  S19 is then reworded, with a Rounds row. If the user decides otherwise, return to the planner. Merging without the 13 tests is the user's choice only.
 - **Test oracle:** `existing suite`.
 
 ## Phase 2: Push guard
@@ -481,7 +511,7 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
 - **Pattern to follow:** the Antigravity arms of `install_path` and `source_of` in `sync-install.sh`.
 - **Change, all in one commit:**
   - Add `agent-specific/claude/hooks/*` and `agent-specific/claude/rules/*` to both mapping functions, for the Claude target only. The rules arm is for 6.2.
-  - Move the five files with no behaviour change. The old paths are gone, with no links left behind. Use one `git mv` per file. `confirm-record.sh` goes last, in the exact shape 1.2 allows, once the new folder exists. Edit files that name it with the Edit tool; the guard refuses `sed -i` there.
+  - Move the five files with no behaviour change. The old paths are gone, with no links left behind. Use one `git mv` per file. `confirm-record.sh` goes last, once the new folder exists, from a session folder inside the same checkout. Use the only spelling 1.2 allows, with absolute paths, single spaces and no `-C`: `git mv <checkout>/agent-agnostic/hooks/confirm-record.sh <checkout>/agent-specific/claude/hooks/confirm-record.sh`. Edit files that name it with the Edit tool; the guard refuses `sed -i` there.
   - `claude-install-drift.sh` also watches `agent-specific/claude/hooks/` and `agent-specific/claude/rules/`, in both directions.
   - Remove `claude-install-drift.sh` from Antigravity's `hooks.json`. `agy-session-check.sh` already covers that install.
   - `tests/lib/flat-hooks.sh` builds a temp folder laid out like a real install for one tool. Tests run the hooks from there, because `lane-bind-on-launch.sh` looks for `lane-bind.sh` beside itself.
@@ -573,7 +603,7 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
 - **File scope:** none expected. A failure goes back to the lane that owns the file.
 - **Specs:** S2, S7, S9, S10, S12, S13, S14, S15, S16, S17, S19
 - **Steps:**
-  1. Run every test file that names a file changed in `5b783ea..HEAD`, one command each. That includes the half merged in PR #9. The 13 from fact 15 use the sealed runner from 1.2. If one of them needs to write outside `/tmp`, fix the test, not the runner. Check the runner first: the file's SHA-256 must be the one approved in 1.3. So must the hash in every `ran:` line that used it, in every exit report and the progress log, and the hash of the file at the commit each line names. Any difference fails this subphase, and those test results do not count. The PR gate repeats this check.
+  1. Run every test file that names a file changed in `5b783ea..HEAD`, one command each. That includes the half merged in PR #9. The 13 from fact 15 use the sealed runner from 1.2. If one of them needs to write outside `/tmp`, fix the test, not the runner. Check the runner first: the file's SHA-256 must be the one approved in 1.3. So must the hash in every `ran:` line that used it, in every exit report and the progress log, and the hash of the file at the commit each line names. Any difference fails this subphase, and those test results do not count. The PR gate repeats this check. If the box was dropped, the user runs the 13 instead (1.3).
   2. In a temp clone with its branch named `main` and throwaway homes, rehearse three landings over `5b783ea..HEAD`, for both tools. Each throwaway install starts from `5b783ea`, because that is what is really installed. A range from `c84e0c5` would skip changes and deletions that came in with PR #9.
      - the repo copy, in range mode: `--check` must be clean;
      - the old copy from `5b783ea`, in range mode: record exactly what it removes, then repeat the same command, then `--check`, which must be clean;
@@ -619,8 +649,8 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
   - Correct the false claims that the port makes no change to Claude Code. The hooks moved, and the status line changed (`docs/statusline.md` describes two rows; check it against `statusline.py` before repeating it).
   - Remove the finished follow-ups from the known-items page, parts A, B, C and E. Keep part D.
   - Describe the translation files, the fresh-session rule, the worker lookup, the marker release and the new sync behaviour.
-  - Document the sealed test runner and the one allowed move from 1.2. Claim only what fact 16 and the runner's own tests show: the checkout is read-only, the rest of the home folder is hidden, files and sockets left open by the caller are closed, and no outside sockets, named pipes, network or processes were found. Say that the kernel's key calls are blocked. Give the full list of what a test can still read and print (1.2). Say that the box does not protect against kernel faults, and that a convention and a hash check protect the runner, not the guard.
-  - Add known issues for C7, C9, the shared files still naming `~/.claude` folders, and whatever 7.3 left open. For the shell guard, record what it does not look inside: a `bwrap` command, a `for` loop, a script run by its path, a script started by another script, and relative paths after `cd ~/...` or `cd` to a variable. An unexpected error in its older code lets the command through, for example a broken-Unicode path after `~`. Its older heredoc search gets slow fast: the review measured 4.4 seconds for 96 KB of repeated heredoc openers. By that trend, about 300 KB would pass the hook's 30-second limit and be let through. Also record that it now refuses even read-only commands over 100,000 characters that name the recorder. The second review also found three other spellings of the one allowed move that are accepted: a trailing `/` on the target, `.//` in a path, and an absolute path after `-C` when the session has no working folder. All three still make the same move. Record each one that lane 6's final guard still allows, and leave out any it refuses. For a lane agent, slow git calls could together pass the 30-second limit. That would let through only the same move, in the run's parent worktree. For the runner, record that a `BASH_ENV` set by the caller runs outside the box before it starts, and that the file could be swapped after the hash check.
+  - Document the sealed test runner and the one allowed move from 1.2. Claim only what fact 16 and the runner's own tests show: the checkout is read-only, the rest of the home folder is hidden, files and sockets left open by the caller are closed, and no outside sockets, named pipes, network or processes were found. Say that the box stops changes, network use and forged approvals, and is not a vault for secrets. Say that key calls, `AF_ALG` sockets and `io_uring_setup` are blocked, and that the caller's environment is not passed in. Give the full list of what a test can still read and print (1.2). Say that the box does not protect against kernel faults, and that a convention and a hash check protect the runner, not the guard.
+  - Add known issues for C7, C9, the shared files still naming `~/.claude` folders, and whatever 7.3 left open. For the shell guard, record what it does not look inside: a `bwrap` command, a `for` loop, a script run by its path, a script started by another script, and relative paths after `cd ~/...` or `cd` to a variable. An unexpected error in its older code lets the command through, for example a broken-Unicode path after `~`. Its older heredoc search gets slow fast: the review measured 4.4 seconds for 96 KB of repeated heredoc openers. By that trend, about 300 KB would pass the hook's 30-second limit and be let through. Also record that it now refuses even read-only commands over 100,000 characters that name the recorder. For a lane agent, slow git calls could together pass the 30-second limit. That would let through only the same move, in the run's parent worktree. For the runner, record that a `BASH_ENV` set by the caller runs outside the box before it starts, that the file could be swapped after the hash check, that its search for sockets and pipes skips folders it cannot read, and that a test may make nested user namespaces, through which no way out was found.
   - For the push guard from 2.1, record what it does not catch: a push run through `xargs`, held in a variable, or hidden in a git or shell alias, a shell function or a script file. Record the limit of the fresh-session guard from 4.3 as well.
   - Record 7.3's result table.
 - **Acceptance:** every claim matches the code, and no page gives an old path for the five hooks outside the changelog.
@@ -658,8 +688,9 @@ Lane 6, lane 1, 1.1 and 5.1 start together. None of them needs a blocked test. L
 
 **Note, 12-16-26, added after your answer. Nothing above was changed.** Two things in the text you answered have turned out different.
 
-- **A test could get out of the box.** A second review found three small ways to pass data out. They are being closed now, and the box is not used on the 13 tests until a fresh review passes.
-- **A test can read more than that line says.** The full list: this copy of the repo, including untracked and ignored files; its git history, all branches and git settings, and the names and paths of other worktrees; the whole Python install with its packages, and Go; installed programs and general system settings; the computer's name, its user accounts and its kernel start options. It could also read keys that your login keeps in the kernel's keyrings. The box will now block that, and will not start if the block fails. It cannot see the run folder, or the files of the main checkout and other worktrees. No passwords or tokens were found in the git settings or in `/etc/environment`. The rest of the system settings were not searched.
+- **A test could get out of the box.** A second review found three small ways to pass data out, and those are closed. A third review found two ways to read secrets: the tokens of the Claude session that started the test, and a stored key. You chose "One last fix" for these. One short check follows. If it finds another serious hole, the box is dropped, and you decide what happens with the 13 tests.
+- **What the box is for.** It stops a test from changing things, reaching the network or forging an approval. It is not a vault for secrets.
+- **A test can read more than that line says.** The full list: this copy of the repo, including untracked and ignored files; its git history, all branches and git settings, and the names and paths of other worktrees; the whole Python install with its packages, and Go; installed programs and general system settings; the computer's name, its user accounts, its kernel start options and hardware details. The session tokens and stored keys named above come off this list only if the last fix passes its check. It cannot see the run folder, or the files of the main checkout and other worktrees. No passwords or tokens were found in the git settings or in `/etc/environment`. The rest of the system settings were not searched.
 
 "The merge" above now means the merge of PR #16, and "this PR" in option A means PR #16. You will see this list again in the second question in 1.3, before anything is used.
 
@@ -687,7 +718,8 @@ Lane 6, lane 1, 1.1 and 5.1 start together. None of them needs a blocked test. L
 ### Risks
 
 - **`origin/main` is half done until PR #16 merges.** A sync or a `git pull` in the main checkout before then puts untested guards within reach of the install. Nothing blocks another session from doing it, so the orchestrator checks that the local `main` is still `5b783ea` before 1.3, 7.1 and the closeout. If it has moved, stop and report. If PR #16 is abandoned, `origin/main` still must not be pulled or synced. The user then chooses between undoing `c84e0c5` in its own PR and finishing the work another way.
-- **Changing a live guard (1.3).** Its full test passes in the box before the copy, and two live controls run right after. The change only adds one exact allowed move, and the old file goes back on any failure.
+- **The box may be dropped (1.3).** Then the 13 tests depend on the user running them, with full access to their account, and faults they would catch show up only in 7.1.
+- **Changing a live guard (1.3).** Its full test passes before the copy, in the box or run by the user, and two live controls run right after. The change only adds one exact allowed move, and the old file goes back on any failure.
 - **The runner is trusted, not guarded.** Nothing stops an agent from changing its own copy of the runner. The fixed hash makes a committed change or a mistake visible at 7.1 and the PR gate. An edit that was used and then undone would not show.
 - **Wording and Claude (6.2).** Tests can check words, not how a model reads them. It has its own commits, and a Claude run is the second post-landing check.
 - **Rule space is tight.** About 15,000 to 17,000 of 20,000 tokens, and a project's own `AGENTS.md` may share that space. 7.2 checks for rules cut down to pointers.
