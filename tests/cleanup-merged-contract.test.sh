@@ -49,7 +49,7 @@ check_has "02b" "git ls-remote --heads origin"
 
 # 03: pending hand-off
 check_has "03a" "remote-delete-pending: <branch>"
-check_has "03b" "AskUserQuestion"
+check_has "03b" "question wizard"
 if [ -f "$SKILL" ] && grep -F 'remote-delete-pending' "$SKILL" | grep -qF 'git push origin --delete'; then
   pass "03c: pending hand-off carries the exact delete command"
 elif [ -f "$SKILL" ] && grep -A3 -F 'remote-delete-pending' "$SKILL" | grep -qF 'git push origin --delete'; then

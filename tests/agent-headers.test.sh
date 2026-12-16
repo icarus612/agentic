@@ -21,7 +21,8 @@ import yaml
 root = sys.argv[1]
 TRIGGERS = {"always_on", "glob", "model_decision", "manual"}
 rule_files = sorted(glob.glob(root + "/agent-agnostic/rules/*.md")
-                    + glob.glob(root + "/agent-specific/antigravity/rules/*.md"))
+                    + glob.glob(root + "/agent-specific/antigravity/rules/*.md")
+                    + glob.glob(root + "/agent-specific/claude/rules/*.md"))
 skill_files = sorted(glob.glob(root + "/agent-specific/antigravity/skills/*/SKILL.md"))
 
 def header(path):
