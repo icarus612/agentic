@@ -323,6 +323,177 @@ else
   fail "05: e2e -- scope-writes.sh allows the scratch report path (exit 0), denies an arbitrary product file (exit 2) after resolve-scratch.sh marks (5.1)" "$bad"
 fi
 
+run_release() {
+  local home="$1" folder="$2"
+  local out_f err_f
+  out_f=$(mktemp)
+  err_f=$(mktemp)
+  ( cd "$home" && unset CLAUDE_SCRATCH_DIR XDG_CACHE_HOME && HOME="$home" exec "$SCRIPT" --release "$folder" ) \
+    </dev/null >"$out_f" 2>"$err_f"
+  CODE=$?
+  OUT=$(cat "$out_f")
+  ERR=$(cat "$err_f")
+  rm -f "$out_f" "$err_f"
+}
+
+MARKER_LINE='# Chat/report scratch marker'
+
+# Case 06: one run, release -> marker and .live gone, report folder kept.
+repo06=$(new_scratch)
+init_git_repo "$repo06"
+home06=$(new_scratch)
+root06=$(blank_root)
+run_rs "$repo06" "$home06" "$root06" --slug rel --runid r06
+sd06="$(field "$OUT" 'SCRATCHDIR: ')"
+bad=""
+[ -e "$sd06/.live" ] || bad="$bad live-not-created"
+[ "$(head -n1 "$repo06/.artifacts/progress-log.md" 2>/dev/null)" = "$MARKER_LINE" ] || bad="$bad marker-first-line-wrong"
+printf 'keep\n' >"$sd06/report.md"
+run_release "$home06" "$sd06"
+[ "$CODE" -eq 0 ] || bad="$bad exit=$CODE"
+[ ! -e "$sd06/.live" ] || bad="$bad live-remains"
+[ ! -e "$repo06/.artifacts/progress-log.md" ] || bad="$bad marker-remains"
+[ -f "$sd06/report.md" ] || bad="$bad report-removed"
+if [ -z "$bad" ]; then
+  pass "06: release after one run removes .live and the marker, keeps the report"
+else
+  fail "06: release after one run removes .live and the marker, keeps the report" "$bad; $(ctx)"
+fi
+
+# Case 07: two runs -> first release keeps marker, second removes it.
+repo07=$(new_scratch)
+init_git_repo "$repo07"
+home07=$(new_scratch)
+root07=$(blank_root)
+run_rs "$repo07" "$home07" "$root07" --slug rel --runid r07a
+sd07a="$(field "$OUT" 'SCRATCHDIR: ')"
+run_rs "$repo07" "$home07" "$root07" --slug rel --runid r07b
+sd07b="$(field "$OUT" 'SCRATCHDIR: ')"
+bad=""
+run_release "$home07" "$sd07a"
+[ "$CODE" -eq 0 ] || bad="$bad first-exit=$CODE"
+[ -f "$repo07/.artifacts/progress-log.md" ] || bad="$bad marker-removed-too-early"
+[ -d "$sd07a" ] || bad="$bad first-folder-removed"
+run_release "$home07" "$sd07b"
+[ "$CODE" -eq 0 ] || bad="$bad second-exit=$CODE"
+[ ! -e "$repo07/.artifacts/progress-log.md" ] || bad="$bad marker-remains-after-last"
+[ -d "$sd07b" ] || bad="$bad second-folder-removed"
+if [ -z "$bad" ]; then
+  pass "07: two runs -> first release keeps the marker, second removes it"
+else
+  fail "07: two runs -> first release keeps the marker, second removes it" "$bad"
+fi
+
+# Case 08: a real progress log is never changed or removed.
+repo08=$(new_scratch)
+init_git_repo "$repo08"
+home08=$(new_scratch)
+root08=$(blank_root)
+mkdir -p "$repo08/.artifacts"
+printf '# Real dae log\nCUSTOM-%s\n' "$$" >"$repo08/.artifacts/progress-log.md"
+before08=$(cat "$repo08/.artifacts/progress-log.md")
+run_rs "$repo08" "$home08" "$root08" --slug rel --runid r08
+sd08="$(field "$OUT" 'SCRATCHDIR: ')"
+run_release "$home08" "$sd08"
+bad=""
+[ "$CODE" -eq 0 ] || bad="$bad exit=$CODE"
+[ -f "$repo08/.artifacts/progress-log.md" ] || bad="$bad real-log-removed"
+[ "$(cat "$repo08/.artifacts/progress-log.md" 2>/dev/null)" = "$before08" ] || bad="$bad real-log-changed"
+[ ! -e "$sd08/.live" ] || bad="$bad live-remains"
+if [ -z "$bad" ]; then
+  pass "08: release leaves a real progress log untouched"
+else
+  fail "08: release leaves a real progress log untouched" "$bad; $(ctx)"
+fi
+
+# Case 09: leftover pre-change marker (no .live anywhere) is removed by next release.
+repo09=$(new_scratch)
+init_git_repo "$repo09"
+home09=$(new_scratch)
+mkdir -p "$repo09/.artifacts/reports/old-x"
+printf '%s\n' "$MARKER_LINE" >"$repo09/.artifacts/progress-log.md"
+run_release "$home09" "$repo09/.artifacts/reports/old-x"
+bad=""
+[ "$CODE" -eq 0 ] || bad="$bad exit=$CODE"
+[ ! -e "$repo09/.artifacts/progress-log.md" ] || bad="$bad leftover-marker-remains"
+[ -d "$repo09/.artifacts/reports/old-x" ] || bad="$bad folder-removed"
+if [ -z "$bad" ]; then
+  pass "09: leftover marker with no .live anywhere is removed by the next release"
+else
+  fail "09: leftover marker with no .live anywhere is removed by the next release" "$bad; $(ctx)"
+fi
+
+# Case 10: release twice -> exit 0, nothing more changes.
+repo10=$(new_scratch)
+init_git_repo "$repo10"
+home10=$(new_scratch)
+root10=$(blank_root)
+run_rs "$repo10" "$home10" "$root10" --slug rel --runid r10a
+sd10a="$(field "$OUT" 'SCRATCHDIR: ')"
+run_rs "$repo10" "$home10" "$root10" --slug rel --runid r10b
+sd10b="$(field "$OUT" 'SCRATCHDIR: ')"
+run_release "$home10" "$sd10a"
+run_release "$home10" "$sd10a"
+bad=""
+[ "$CODE" -eq 0 ] || bad="$bad repeat-exit=$CODE"
+[ -e "$sd10b/.live" ] || bad="$bad other-live-removed"
+[ -f "$repo10/.artifacts/progress-log.md" ] || bad="$bad marker-removed-by-repeat"
+if [ -z "$bad" ]; then
+  pass "10: releasing the same folder twice exits 0 and changes nothing further"
+else
+  fail "10: releasing the same folder twice exits 0 and changes nothing further" "$bad; $(ctx)"
+fi
+
+# Case 11: folder outside the repo / nonexistent / not under .artifacts/reports -> exit 0, nothing changes.
+repo11=$(new_scratch)
+init_git_repo "$repo11"
+home11=$(new_scratch)
+root11=$(blank_root)
+run_rs "$repo11" "$home11" "$root11" --slug rel --runid r11
+sd11="$(field "$OUT" 'SCRATCHDIR: ')"
+outside11=$(new_scratch)
+touch "$outside11/.live"
+mkdir -p "$repo11/elsewhere"
+touch "$repo11/elsewhere/.live"
+bad=""
+run_release "$home11" "$outside11"
+[ "$CODE" -eq 0 ] || bad="$bad outside-exit=$CODE"
+[ -e "$outside11/.live" ] || bad="$bad outside-live-removed"
+run_release "$home11" "$outside11/does-not-exist"
+[ "$CODE" -eq 0 ] || bad="$bad missing-exit=$CODE"
+run_release "$home11" "$repo11/elsewhere"
+[ "$CODE" -eq 0 ] || bad="$bad notreports-exit=$CODE"
+[ -e "$repo11/elsewhere/.live" ] || bad="$bad notreports-live-removed"
+[ -e "$sd11/.live" ] || bad="$bad real-live-removed"
+[ -f "$repo11/.artifacts/progress-log.md" ] || bad="$bad marker-removed"
+if [ -z "$bad" ]; then
+  pass "11: release of outside, nonexistent, or non-reports folders exits 0 and changes nothing"
+else
+  fail "11: release of outside, nonexistent, or non-reports folders exits 0 and changes nothing" "$bad"
+fi
+
+# Case 12: a symlinked progress log is never removed.
+repo12=$(new_scratch)
+init_git_repo "$repo12"
+home12=$(new_scratch)
+root12=$(blank_root)
+run_rs "$repo12" "$home12" "$root12" --slug rel --runid r12
+sd12="$(field "$OUT" 'SCRATCHDIR: ')"
+target12=$(new_scratch)
+printf '%s\n' "$MARKER_LINE" >"$target12/real.md"
+rm -f "$repo12/.artifacts/progress-log.md"
+ln -s "$target12/real.md" "$repo12/.artifacts/progress-log.md"
+run_release "$home12" "$sd12"
+bad=""
+[ "$CODE" -eq 0 ] || bad="$bad exit=$CODE"
+[ -L "$repo12/.artifacts/progress-log.md" ] || bad="$bad symlink-removed"
+[ -f "$target12/real.md" ] || bad="$bad target-removed"
+if [ -z "$bad" ]; then
+  pass "12: release refuses to remove a symlinked progress log"
+else
+  fail "12: release refuses to remove a symlinked progress log" "$bad; $(ctx)"
+fi
+
 # ---------------------------------------------------------------------------
 # Tail
 # ---------------------------------------------------------------------------
