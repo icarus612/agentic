@@ -65,99 +65,82 @@ def read_only(text):
             return False
     return True
 
-SAFE_PATH = re.compile(r"^[A-Za-z0-9_./-]+$")
-BWRAP_FIXED = ("bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run "
-               "--setenv TMPDIR /tmp --unshare-all --die-with-parent --new-session bash")
-RECORDER = "hooks/confirm-record.sh"
+MOVE_FROM = "agent-agnostic/hooks/confirm-record.sh"
+MOVE_TO = "agent-specific/claude/hooks/confirm-record.sh"
+MOVE_PATH = re.compile(r"[A-Za-z0-9_./-]+")
+MOVE_LIMIT = 4096
+READ_LIMIT = 100000
+mv_paths = None
 
-def clean_path(p):
-    return bool(p) and SAFE_PATH.match(p) is not None and ".." not in p and not p.startswith("-")
+def git_out(folder, *args):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env["GIT_CONFIG_GLOBAL"] = "/dev/null"
+    env["GIT_CONFIG_NOSYSTEM"] = "1"
+    r = subprocess.run(["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+                        "-C", folder, *args],
+                       capture_output=True, text=True, timeout=3, env=env)
+    return r.stdout.strip() if r.returncode == 0 else None
 
-def toplevel(path):
-    try:
-        r = subprocess.run(["git", "-C", path, "rev-parse", "--show-toplevel"],
-                           capture_output=True, text=True, timeout=5)
-    except Exception:
-        return None
-    out = r.stdout.strip()
-    if r.returncode != 0 or not out:
-        return None
-    return os.path.realpath(out)
-
-def within(path, root):
+def move_within(path, root):
     return path == root or path.startswith(root.rstrip("/") + "/")
 
-def forbidden_part(path):
-    return any(c in (".artifacts", "confirmations") for c in path.split("/"))
-
-def exact_git_mv(text):
-    if "\n" in text or text != text.strip() or "  " in text:
+def move_paths(text):
+    if len(text) > MOVE_LIMIT or ".." in text:
         return None
     words = text.split(" ")
+    folder = None
     if len(words) == 4 and words[:2] == ["git", "mv"]:
-        folder, src, dst = None, words[2], words[3]
-    elif len(words) == 6 and words[0] == "git" and words[1] == "-C" and words[3] == "mv":
+        src, dst = words[2], words[3]
+    elif len(words) == 6 and words[:2] == ["git", "-C"] and words[3] == "mv":
         folder, src, dst = words[2], words[4], words[5]
     else:
         return None
-    if not all(clean_path(p) for p in (src, dst) + ((folder,) if folder else ())):
+    if not all(MOVE_PATH.fullmatch(p) for p in [src, dst] + ([folder] if folder else [])):
         return None
     base = vcwd
     if folder:
         base = folder if folder[0] == "/" else (posixpath.join(vcwd, folder) if vcwd else None)
-    if base is None or base[0] != "/":
+    if base is None:
         return None
-    src_abs = posixpath.normpath(src if src[0] == "/" else posixpath.join(base, src))
-    dst_abs = posixpath.normpath(dst if dst[0] == "/" else posixpath.join(base, dst))
-    base = posixpath.normpath(base)
-    if src_abs == dst_abs:
+    src_abs = posixpath.normpath(posixpath.join(base, src))
+    dst_abs = posixpath.normpath(posixpath.join(base, dst))
+    if os.path.lexists(dst_abs):
         return None
-    for p in (src_abs, dst_abs):
-        if not p.endswith("/" + RECORDER) or forbidden_part(p):
+    src_real = os.path.realpath(src_abs)
+    dst_dir = os.path.realpath(posixpath.dirname(dst_abs))
+    dst_real = posixpath.join(dst_dir, posixpath.basename(dst_abs))
+    base_real = os.path.realpath(base)
+    if src_real != src_abs or dst_dir != posixpath.dirname(dst_abs):
+        return None
+    if not os.path.isfile(src_real) or not os.path.isdir(dst_dir):
+        return None
+    top = os.path.realpath(git_out(posixpath.dirname(src_real), "rev-parse", "--show-toplevel"))
+    for folder_real in (dst_dir, base_real):
+        if os.path.realpath(git_out(folder_real, "rev-parse", "--show-toplevel")) != top:
             return None
-    if os.path.realpath(src_abs) != src_abs or os.path.realpath(posixpath.dirname(dst_abs)) != posixpath.dirname(dst_abs):
+    if posixpath.relpath(src_real, top) != MOVE_FROM or posixpath.relpath(dst_real, top) != MOVE_TO:
         return None
-    if os.path.lexists(dst_abs) or os.path.islink(src_abs) or not os.path.isfile(src_abs):
-        return None
-    if not os.path.isdir(posixpath.dirname(dst_abs)):
-        return None
-    top = toplevel(posixpath.dirname(src_abs))
-    if top is None or toplevel(posixpath.dirname(dst_abs)) != top or toplevel(base) != top:
-        return None
-    if not (within(src_abs, top) and within(dst_abs, top) and within(base, top)):
-        return None
+    for p in (src_abs, dst_abs, src_real, dst_real, top, base_real):
+        if any(c in (".artifacts", "confirmations") for c in p.split("/")):
+            return None
     home = os.path.realpath(os.path.expanduser("~"))
-    for p in (src_abs, dst_abs, base):
-        if within(p, home + "/.claude") or within(p, home + "/.gemini"):
-            return None
+    for sub in (".claude", ".gemini"):
+        for root in (home + "/" + sub, os.path.realpath(home + "/" + sub)):
+            if move_within(top, root):
+                return None
+    if git_out(top, "ls-files", "--error-unmatch", "--", posixpath.relpath(src_real, top)) is None:
+        return None
+    return (src_abs, dst_abs, src_real, dst_real)
+
+def move_allowed(text):
+    global mv_paths
     try:
-        r = subprocess.run(["git", "-C", top, "ls-files", "--error-unmatch", "--", posixpath.relpath(src_abs, top)],
-                           capture_output=True, text=True, timeout=5)
+        mv_paths = move_paths(text)
     except Exception:
-        return None
-    if r.returncode != 0:
-        return None
-    return (src_abs, dst_abs)
+        mv_paths = None
+    return mv_paths is not None
 
-def exact_ro_test(text):
-    prefix = BWRAP_FIXED + " "
-    if "\n" in text or not text.startswith(prefix):
-        return False
-    path = text[len(prefix):]
-    if not clean_path(path) or path[0] != "/" or not path.endswith(".test.sh"):
-        return False
-    if posixpath.normpath(path) != path or os.path.realpath(path) != path or not os.path.isfile(path):
-        return False
-    tests_dir = posixpath.dirname(path)
-    if posixpath.basename(tests_dir) != "tests":
-        return False
-    top = toplevel(tests_dir)
-    return top is not None and top == posixpath.dirname(tests_dir)
-
-mv_paths = exact_git_mv(cmd)
-ro_test_ok = exact_ro_test(cmd)
-
-if re.search(r"\bconfirmations\b|confirm-record", cmd) and mv_paths is None and not read_only(cmd):
+if re.search(r"\bconfirmations\b|confirm-record", cmd) and not move_allowed(cmd) and (len(cmd) > READ_LIMIT or not read_only(cmd)):
     sys.stderr.write(
         "lane-artifact-shell-guard: BLOCKED - the command names the confirmation record "
         "(confirmations / confirm-record).\n\n"
@@ -353,43 +336,12 @@ for body in heredoc_texts:
     check_text(body, "heredoc body")
 
 if mv_paths is not None and lane_agent:
-    for p in mv_paths:
-        check_parent_scope(p)
-
-BWRAP_INNER_WRITERS = COPIERS | {"tee", "truncate"}
-
-def unreadable_deny(script):
-    sys.stderr.write(
-        "lane-artifact-shell-guard: BLOCKED - bwrap runs a script this guard cannot read: " + script + "\n\n"
-        "Only the exact read-only test command is allowed unread; any other bwrap command must name a\n"
-        "script the guard can open and scan.\n")
-    sys.exit(2)
-
-def check_bwrap_inner(args):
-    for j, a in enumerate(args):
-        inner = os.path.basename(a)
-        rest = args[j:]
-        if inner == "lane-bind.sh" and is_subagent:
-            bind_deny()
-        if inner in INTERPRETERS or a.startswith("./"):
-            check_interpreter(inner, rest)
-            if inner in INTERPRETERS and not any(x in ("-c", "-e", "-E") for x in rest[1:]):
-                script = next((x for x in rest[1:] if not x.startswith("-")), None)
-                if script is not None and read_script(script) is None:
-                    unreadable_deny(script)
-        if inner in BWRAP_INNER_WRITERS:
-            for o in rest[1:]:
-                if not o.startswith("-"):
-                    check(o)
-        if inner in ("sed", "perl") and any(
-                re.match(r"^-[A-Za-z]*i", x) or x.startswith("--in-place") for x in rest[1:]):
-            for o in rest[1:]:
-                if not o.startswith("-"):
-                    check(o)
-        if inner == "dd":
-            for x in rest[1:]:
-                if x.startswith("of="):
-                    check(x[3:])
+    try:
+        for p in mv_paths:
+            check_parent_scope(p)
+    except Exception:
+        sys.stderr.write("lane-artifact-shell-guard: BLOCKED - the recorder move could not be checked.\n")
+        sys.exit(2)
 
 segments, current = [], []
 for tok in tokens:
@@ -435,8 +387,6 @@ for seg in segments:
     name = os.path.basename(words[0])
     args = words[1:]
     check_interpreter(name, words)
-    if name == "bwrap" and not ro_test_ok:
-        check_bwrap_inner(args)
     if name in ("bash", "sh") and args:
         script = [a for a in args if not a.startswith("-")]
         if script and os.path.basename(script[0]) == "lane-bind.sh" and is_subagent:

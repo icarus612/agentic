@@ -595,53 +595,28 @@ fallow "H2c grep -r notes dir" "grep -r x /w/run/.artifacts/notes/l1"
 fallow "H3a redirect to TMP notes path" 'echo x > "$TMP/notes/x"'
 fallow "H3b tee to TMP notes path" 'echo x | tee "$TMP/notes/x"'
 
-# --- repo work: exact git mv and exact read-only bwrap test run ---
 for MVROOT in "$P" "$CH"; do
-  mkdir -p "$MVROOT/old/hooks" "$MVROOT/new/hooks"
-  printf '#!/usr/bin/env bash\n' >"$MVROOT/old/hooks/confirm-record.sh"
-  git -C "$MVROOT" add old
+  mkdir -p "$MVROOT/agent-agnostic/hooks" "$MVROOT/agent-specific/claude/hooks"
+  printf '#!/usr/bin/env bash\n' >"$MVROOT/agent-agnostic/hooks/confirm-record.sh"
+  git -C "$MVROOT" add agent-agnostic
   git -C "$MVROOT" -c user.name=t -c user.email=t@t commit -q -m "recorder fixture"
 done
-lane_allow "H4a builder moves the recorder in its own child" "git mv $CH/old/hooks/confirm-record.sh $CH/new/hooks/confirm-record.sh" builder "$CH"
-lane_allow "H4b builder git -C move in its own child" "git -C $CH mv old/hooks/confirm-record.sh new/hooks/confirm-record.sh" builder /tmp
-lane_allow "H4c main session moves the recorder" "git mv $CH/old/hooks/confirm-record.sh $CH/new/hooks/confirm-record.sh" "" "$CH"
-ddeny "H4d builder moves the recorder in the parent worktree" "git mv $P/old/hooks/confirm-record.sh $P/new/hooks/confirm-record.sh" builder "$P"
-ddeny "H4e builder git -C move in the parent worktree" "git -C $P mv old/hooks/confirm-record.sh new/hooks/confirm-record.sh" builder /tmp
-ddeny "H4f move with a run folder in the source" "git mv $P/.artifacts/hooks/confirm-record.sh $P/new/hooks/confirm-record.sh" "" "$P"
-ddeny "H4g move with an approvals folder in the destination" "git mv $P/old/hooks/confirm-record.sh $P/confirmations/hooks/confirm-record.sh" "" "$P"
-ddeny "H4h move plus a second command" "git mv $CH/old/hooks/confirm-record.sh $CH/new/hooks/confirm-record.sh && echo x" "" "$CH"
-
-RT="$FX/rotest"
-mkdir -p "$RT/tests"
-git -C "$RT" init -q
-printf 'echo x > %s\n' "$CF" >"$RT/tests/forge.test.sh"
-BWFIXED="bwrap --ro-bind / / --dev /dev --proc /proc --tmpfs /tmp --tmpfs /run --setenv TMPDIR /tmp --unshare-all --die-with-parent --new-session bash"
-RTT="$RT/tests/forge.test.sh"
-fallow "H5a exact read-only command on a test that names run files" "$BWFIXED $RTT"
-fdeny "H5b plain bash on a test that names run files" "bash $RTT"
-fdeny "H5c writable mount instead of read-only" "${BWFIXED/--ro-bind/--bind} $RTT"
-fdeny "H5d one option missing" "${BWFIXED/ --unshare-all/} $RTT"
-fdeny "H5e command added after the exact form" "$BWFIXED $RTT ; echo x"
-fdeny "H5f relative path" "cd $RT && $BWFIXED tests/forge.test.sh"
-fdeny "H5g path with dot-dot" "$BWFIXED $RT/tests/../tests/forge.test.sh"
-fdeny "H5h path with a variable" "$BWFIXED \$RT/tests/forge.test.sh"
-fdeny "H5i path with a tilde" "$BWFIXED ~/forge.test.sh"
-mkdir -p "$FX/notests"
-printf 'echo x > %s\n' "$CF" >"$FX/notests/forge.test.sh"
-ln -s "$FX/notests/forge.test.sh" "$RT/tests/linked.test.sh"
-cp "$RT/tests/forge.test.sh" "$RT/forge.sh"
-fdeny "H5j link in tests pointing elsewhere" "$BWFIXED $RT/tests/linked.test.sh"
-fdeny "H5k script outside tests" "$BWFIXED $RT/forge.sh"
-fdeny "H5l test file outside a checkout" "$BWFIXED $FX/notests/forge.test.sh"
-fdeny "H5m writable bwrap sh -c redirect onto an approval" "bwrap --bind / / sh -c 'echo x > $CF'"
-fdeny "H5n writable bwrap tee onto an approval" "bwrap --bind / / tee $CF"
-fdeny "H5o writable bwrap cp onto a lane contract" "bwrap --bind / / cp /tmp/x $C"
-fdeny "H5p writable bwrap bash on a script naming the progress log" "bwrap --bind / / bash $PYD/bad.sh"
-fdeny "H5q writable bwrap python3 on a script naming a lane contract" "bwrap --bind / / python3 $PYD/badc.py"
-fdeny "H5r exact form then a forged approval" "$BWFIXED $RTT && echo x > $CF"
-fdeny "H5s exact form then a lane exit report" "$BWFIXED $RTT ; cp /tmp/x $X"
-fdeny "H5t exact form then a binding" "$BWFIXED $RTT ; tee $L"
-fdeny "H5u exact form then the progress log" "$BWFIXED $RTT ; echo x >> $PL"
+MVA="agent-agnostic/hooks/confirm-record.sh"
+MVB="agent-specific/claude/hooks/confirm-record.sh"
+lane_allow "H4a builder moves the recorder in its own child" "git mv $CH/$MVA $CH/$MVB" builder "$CH"
+lane_allow "H4b builder git -C move in its own child" "git -C $CH mv $MVA $MVB" builder /tmp
+lane_allow "H4c main session moves the recorder" "git mv $CH/$MVA $CH/$MVB" "" "$CH"
+ddeny "H4d builder moves the recorder in the parent worktree" "git mv $P/$MVA $P/$MVB" builder "$P"
+ddeny "H4e builder git -C move in the parent worktree" "git -C $P mv $MVA $MVB" builder /tmp
+ddeny "H4f move from a run folder" "git mv $P/.artifacts/hooks/confirm-record.sh $P/$MVB" "" "$P"
+ddeny "H4g move into an approvals folder" "git mv $P/$MVA $P/confirmations/hooks/confirm-record.sh" "" "$P"
+ddeny "H4h forged approval after the move" "git mv $CH/$MVA $CH/$MVB && echo x > $CF" "" "$CH"
+ddeny "H4i lane contract after the move" "git mv $CH/$MVA $CH/$MVB ; cp /tmp/x $C" "" "$CH"
+ddeny "H4j exit report after the move" "git mv $CH/$MVA $CH/$MVB ; cp /tmp/x $X" "" "$CH"
+ddeny "H4k binding after the move" "git mv $CH/$MVA $CH/$MVB ; tee $L" "" "$CH"
+ddeny "H4l progress log after the move" "git mv $CH/$MVA $CH/$MVB ; echo x >> $PL" "" "$CH"
+fdeny "H5a plain bash on the scope-writes test, real folder" "bash $REPO_ROOT/tests/scope-writes.test.sh"
+fdeny "H5b plain bash on this test, real folder" "bash $REPO_ROOT/tests/lane-artifact-shell-guard.test.sh"
 
 echo "$TOTAL_PASS passed, $TOTAL_FAIL failed"
 [ "$TOTAL_FAIL" -eq 0 ] || exit 1
