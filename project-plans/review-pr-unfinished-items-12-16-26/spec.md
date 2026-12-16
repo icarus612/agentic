@@ -44,22 +44,26 @@ Planner, right away (Recommended)
 
 approve
 
+**12-16-26 — appended, mid-build, items for the next run**
+
+you should have gotten some changes from another agent for fixes to make in your next pr/run also add to those fixes to flip the 2 lines in our footer (usage first then model and branch under it)
+
 ## Specs
 
 | ID | Spec | Status |
 |----|------|--------|
-| S1 | In a dae run, `review-pr` lists every item the user asked for that the run did not finish, with the file each one is saved in. An item with no saved file is a blocking finding. | `open` |
-| S2 | When the run has a plan, an unfinished item with no plan of any kind goes into one standing file for the whole repo, `<plans-dir>/proposals/unfinished-items.md`. An item that already has some plan, even a partial one, gets or keeps its own proposal. When the run has no plan, the item goes to the known-issues page, or into the run's own report or proof if only that file may change. | `open` |
-| S3 | An entry in the standing file is one line. It holds the date it was asked for, the user's words, what is missing, why it stopped, and `Saved from:`. `plan-lifecycle.sh check` accepts the file. A proposal saved this way has its spec sibling and passes `validate-plan.sh`. | `open` |
-| S4 | Unfinished items that are not saved yet are saved in the document stage, as part of recording the run, and pushed before the first PR gate round. `review-pr` only checks. A gap it finds goes back to that stage's saving step, and then only the gate runs again. | `open` |
-| S5 | These are not saved: an item the user clearly said no to, backed by their own words in the Ask of record, and a reviewer's idea that nobody asked for. | `open` |
-| S6 | A script fails when a dropped spec row has neither a saved file nor a quoted no from the user, and names the row. | `open` |
-| S7 | An item that the standing file or a proposal already covers is linked there, not saved a second time. | `open` |
-| S8 | A standalone review, including one of someone else's PR, lists unfinished items in its report only. It does not block on a missing file and writes nothing new. | `open` |
-| S9 | No wired hook and no settings file changes. The only script changed under `hooks/` is `plan-lifecycle.sh`, whose `check` accepts one more file name and still refuses every other name it refuses today. The existing tests for the edited files still pass. | `open` |
-| S10 | A new run can take several entries from the standing file. The written rules say that it removes the ones it finishes in its own PR and moves the ones it gives a plan, and `review-pr` checks that. | `open` |
-| S11 | When two PRs each add an entry to the standing file, a local merge needs no hand work and keeps every entry whole. | `open` |
-| S12 | When the user asks mid-run for something that will not be part of this run, the planner saves it at once, in the same step that adds the words to the Ask of record. If it is unclear whether it belongs in this run, the orchestrator asks. | `open` |
+| S1 | In a dae run, `review-pr` lists every item the user asked for that the run did not finish, with the file each one is saved in. An item with no saved file is a blocking finding. | `met` |
+| S2 | When the run has a plan, an unfinished item with no plan of any kind goes into one standing file for the whole repo, `<plans-dir>/proposals/unfinished-items.md`. An item that already has some plan, even a partial one, gets or keeps its own proposal. When the run has no plan, the item goes to the known-issues page, or into the run's own report or proof if only that file may change. | `met` |
+| S3 | An entry in the standing file is one line. It holds the date it was asked for, the user's words, what is missing, why it stopped, and `Saved from:`. `plan-lifecycle.sh check` accepts the file. A proposal saved this way has its spec sibling and passes `validate-plan.sh`. | `met` |
+| S4 | Unfinished items that are not saved yet are saved in the document stage, as part of recording the run, and pushed before the first PR gate round. `review-pr` only checks. A gap it finds goes back to that stage's saving step, and then only the gate runs again. | `met` |
+| S5 | These are not saved: an item the user clearly said no to, backed by their own words in the Ask of record, and a reviewer's idea that nobody asked for. | `met` |
+| S6 | A script fails when a dropped spec row has neither a saved file nor a quoted no from the user, and names the row. | `met` |
+| S7 | An item that the standing file or a proposal already covers is linked there, not saved a second time. | `met` |
+| S8 | A standalone review, including one of someone else's PR, lists unfinished items in its report only. It does not block on a missing file and writes nothing new. | `met` |
+| S9 | No wired hook and no settings file changes. The only script changed under `hooks/` is `plan-lifecycle.sh`, whose `check` accepts one more file name and still refuses every other name it refuses today. The existing tests for the edited files still pass. | `met` |
+| S10 | A new run can take several entries from the standing file. The written rules say that it removes the ones it finishes in its own PR and moves the ones it gives a plan, and `review-pr` checks that. | `met` |
+| S11 | When two PRs each add an entry to the standing file, a local merge needs no hand work and keeps every entry whole. | `met` |
+| S12 | When the user asks mid-run for something that will not be part of this run, the planner saves it at once, in the same step that adds the words to the Ask of record. If it is unclear whether it belongs in this run, the orchestrator asks. | `met` |
 
 ## Rounds
 
@@ -81,3 +85,4 @@ approve
 | 12-16-26 | Plan review round 3. | Passed with 0 blocking. Three small fixes folded into the plan. |
 | 12-16-26 | S4 changed. Old value: "Unfinished items are saved in the document stage, as part of recording the run, and pushed before the first PR gate round. `review-pr` only checks. A gap it finds goes back to that stage's saving step, and then only the gate runs again." | Late asks are now saved earlier, see S12. |
 | 12-16-26 | S12 added. | The user pointed out that these items usually come up after the plan, and chose "Planner, right away (Recommended)". |
+| 12-16-26 | Record pass: subphases 1.1, 1.2, 1.3 shipped as planned (lane l1, plus a test rework); base-sync lane l2 had no subphases. | S1-S12 met; code gate round 1 passed with 0 blocking. The PR gate has not run yet. |

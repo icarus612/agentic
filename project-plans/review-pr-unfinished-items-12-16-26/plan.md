@@ -7,9 +7,9 @@
 ## Phase syllabus
 
 - [ ] Phase 1: Check and save unfinished items
-  - [ ] 1.1: Script that checks unfinished items
-  - [ ] 1.2: Let the layout check accept the standing file
-  - [ ] 1.3: Wire the check and the save into the workflow   (after: 1.1, 1.2)
+  - [x] 1.1: Script that checks unfinished items
+  - [x] 1.2: Let the layout check accept the standing file
+  - [x] 1.3: Wire the check and the save into the workflow   (after: 1.1, 1.2)
 
 ## Goal & scope
 

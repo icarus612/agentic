@@ -218,7 +218,9 @@ dotted siblings, with its spec as `<slug>-MM-DD-YY.spec.md`; at approval it is p
 names; at `push-pr --stage finalize`, on the branch before the PR goes
 ready, ONLY `plan.md` and `spec.md` archive to `completed/<slug>-MM-DD-YY.md` and `completed/<slug>-MM-DD-YY.spec.md` — the rest
 of the dir is removed, git history keeps the records, and the squash merge
-carries the archive, so nothing is committed to the base after a merge. An
+carries the archive, so nothing is committed to the base after a merge. The
+standing file `proposals/unfinished-items.md` (one line per unfinished item
+that has no plan) is never promoted or archived. An
 archived plan is closed; follow-ups are a new run, or a plan-less fix branch
 with a changelog entry. A superseded or abandoned plan never
 enters `completed/`: it is deleted, and the successor plan's Goal & scope
