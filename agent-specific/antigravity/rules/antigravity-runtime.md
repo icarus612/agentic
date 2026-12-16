@@ -29,7 +29,7 @@ When executing skills or agents written with Claude Code terminology on Antigrav
 
 The `run_command` sandbox cannot see `~/.gemini/config/hooks/` (exit 127, "No such file or directory").
 
-1. Run every script under `~/.gemini/config/hooks/` with `run_command` and `BypassSandbox: true`, one script per call, the script as the first word, and nothing chained, piped or substituted into that call. This option is for these scripts only.
+1. Run every script under `~/.gemini/config/hooks/` with `run_command` and `BypassSandbox: true`, one script per call, the script as the first word, and nothing chained, piped or substituted into that call. This option is for these installed scripts only; some ask first.
 2. If a required script cannot be run, stop and report it. Never write by hand a file that a script writes (a verdict round, a progress log, a spec status), and never report a review as done unless `validate-report.sh` passed.
 3. A forked skill's launch prompt must carry points 1 and 2, because the worker does the running.
 

@@ -47,6 +47,14 @@ ASK_PREFIX = (
 )
 PUSHERS = ("push", "send-pack", "http-push")
 PUSH_SUB = ("subtree", "lfs")
+RUNNERS = {"guard-run.sh", "agy-hook-adapter.sh"}
+HELPERS = {
+    "workflow-setup.sh", "resolve-config.sh", "resolve-type.sh", "resolve-anchor.sh",
+    "resolve-scratch.sh", "plan-lifecycle.sh", "progress-log.sh", "report-verdict.sh",
+    "validate-report.sh", "verify-scope.sh", "verify-run-scope.sh", "check-diff-hygiene.sh",
+    "mark-syllabus.sh", "mark-spec.sh", "base-race-check.sh", "lane-bind.sh",
+    "agy-agent-register.sh", "confirm-check.sh",
+}
 EXEC_CMDS = {"xargs", "find", "fd", "fdfind"}
 NONLITERAL = re.compile(r"[$`{}*?\[\\]")
 ALLOW_WORDS = (
@@ -563,6 +571,8 @@ def judge(st, cur):
     first = words[0]
     if text.startswith(DENY_PREFIX):
         return DENY, "Command blocked by agy-permissions deny list"
+    if base(first) in RUNNERS:
+        return ASK, ""
     pargs = push_args(words[1:]) if first == "git" else None
     if pargs is not None:
         if force_push(pargs):
@@ -688,7 +698,7 @@ def bypass_state(data):
 def plain_hook_script(cmd):
     hooks = HOME + "/.gemini/config/hooks"
     m = HOOK_RE.fullmatch(cmd.strip())
-    if not m or re.search(r"(^|/)\.\.(/|$)", cmd):
+    if not m or m.group(1) not in HELPERS or re.search(r"(^|/)\.\.(/|$)", cmd):
         return False
     script = hooks + "/" + m.group(1)
     return os.path.dirname(os.path.realpath(script)) == os.path.realpath(hooks)
