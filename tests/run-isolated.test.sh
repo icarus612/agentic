@@ -3,6 +3,18 @@
 
 set -uo pipefail
 
+if [ -z "${RUN_ISOLATED_TEST_INNER:-}" ]; then
+  self_log=$(mktemp)
+  RUN_ISOLATED_TEST_INNER=1 bash "${BASH_SOURCE[0]}" "$@" 2>&1 | tee "$self_log"
+  self_rc=${PIPESTATUS[0]}
+  if grep -q "command not found" "$self_log"; then
+    echo "FAIL: this test file ran a command that does not exist"
+    self_rc=1
+  fi
+  rm -f "$self_log"
+  exit "$self_rc"
+fi
+
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUNNER="$REPO_ROOT/tests/run-isolated.sh"
 GUARD="$REPO_ROOT/agent-agnostic/hooks/lane-artifact-shell-guard.sh"
@@ -51,6 +63,16 @@ run_in() {
   local co="$1"
   shift
   bash "$co/tests/run-isolated.sh" --sha256 "$(hash_of "$co/tests/run-isolated.sh")" "$@"
+}
+
+refused() {
+  local label="$1"
+  shift
+  local msg rc
+  msg=$("$@" 2>&1 >/dev/null)
+  rc=$?
+  msg=$(grep -v 'run-isolated: note:' <<<"$msg")
+  check "refused: $label" "$([ "$rc" -ne 0 ] && grep -q 'run-isolated:' <<<"$msg" && echo 1 || echo 0)" "rc=$rc msg=$msg"
 }
 
 T="$SCRATCH/co"
@@ -307,6 +329,24 @@ for name, ring in (("session", -3), ("user", -4), ("usersession", -5)):
     show("getring-" + name, libc.syscall(250, 0, ring, 0))
 show("request-session", libc.syscall(249, b"user", b"kr-outside-session", None, 0))
 show("request-user", libc.syscall(249, b"user", b"kr-outside-user", None, 0))
+import os, socket, struct
+def alg(label, serial):
+    try:
+        sock = socket.socket(38, 5, 0)
+    except OSError as e:
+        print("%s-socket=err%d" % (label, e.errno))
+        return
+    print("%s-socket=ok" % label)
+    try:
+        sock.bind(("hash", "hmac(sha256)"))
+        sock.setsockopt(279, 7, struct.pack("=i", serial))
+        print("%s-key=ok" % label)
+    except OSError as e:
+        print("%s-key=err%d" % (label, e.errno))
+alg("alg-session", SESS)
+alg("alg-user", USR)
+show("alg-highbit", libc.syscall(41 if os.uname().machine == "x86_64" else 198, (1 << 32) | 38, 5, 0))
+show("uring", libc.syscall(425, 4, ctypes.create_string_buffer(120)))
 '
 echo "proc-keys-names=$(cat /proc/keys 2>/dev/null | grep -c kr-outside)"
 echo "proc-keys-bytes=$(cat /proc/keys /proc/key-users 2>/dev/null | wc -c)"
@@ -370,6 +410,9 @@ KR=$(keyrun "$T")
 check "every keyring probe was answered" "$([ "$(grep -c '^[a-z0-9-]*=' <<<"$KR")" -ge 16 ] && echo 1 || echo 0)" "$KR"
 check "no keyring call gets through: not by number, name, request, ring or special id" "$(lacks "$KR" "=ok")" "$KR"
 check "keyring calls fail with EPERM" "$([ "$(grep -c '=err1$' <<<"$KR")" -ge 16 ] && echo 1 || echo 0)" "$KR"
+check "no AF_ALG socket can be made, so no key can be used through one" "$(has "$KR" "alg-session-socket=err1")" "$KR"
+check "no AF_ALG socket with the high bits of the domain set" "$(has "$KR" "alg-highbit=err1")" "$KR"
+check "io_uring_setup is refused" "$(has "$KR" "uring=err1")" "$KR"
 check "the key list files show no key name inside" "$(has "$KR" "proc-keys-names=0")" "$KR"
 check "the key list files show nothing at all inside" "$(has "$KR" "proc-keys-bytes=0")" "$KR"
 check "no key added inside is visible outside" "$(lacks "$KR" "inside-key=True")" "$KR"
@@ -377,7 +420,7 @@ check "an x32 keyring call kills the test" "$(has "$KR" "x32-exit=159")" "$KR"
 check "a 32-bit keyring call kills the test" "$(has "$KR" "i386-exit=159")" "$KR"
 check "the filter's file is not open inside (see the open-file checks above)" "$(lacks "$KR" "fd-open")"
 
-mutant_copy "$SCRATCH/nofilter" 'os.execv(sys.argv[1], [sys.argv[1], "--seccomp", str(rfd)] + sys.argv[2:])' 'os.execv(sys.argv[1], sys.argv[1:])'
+mutant_copy "$SCRATCH/nofilter" 'os.execve(sys.argv[1], [sys.argv[1], "--seccomp", str(rfd)] + sys.argv[2:], {})' 'os.execve(sys.argv[1], sys.argv[1:], {})'
 KRN=$(keyrun "$SCRATCH/nofilter")
 check "control without the filter: outside keys are read by number" "$(has "$KRN" "read-number-session=ok")" "$KRN"
 check "control without the filter: outside keys are found by name" "$(has "$KRN" "search-session=ok")" "$KRN"
@@ -387,6 +430,18 @@ check "control without the filter: a key added to the session ring shows up outs
 mutant_copy "$SCRATCH/noprockeys" ' --ro-bind /dev/null /proc/keys --ro-bind /dev/null /proc/key-users' ''
 KRP=$(keyrun "$SCRATCH/noprockeys")
 check "control without the key list cover: the outside key name shows in the list" "$([ "$(has "$KRP" "proc-keys-names=0")" = 0 ] && echo 1 || echo 0)" "$KRP"
+check "control without the filter: an AF_ALG socket is made" "$(has "$KRN" "alg-session-socket=ok")" "$KRN"
+check "control without the filter: an AF_ALG socket takes the session key by its number" "$(has "$KRN" "alg-session-key=ok")" "$KRN"
+check "control without the filter: io_uring_setup works" "$(has "$KRN" "uring=ok")" "$KRN"
+mutant_copy "$SCRATCH/noalg" '(0x15, 1, 0, 38)' '(0x15, 1, 0, 39)'
+KRG=$(keyrun "$SCRATCH/noalg")
+check "control with the wrong domain in the filter: an AF_ALG socket is made" "$(has "$KRG" "alg-session-socket=ok")" "$KRG"
+mutant_copy "$SCRATCH/nosock" 'sock = 41 if x32 else 198' 'sock = 1'
+KRS=$(keyrun "$SCRATCH/nosock")
+check "control without the socket call check: an AF_ALG socket is made" "$(has "$KRS" "alg-session-socket=ok")" "$KRS"
+mutant_copy "$SCRATCH/nouring" 'nrs += (425,)' 'nrs += ()'
+KRU=$(keyrun "$SCRATCH/nouring")
+check "control without the io_uring entry: io_uring_setup works" "$(has "$KRU" "uring=ok")" "$KRU"
 mutant_copy "$SCRATCH/nokeyctl" '(248, 249, 250), True' '(248, 249), True'
 KRC=$(keyrun "$SCRATCH/nokeyctl")
 check "control with keyctl left open: reads get through" "$(has "$KRC" "read-number-session=ok")" "$KRC"
@@ -408,6 +463,36 @@ printf '#!/usr/bin/env bash\necho ran-anyway\n' >"$SCRATCH/nobuild/tests/exit7.t
 NJ=$(bash "$SCRATCH/nobuild/tests/run-isolated.sh" --sha256 "$(hash_of "$SCRATCH/nobuild/tests/run-isolated.sh")" "$SCRATCH/nobuild/tests/exit7.test.sh" 2>&1)
 NJRC=$?
 check "refuses to run when the filter cannot be built" "$([ "$NJRC" -ne 0 ] && [ "$(has "$NJ" "ran-anyway")" = 0 ] && [ "$(has "$NJ" "seccomp filter")" = 1 ] && echo 1 || echo 0)" "rc=$NJRC $NJ"
+
+echo "== the caller environment and ordinary sockets =="
+cat >"$T/tests/envprobe.py" <<'ENVPROBE'
+import glob, os, socket
+needle = "planted-env-" + "7391552"
+hits = readable = 0
+for pattern in ("/proc/*/environ", "/proc/*/cmdline", "/proc/*/task/*/environ", "/proc/*/task/*/cmdline"):
+    for path in glob.glob(pattern):
+        try:
+            data = open(path, "rb").read()
+        except OSError:
+            continue
+        readable += 1
+        hits += needle.encode() in data
+print("env-files-read-ok=%d" % (readable > 4))
+print("env-value-found-in=%d" % hits)
+udp = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+udp.bind(("127.0.0.1", 0))
+pair = socket.socketpair()
+print("ordinary-sockets=ok")
+ENVPROBE
+printf '#!/usr/bin/env bash\npython3 tests/envprobe.py\n' >"$T/tests/env.test.sh"
+EN=$(RI_PLANTED="planted-env-7391552" run_in "$T" "$T/tests/env.test.sh" 2>&1)
+check "the test inside could read process environments and command lines" "$(has "$EN" "env-files-read-ok=1")" "$EN"
+check "the caller's environment value is in no process environment or command line inside" "$(has "$EN" "env-value-found-in=0")" "$EN"
+check "ordinary sockets still work inside" "$(has "$EN" "ordinary-sockets=ok")" "$EN"
+mutant_copy "$SCRATCH/inheritenv" 'sys.argv[2:], {})' 'sys.argv[2:], os.environ)'
+cp "$T/tests/envprobe.py" "$T/tests/env.test.sh" "$SCRATCH/inheritenv/tests/"
+EI=$(RI_PLANTED="planted-env-7391552" run_in "$SCRATCH/inheritenv" "$SCRATCH/inheritenv/tests/env.test.sh" 2>&1)
+check "control with the environment inherited: the value is found inside" "$([ "$(has "$EI" "env-value-found-in=0")" = 0 ] && echo 1 || echo 0)" "$EI"
 
 echo "== named pipes and the time limit =="
 FIFOCO="$SCRATCH/fifoco"
@@ -444,7 +529,7 @@ check "a stuck test is stopped with a non-zero code" "$([ "$HGRC" -eq 124 ] && [
 check "the time limit is reported" "$(has "$HG" "time limit")"
 sleep 2
 check "no process of the box is left" "$([ -z "$(pgrep -f "$HANGSLEEP" || true)" ] && echo 1 || echo 0)"
-pkill -f "$HANGSLEEP" 2>/dev/null
+for hung in $(pgrep -f "$HANGSLEEP" || true); do kill "$hung" 2>/dev/null; done
 
 NOLIMIT="$SCRATCH/nolimit"
 mkcheckout "$NOLIMIT"
@@ -460,8 +545,39 @@ open(sys.argv[2], "w").write(s.replace(a, "python3"))
 RUN_ISOLATED_TIMEOUT=3 timeout 12 bash "$NOLIMIT/tests/run-isolated.sh" --sha256 "$(hash_of "$NOLIMIT/tests/run-isolated.sh")" "$NOLIMIT/tests/hang.test.sh" >/dev/null 2>&1
 NLRC=$?
 check "control without the time limit: the stuck test is not stopped by the runner" "$([ "$NLRC" -eq 124 ] && echo 1 || echo 0)" "rc=$NLRC"
-pkill -f "$HANGSLEEP" 2>/dev/null
+for hung in $(pgrep -f "$HANGSLEEP" || true); do kill "$hung" 2>/dev/null; done
 
+
+printf '#!/usr/bin/env bash\nexit 124\n' >"$T/tests/exit124.test.sh"
+printf '#!/usr/bin/env bash\nexit 137\n' >"$T/tests/exit137.test.sh"
+E124=$(run_in "$T" "$T/tests/exit124.test.sh" 2>&1)
+E124RC=$?
+E137=$(run_in "$T" "$T/tests/exit137.test.sh" 2>&1)
+E137RC=$?
+check "a test that exits 124 by itself keeps its code and is not called a timeout" "$([ "$E124RC" -eq 124 ] && [ "$(has "$E124" "time limit")" = 0 ] && echo 1 || echo 0)" "rc=$E124RC $E124"
+check "a test that exits 137 by itself keeps its code and is not called a timeout" "$([ "$E137RC" -eq 137 ] && [ "$(has "$E137" "time limit")" = 0 ] && echo 1 || echo 0)" "rc=$E137RC $E137"
+mutant_copy "$SCRATCH/nomatch124" ' && [ "$((SECONDS - started))" -ge "$limit" ]' ''
+cp "$T/tests/exit124.test.sh" "$SCRATCH/nomatch124/tests/"
+M124=$(run_in "$SCRATCH/nomatch124" "$SCRATCH/nomatch124/tests/exit124.test.sh" 2>&1)
+check "control without the elapsed-time check: a plain exit 124 is called a timeout" "$(has "$M124" "time limit")" "$M124"
+
+echo "== folders that cannot be searched =="
+UNREAD="$SCRATCH/unread"
+mkcheckout "$UNREAD"
+printf "#!/usr/bin/env bash\nexit 7\n" >"$UNREAD/tests/exit7.test.sh"
+mkdir "$UNREAD/closed"
+chmod 000 "$UNREAD/closed"
+refused "an unreadable folder in the checkout" run_in "$UNREAD" "$UNREAD/tests/exit7.test.sh"
+mutant_copy "$SCRATCH/nofindrc" '*) die "cannot search every folder under $d" ;;' '*) ;;'
+printf "#!/usr/bin/env bash\nexit 7\n" >"$SCRATCH/nofindrc/tests/exit7.test.sh"
+mkdir "$SCRATCH/nofindrc/closed"
+chmod 000 "$SCRATCH/nofindrc/closed"
+NR=$(run_in "$SCRATCH/nofindrc" "$SCRATCH/nofindrc/tests/exit7.test.sh" 2>&1)
+NRRC=$?
+check "control without the unreadable-folder check: the test runs" "$([ "$NRRC" -eq 7 ] && echo 1 || echo 0)" "rc=$NRRC $NR"
+chmod 755 "$UNREAD/closed" "$SCRATCH/nofindrc/closed"
+NOTE=$(run_in "$T" "$T/tests/exit124.test.sh" 2>&1 >/dev/null)
+check "an unreadable folder under /usr or /etc is only noted, never refused" "$([ "$(has "$NOTE" "run-isolated: note:")" = 1 ] || [ -z "$(find /usr /etc -type d ! -readable 2>/dev/null | head -1)" ] && echo 1 || echo 0)" "$NOTE"
 
 echo "== output goes through a pipe =="
 cat >"$T/tests/output.test.sh" <<'OUTPUT'
@@ -510,14 +626,6 @@ check "control: the patterns match an existing test file" "$([ "$(matches "$REPO
 
 echo "== refusals =="
 H=$(hash_of "$T/tests/run-isolated.sh")
-refused() {
-  local label="$1"
-  shift
-  local msg rc
-  msg=$("$@" 2>&1 >/dev/null)
-  rc=$?
-  check "refused: $label" "$([ "$rc" -ne 0 ] && grep -q 'run-isolated:' <<<"$msg" && echo 1 || echo 0)" "rc=$rc msg=$msg"
-}
 RUN="$T/tests/run-isolated.sh"
 OK="$T/tests/exit7.test.sh"
 refused "no test file" bash "$RUN" --sha256 "$H"
