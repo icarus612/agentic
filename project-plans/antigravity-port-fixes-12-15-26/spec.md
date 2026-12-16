@@ -30,6 +30,18 @@ Approve
 
 One last fix (Recommended)
 
+**12-16-26 - appended, mid-build, answer on the live guard (first item) and the test runner (second item)**
+
+Approved for the second explain the fist better
+
+**12-16-26 - appended, mid-build, answer to the guard-only question, after the guard's full test passed**
+
+Approve
+
+**12-16-26 - appended, mid-build, answer to "Which agentic PR should merge first: PR #16, or the art approval guard your BMH session is building?"**
+
+PR #16 first (Recommended)
+
 ## Specs
 
 "Item n" is the numbering of the audit answer the user had read when asking for "all of this".
