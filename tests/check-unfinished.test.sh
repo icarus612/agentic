@@ -1,7 +1,4 @@
 #!/usr/bin/env bash
-# Contract test for agent-agnostic/skills/review-pr/scripts/check-unfinished.sh
-# Usage: bash tests/check-unfinished.test.sh   (exit 0 = all passed)
-
 set -uo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

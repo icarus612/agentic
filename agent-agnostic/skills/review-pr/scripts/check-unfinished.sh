@@ -1,19 +1,6 @@
 #!/usr/bin/env bash
-# check-unfinished.sh — every spec dropped in a plan's spec.md must be saved or declined.
-#
-# SYNOPSIS
-#   check-unfinished.sh <plan-dir> [<known-issues-file>]
-#
-# For each '## Specs' row with status `dropped`:
-#   SAVED     a line 'Saved from: <plan-id> <ID>' in <plan-dir>/../proposals/*.md
-#             or in the known-issues file (ID must not be followed by a letter/digit)
-#   DECLINED  a '## Rounds' Change cell with '<ID> dropped: declined: "<words>"'
-#             where <words> occur in the spec's Ask of record
-#   otherwise FAIL.
-#
-# EXIT CODES
-#   0 - all dropped specs accounted for (or no spec.md: INFO, check by hand)
-#   1 - FAIL lines, or usage/read error
+# usage: check-unfinished.sh <plan-dir> [<known-issues-file>]
+# exit 0: every dropped spec is saved or declined; 1: FAIL lines or usage error
 set -uo pipefail
 
 plan_dir="${1:-}"

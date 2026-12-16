@@ -1558,9 +1558,7 @@ else
   fail "77: --commit message is the single subject line, no trailer" "body_lines=$body_lines"
 fi
 
-# ---------------------------------------------------------------------------
-# Cases 78-79: check and the unfinished-items.md / .gitattributes allowances
-# ---------------------------------------------------------------------------
+# Cases 78-79: unfinished-items.md and .gitattributes in proposals/
 ui_check() {
   UI_ROOT=$(new_scratch)
   build_clean_fixture "$UI_ROOT"
