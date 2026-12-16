@@ -16,3 +16,8 @@ This applies only when the project actually uses Vitest. Check the manifest; don
 - **Every dae stage runs affected-only,** integration included: `--changed <ref>` or `related --run`. The full suite is CI's, at the merge into `main`.
 - **Dispatches say so explicitly.** Any prompt that hands work to a builder or sub-agent names the `--changed` command as its test gate, not the bare full-suite script.
 - `lint` and type checks are unaffected by this rule.
+- `<ref>` is the same ref the turbo and pnpm rules call `<parent>`: the lane's parent branch.
+- **Tests in a Vitest package:** file-level `--changed` wins over any workspace filter.
+- **In a workspace,** run it only in affected Vitest packages, one `--filter '<pkg>'` each: `pnpm --filter '<pkg>' exec vitest --run --changed <parent>`. These are the packages the filtered test run excludes with `!<pkg>`.
+- **Typecheck and lint** run in every affected package, and tests only in affected non-Vitest packages, through the workspace filter: `turbo-affected-checks` when the project has `turbo.json`, else `pnpm-workspace-affected-checks`.
+- **Single package, no workspace:** this rule alone.

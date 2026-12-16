@@ -30,6 +30,7 @@ tool-based/<tech>/
 | **`typescript`** | `typescript-strict`, `code-quality` | `type-safely` |
 | **`django`** | `django-conventions`, `security` | `create-django-resource` |
 | **`godot`** | `gdscript-standards`, `godot-affected-tests` | `generate-hex-neighbors`, `run-godot-test` |
+| **`turbo`** | `turbo-worktree-cache`, `turbo-affected-checks` | — |
 | **`medusa`** | — | `medusa-api` — MedusaJS 2.x storefront integration (products, cart, checkout, auth) |
 | **`confluence`** | `external-storage-cap` | `document-confluence` — a manual/recovery sync, run standalone by a human, that mirrors the local docs tree to Confluence when the CI publish job hasn't run, has failed, or a target is being backfilled; never a documentation phase, never a source of truth. Offloads large artifacts to Google Drive. Drives the Atlassian + Google Drive MCP servers. |
 
