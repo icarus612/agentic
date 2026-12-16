@@ -8,7 +8,7 @@ COMMON_HOOKS="$REPO_ROOT/agent-agnostic/hooks"
 HOOKS_JSON="$AGY_DIR/hooks.json"
 ADAPTER="$AGY_HOOKS/agy-hook-adapter.sh"
 PERMS="$AGY_HOOKS/agy-permissions.sh"
-CONFIRM="$AGY_HOOKS/agy-confirm-check.sh"
+CONFIRM="$AGY_HOOKS/confirm-check.sh"
 REGISTER="$AGY_HOOKS/agy-agent-register.sh"
 
 PASS=0; FAIL=0
@@ -30,8 +30,10 @@ echo "antigravity port contract"
 
 [ ! -e "$COMMON_HOOKS/agy-hook-adapter.sh" ] && ok "agy-hook-adapter.sh removed from agent-agnostic/hooks" || bad "agy-hook-adapter.sh removed from agent-agnostic/hooks" "still present"
 [ ! -e "$COMMON_HOOKS/agy-permissions.sh" ] && ok "agy-permissions.sh removed from agent-agnostic/hooks" || bad "agy-permissions.sh removed from agent-agnostic/hooks" "still present"
+[ ! -e "$AGY_HOOKS/agy-confirm-check.sh" ] && ok "agy-confirm-check.sh renamed away" || bad "agy-confirm-check.sh renamed away" "still present"
+[ -z "$(jq -r '.. | .command? // empty | select(contains("claude-install-drift"))' "$HOOKS_JSON")" ] && ok "hooks.json has no claude-install-drift entry" || bad "hooks.json has no claude-install-drift entry" "still wired"
 
-for f in agy-hook-adapter.sh agy-permissions.sh agy-confirm-check.sh agy-agent-register.sh agy-session-check.sh; do
+for f in agy-hook-adapter.sh agy-permissions.sh confirm-check.sh agy-agent-register.sh agy-session-check.sh; do
   p="$AGY_HOOKS/$f"
   [ -x "$p" ] && ok "executable: $f" || bad "executable: $f" "missing or not +x"
   if err=$(bash -n "$p" 2>&1); then ok "bash -n: $f"; else bad "bash -n: $f" "$err"; fi
@@ -66,10 +68,10 @@ while IFS= read -r cmd; do
     case "$tok" in
       "~/.gemini/config/hooks/"*)
         base="${tok#"~/.gemini/config/hooks/"}"
-        if [ -f "$AGY_HOOKS/$base" ] || [ -f "$COMMON_HOOKS/$base" ]; then
+        if [ -f "$TMP/flat/$base" ]; then
           ok "hooks.json script exists: $base"
         else
-          bad "hooks.json script exists: $base" "not in antigravity/hooks or agent-agnostic/hooks"
+          bad "hooks.json script exists: $base" "not in flat agy hooks layout"
         fi
         ;;
     esac

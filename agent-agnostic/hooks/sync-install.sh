@@ -15,6 +15,7 @@
 #     agent-agnostic/rules/<name>.md   -> ~/.claude/rules/<name>.md
 #     agent-agnostic/agents/<name>.md  -> ~/.claude/agents/<name>.md
 #     agent-agnostic/agents/<dir>/**   -> ~/.claude/agents/<dir>/    (whole directory)
+#     agent-specific/claude/{hooks,rules}/**                   -> ~/.claude/... (never Antigravity)
 #     agent-specific/claude/settings.json                      -> ~/.claude/settings.json
 #     agent-specific/antigravity/hooks.json                    -> ~/.gemini/config/hooks.json (if --agy)
 #     agent-specific/antigravity/{hooks,rules,skills}/**       -> ~/.gemini/config/... (if --agy; never Claude)
@@ -144,6 +145,8 @@ for TARGET_MODE in "${targets[@]}"; do
       agent-agnostic/hooks/*)                      echo "hooks/${p#*/hooks/}" ;;
       agent-agnostic/rules/*)                      echo "rules/${p#*/rules/}" ;;
       agent-agnostic/agents/*)                     echo "agents/${p#agent-agnostic/agents/}" ;;
+      agent-specific/claude/hooks/*)                              [ "$TARGET_MODE" = "claude" ] && echo "hooks/${p#*/hooks/}" ;;
+      agent-specific/claude/rules/*)                              [ "$TARGET_MODE" = "claude" ] && echo "rules/${p#*/rules/}" ;;
       agent-specific/claude/settings.json)                        [ "$TARGET_MODE" = "claude" ] && echo "settings.json" ;;
       agent-specific/antigravity/hooks.json)                      [ "$TARGET_MODE" = "agy" ] && echo "hooks.json" ;;
     esac
@@ -162,8 +165,8 @@ for TARGET_MODE in "${targets[@]}"; do
     local unit="$1" cand
     case "$unit" in
       skills/*) for cand in "agent-agnostic/$unit" $([ "$TARGET_MODE" = "agy" ] && echo "agent-specific/antigravity/$unit"); do [ -e "$cand" ] && { echo "$cand"; return; }; done ;;
-      hooks/*)  for cand in "agent-agnostic/$unit" $([ "$TARGET_MODE" = "agy" ] && echo "agent-specific/antigravity/$unit"); do [ -e "$cand" ] && { echo "$cand"; return; }; done ;;
-      rules/*)  for cand in "agent-agnostic/$unit" $([ "$TARGET_MODE" = "agy" ] && echo "agent-specific/antigravity/$unit"); do [ -e "$cand" ] && { echo "$cand"; return; }; done ;;
+      hooks/*)  for cand in "agent-agnostic/$unit" $([ "$TARGET_MODE" = "agy" ] && echo "agent-specific/antigravity/$unit") $([ "$TARGET_MODE" = "claude" ] && echo "agent-specific/claude/$unit"); do [ -e "$cand" ] && { echo "$cand"; return; }; done ;;
+      rules/*)  for cand in "agent-agnostic/$unit" $([ "$TARGET_MODE" = "agy" ] && echo "agent-specific/antigravity/$unit") $([ "$TARGET_MODE" = "claude" ] && echo "agent-specific/claude/$unit"); do [ -e "$cand" ] && { echo "$cand"; return; }; done ;;
       agents/*) cand="agent-agnostic/$unit"; [ -e "$cand" ] && echo "$cand" ;;
       settings.json) cand="agent-specific/claude/settings.json"; [ "$TARGET_MODE" = "claude" ] && [ -e "$cand" ] && echo "$cand" ;;
       hooks.json)    cand="agent-specific/antigravity/hooks.json"; [ "$TARGET_MODE" = "agy" ] && [ -e "$cand" ] && echo "$cand" ;;

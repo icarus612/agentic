@@ -136,11 +136,6 @@
           },
           {
             "type": "command",
-            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/claude-install-drift.sh",
-            "timeout": 30
-          },
-          {
-            "type": "command",
             "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/parent-tree-guard.sh",
             "timeout": 60
           },
