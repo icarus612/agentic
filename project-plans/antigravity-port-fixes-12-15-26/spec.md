@@ -42,6 +42,10 @@ Approve
 
 PR #16 first (Recommended)
 
+**12-16-26 - appended, mid-build, said after the orchestrator reported that the live build 7.3 was waiting for the user**
+
+ok lets just search for the outdated mentions and get this pr ready to be merged in
+
 ## Specs
 
 "Item n" is the numbering of the audit answer the user had read when asking for "all of this".
@@ -55,7 +59,7 @@ PR #16 first (Recommended)
 | S5 | Item 3. A registered Antigravity worker keeps its role whichever folder its session sits in: a shell write from its lane into the parent's product files is denied before it runs, including when the command reaches the lane with `cd <lane> && ...`, and its own lane writes still work. | `open` |
 | S6 | Item 4. `ts-async-errors`, `python-data-structs`, `go-table-tests` and `godot-safe-signals` have valid skill frontmatter (`name` and `description`). | `open` |
 | S7 | Item 5. After this PR, an outdated installed `sync-install.sh` hands over to the repo copy, and a range sync installs any source file the install is missing, so a range sync can no longer leave either tool without its guards. The one landing that still starts from the old copy has a written, rehearsed recovery. | `open` |
-| S8 | Item 6. One full live `/dae` build runs on Antigravity from this branch before PR #16 merges, through plan, build, the review gates and `push-pr`, and its result is recorded. | `open` |
+| S8 | Item 6. One full live `/dae` build runs on Antigravity from this branch before PR #16 merges, through plan, build, the review gates and `push-pr`, and its result is recorded. | `dropped` |
 | S9 | Item 7. The five Claude-only hooks live in `agent-specific/claude/hooks/`, not `agent-agnostic/hooks/`. A Claude sync installs all five at the same `~/.claude/hooks/` paths as today, and an Antigravity sync installs none of them. | `open` |
 | S10 | Item 8. Tests, docs, repo guides and Antigravity's `hooks.json` name the new locations, and no reference to an old path is left outside history. | `open` |
 | S11 | Item 9. Shared rules, skills and agents use neutral terms for tool names, and each tool has one translation file that defines every term. Install paths keep their `~/.claude/...` text, so every command on Claude's permission list is still written exactly as listed, and Antigravity's file translates the paths. | `open` |
@@ -87,3 +91,4 @@ PR #16 first (Recommended)
 | 12-16-26 | S19 changed after plan review round 5. Old value of its last sentence: "It also cannot read or add keys in the caller's kernel keyring, or the user is told that it can before approving the runner." | A new session keyring would have left the user keyring open. The runner now blocks the key calls themselves. |
 | 12-16-26 | Third cold review of 1.2: the guard passed, the runner failed. The user was offered "One last fix": close both leaks, then one short check of just those fixes, and if that finds another serious hole, the box is dropped instead of tried again. The other two options were to drop the box and run the 13 tests themselves, or to drop the box and the tests. | The user picked "One last fix (Recommended)". |
 | 12-16-26 | S19 changed after the third cold review. Old value, part one: "allows a plain `git mv` of the repo's own copy of the confirmation recorder". Old value of its last sentence: "It also cannot read, add or change any key in the caller's user or session keyring, because the runner blocks the kernel's key calls and refuses to start if that block cannot be set up." | A test could read the caller's environment, and could use a stored key through an `AF_ALG` socket. The row now also says what the box is for. |
+| 12-16-26 | S8 dropped: the user said on 12-16-26 to get the PR ready to be merged while the live build (7.3) was still waiting for them. The orchestrator read that as going ahead without it. The one session started was closed 24 seconds after it received the prompt, before the agent did anything, so no stage of a full build was tested. | dropped |

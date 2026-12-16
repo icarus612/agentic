@@ -47,11 +47,11 @@
   - [ ] 7.2: Short live Antigravity checks                                         (after: 7.1)
   - [ ] 7.3: One full live Antigravity build, with the user present                (after: 7.2)
 - [ ] Phase 8: Record
-  - [ ] 8.1: Docs pages, known issues and changelog                                (after: 7.3)
+  - [ ] 8.1: Docs pages, known issues and changelog                                (after: 7.2)
 
 ## Goal & scope
 
-**Goal.** Fix all 13 items from the audit of the Antigravity port, without weakening Claude Code. Part of the work is already merged through PR #9. The rest lands in PR #16.
+**Goal.** Fix the 13 items from the audit of the Antigravity port, except item 6, without weakening Claude Code. Part of the work is already merged through PR #9. The rest lands in PR #16.
 
 **Where this stands (12-16-26).** PR #9 was merged early by accident, as `c84e0c5`. The rest lands in PR #16, from the same branch.
 
@@ -67,7 +67,7 @@
 | 3 | Workers lose their role inside a lane | 4.1, 7.2 |
 | 4 | Four skills do not parse | 6.1, 7.2 |
 | 5 | An old sync script can remove guards | 5.1, 7.1, post-landing |
-| 6 | No full live run yet | 7.3 |
+| 6 | No full live run yet | not fixed: 7.3 was dropped, 8.1 records it as a known issue |
 | 7, 8 | Claude-only hooks sit in the shared folder | 5.2, 5.3, 6.3, 8.1 |
 | 9 | Shared text uses Claude's words | 6.2 |
 | 10 | Keep the `CLAUDE_*` names | constraint on every subphase, checked in 7.1 |
@@ -75,7 +75,9 @@
 | 12 | A chat run's marker blocks lanes | 3.1, 3.2 |
 | 13 | A chat run cannot save notes on `main` | 2.2 |
 
-No item is dropped. Item 9 is delivered for tool names but not for folder paths, unless D4 says otherwise.
+Not planned: S8 — the full live build (7.3) was dropped on 12-16-26, so item 6 stays open. No other item is dropped.
+
+Item 9 is delivered for tool names but not for folder paths, unless D4 says otherwise.
 
 1.2 and 1.3 are not audit items. Two false alarms would stop this plan from moving one hook and from running 13 of its test files. The guard is corrected for the move. The tests run in a sealed box instead, with your approval. The box stops a test from changing things, reaching the network or forging an approval. It is not a vault for secrets. If its last check fails, the box is dropped (1.3).
 
@@ -488,7 +490,7 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
   - A worker reading the same file in each of those ways is allowed. A normal skill is allowed for both, and so is the repo's source copy. A payload without `rootConversationId` is allowed.
   - The worker cases use the payload captured in 4.1.
   - The rule's list of nine matches the skills in `agent-agnostic/skills` that carry `context: fork`, checked by a test.
-- **Test oracle:** `new contract tests`. Live proof is in 7.2 and 7.3.
+- **Test oracle:** `new contract tests`. Live proof is in 7.2.
 
 ## Phase 5: Install sync and the hook move
 
@@ -631,13 +633,16 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
   - A registered worker is denied a shell write to the parent, and can write its own lane, using `cd <lane> && ...` from a session outside the lane.
   - A requested `review-plan` runs in a conversation id that is not the orchestrator's, and its report passes `validate-report.sh`.
   - No rule was cut down to a file pointer for space. If one was, name it.
-- **Result so far (12-16-26, agy 1.5.32, at `16f8ec3`):** rules load. The old install logged 19 invalid triggers and 28 skill parse failures; the new one logged 0 and 0, and no rule was cut to a pointer. The worker check passed. The review ran in its own conversation, but its report failed `validate-report.sh` because of fact 21. Rerun the review check after the fix round in 4.2 and 4.3.
+- **First result (12-16-26, agy 1.5.32, at `16f8ec3`):** rules load. The old install logged 19 invalid triggers and 28 skill parse failures; the new one logged 0 and 0, and no rule was cut to a pointer. The worker check passed. The review ran in its own conversation, but its report failed `validate-report.sh` because of fact 21.
+- **After the fix round (12-16-26, at `298aae6`): the review check passed, so 7.2 is done.** The reviewer ran in conversation `507c95b0`, the main session in `43bc8343`, and `validate-report.sh` accepted the report. Evidence: `~/.cache/dae-agy-live/review4.out` and the progress log. One thing left: the reviewer also used `BypassSandbox` for `review-plan`'s own `validate-plan.sh`. That script is in the skills folder and not on the helper list, so a normal live session asks for it. 8.1 records this.
 - **Test oracle:** `existing implementation` (live observation).
 
 ### 7.3: One full live Antigravity build, with the user present
 
+> **Dropped on 12-16-26.** With this build waiting for them, the user said: "ok lets just search for the outdated mentions and get this pr ready to be merged in". The orchestrator read that as going ahead without it. The private repo `icarus612/dae-agy-scratch` had been created. At 15:15 the user started the build. The session received the `/dae` prompt and was closed 24 seconds later, before the agent did anything. No stage of a full build was tested. S4 and S5 rest on 7.2 instead. The rest of this block is what was planned.
+
 - **File scope:** none in this repo. Uses the throwaway home and the private repo `icarus612/dae-agy-scratch` from D3.
-- **Specs:** S4, S5, S8
+- **Specs:** S8 (dropped)
 - **Who:** the user must be there to answer the plan gate and the two push approvals. Headless `agy -p` cannot answer questions.
 - **Steps:** run `/dae feature` on a very small two-lane change: plan, plan gate, draft PR, build, merge back, code review, docs, PR review, and `push-pr` finalize. Do not merge it. When no more live checks are needed, delete the temporary home.
 - **Acceptance:**
@@ -659,10 +664,13 @@ Paths are relative to the worktree. "Observed" means a command was run while pla
   - Remove the finished follow-ups from the known-items page, parts A, B, C and E. Keep part D.
   - Describe the translation files, the fresh-session rule, the worker lookup, the marker release and the new sync behaviour.
   - Document the sealed test runner and the one allowed move from 1.2. Claim only what fact 16 and the runner's own tests show: the checkout is read-only, the rest of the home folder is hidden, files and sockets left open by the caller are closed, and no outside sockets, named pipes, network or processes were found. Say that the box stops changes, network use and forged approvals, and is not a vault for secrets. Say that key calls, `AF_ALG` sockets and `io_uring_setup` are blocked, and that the caller's environment is not passed in. Give the full list of what a test can still read and print (1.2). Say that the box does not protect against kernel faults, and that a convention and a hash check protect the runner, not the guard.
-  - Add known issues for C7, C9, the shared files still naming `~/.claude` folders, and whatever 7.3 left open. For the shell guard, record what it does not look inside: a `bwrap` command, a `for` loop, a script run by its path, a script started by another script, and relative paths after `cd ~/...` or `cd` to a variable. An unexpected error in its older code lets the command through, for example a broken-Unicode path after `~`. Its older heredoc search gets slow fast: the review measured 4.4 seconds for 96 KB of repeated heredoc openers. By that trend, about 300 KB would pass the hook's 30-second limit and be let through. Also record that it now refuses even read-only commands over 100,000 characters that name the recorder. For a lane agent, slow git calls could together pass the 30-second limit. That would let through only the same move, in the run's parent worktree. For the runner, record that a `BASH_ENV` set by the caller runs outside the box before it starts, that the file could be swapped after the hash check, that its search for sockets and pipes skips folders it cannot read, and that a test may make nested user namespaces, through which no way out was found.
+  - Add known issues for C7, C9, and the shared files still naming `~/.claude` folders. For the shell guard, record what it does not look inside: a `bwrap` command, a `for` loop, a script run by its path, a script started by another script, and relative paths after `cd ~/...` or `cd` to a variable. An unexpected error in its older code lets the command through, for example a broken-Unicode path after `~`. Its older heredoc search gets slow fast: the review measured 4.4 seconds for 96 KB of repeated heredoc openers. By that trend, about 300 KB would pass the hook's 30-second limit and be let through. Also record that it now refuses even read-only commands over 100,000 characters that name the recorder. For a lane agent, slow git calls could together pass the 30-second limit. That would let through only the same move, in the run's parent worktree. For the runner, record that a `BASH_ENV` set by the caller runs outside the box before it starts, that the file could be swapped after the hash check, that its search for sockets and pipes skips folders it cannot read, and that a test may make nested user namespaces, through which no way out was found.
   - For the push guard from 2.1, record what it does not catch: a push run through `xargs`, held in a variable, or hidden in a git or shell alias, a shell function or a script file. Record the limit of the fresh-session guard from 4.3 as well.
   - For `agy-permissions.sh` from 4.2, record that it does not see a push made through `awk`'s `system()`, through another interpreter, or through a git alias set outside the command.
-  - Record 7.3's result table.
+  - Add this known issue: a full `/dae` build on Antigravity has never been run end to end. Say what 7.2 did show live: rules and skills load, a worker stays in its lane, and a review runs in its own conversation and writes a valid report.
+  - Add this known issue: on Antigravity, `review-plan`'s own `validate-plan.sh` is not on the helper list from 4.2, so a live session that runs it with `BypassSandbox` asks first.
+  - Say that a range sync also restores any source file missing from the install, even one outside the range. A file removed by hand from the install comes back.
+  - Correct the one outdated mention still live: the **Source** line at `docs/known-issues.md` line 245 names the recorder and `confirm-check.sh` under `agent-agnostic/hooks/`. The orchestrator's search on 12-16-26 found no other. What else it found stays as it is: closed plans, this plan, the one move the shell guard allows (`MOVE_FROM`), and guard tests that use the old path on purpose.
 - **Acceptance:** every claim matches the code, and no page gives an old path for the five hooks outside the changelog.
 - **Test oracle:** `equivalence check` against the tree. The `documenter` agent does this.
 
@@ -735,7 +743,7 @@ Lane 6, lane 1, 1.1 and 5.1 start together. None of them needs a blocked test. L
 - **Wording and Claude (6.2).** Tests can check words, not how a model reads them. It has its own commits, and a Claude run is the second post-landing check.
 - **Rule space is tight.** About 15,000 to 17,000 of 20,000 tokens, and a project's own `AGENTS.md` may share that space. 7.2 checks for rules cut down to pointers.
 - **A tighter guard can block real work.** Every denied form in 2.1 has an allowed twin in the tests.
-- **The live build may find new faults.** 7.3 says how they are handled.
+- **PR #16 merges without a full live build on Antigravity.** 7.3 was dropped. Faults that only a whole run shows, such as in the push approvals, merge back or finalize, will first appear in real use. 8.1 records it as a known issue.
 
 ### Assumptions not yet verified
 
@@ -743,7 +751,7 @@ Lane 6, lane 1, 1.1 and 5.1 start together. None of them needs a blocked test. L
 - A later Antigravity version keeps `rootConversationId` in its payloads. If it goes, the fresh-session guard allows everything and only the written rule is left.
 - A worker's `rootConversationId` is its parent's id. 1.1 saw it, but the raw row is gone. 4.1 captures it again first.
 - The 13 blocked test files pass inside the sealed runner, with the run folder and other worktrees hidden. Only four unblocked ones were tried (fact 16). 1.3 and 7.1 show the rest.
-- `manage_subagents` is the right way to stop an Antigravity worker. The current runtime rule says so; 7.3 exercises it.
+- `manage_subagents` is the right way to stop an Antigravity worker. The current runtime rule says so. 7.3 would have shown it, so it stays unverified.
 
 ## Skill mapping
 
@@ -751,7 +759,7 @@ Lane 6, lane 1, 1.1 and 5.1 start together. None of them needs a blocked test. L
 |---|---|
 | 1.1 to 7.2, except 1.3 | `builder` lanes, with `coder` and `contract-tester` |
 | 1.3 | the orchestrator, with both answers from the user |
-| 7.3 | the orchestrator with the user, in an Antigravity session |
+| 7.3 | nobody: dropped |
 | Plan, code and PR gates | `review-plan`, `review-code`, `review-pr` |
 | 8.1 | `documenter`, using `document-local` |
 | Pushes to PR #16 | `push-pr`. The draft PR is already open, with the user's approval of 12-16-26, so only `update` and `finalize` are left. |
@@ -768,7 +776,7 @@ These need the merged install. Run them only after **PR #16** has merged, from t
   5. The five Claude hooks must be in `~/.claude/hooks`.
 
   If the old copy was run by mistake with the range, run step 2 again, then steps 3 to 5. Repeating the range command came out clean in rehearsal. If the old copy was run with no range, repeating it does not clean up: it leaves orphans, which `--check` names. Remove those by hand, with the user's yes. A failure is a new ask.
-- **Claude still works (user present).** In a fresh Claude Code session, run `/dae map` on a small question while on `main`. The notes must save with the Write tool and the marker must be gone afterwards. Then, on the next real `/dae` build, confirm that the push approval is recorded, the builder is bound to its lane, and a prose question is caught. A failure is a new ask, and 6.2 can be reverted alone.
+- **Claude still works (user present).** In a fresh Claude Code session, run `/dae map` on a small question while on `main`. The notes must save with the Write tool and the marker must be gone afterwards. Confirm that the session loaded `~/.claude/rules/claude-runtime.md`, because the shared files now rely on it for tool names. Then, on the next real `/dae` build, confirm that the push approval is recorded, the builder is bound to its lane, and a prose question is caught. A failure is a new ask, and 6.2 can be reverted alone.
 - **Push guard (no user needed).** In a throwaway repo with no remote, `git -C <dir> push --force` must be denied by the installed Claude hook. A failure is a new ask.
 - **Antigravity on the real install (user present).** Start a normal `agy` session. The log must show no "Invalid rule trigger" and no skill parse failure, and the start-up check must report no drift. A failure becomes a known issue.
 - **Clean up (user).** Delete `icarus612/dae-agy-scratch` on GitHub: the repo's Settings, then "Delete this repository".
