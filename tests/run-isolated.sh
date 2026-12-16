@@ -99,7 +99,14 @@ for d in "${shown[@]}"; do
 done
 for d in "${shown[@]}" /usr /etc; do
   hit=$(/usr/bin/find "$d" \( -path "$checkout/.artifacts" -o -path "$checkout/.workflows" \) -prune -o \( -type s -o -type p -o -type b -o -type c \) -print -quit 2>/dev/null)
+  find_rc=$?
   [ -z "$hit" ] || die "a socket, pipe or device file is inside $d: $hit"
+  if [ "$find_rc" -ne 0 ]; then
+    case "$d" in
+      /usr | /etc) echo "run-isolated: note: some folders under $d could not be read and were not searched" >&2 ;;
+      *) die "cannot search every folder under $d" ;;
+    esac
+  fi
 done
 
 git_bind=()
@@ -117,19 +124,22 @@ elif machine == "aarch64":
     arch, nrs, x32 = 0xC00000B7, (217, 218, 219), False
 else:
     sys.exit(70)
+sock = 41 if x32 else 198
+nrs += (425,)
 KILL, ALLOW, EPERM = 0x80000000, 0x7FFF0000, 0x00050001
 ins = [(0x20, 0, 0, 4), (0x15, 1, 0, arch), (0x06, 0, 0, KILL), (0x20, 0, 0, 0)]
 if x32:
     ins += [(0x35, 0, 1, 0x40000000), (0x06, 0, 0, KILL)]
-ins += [(0x15, len(nrs) - i, 0, nr) for i, nr in enumerate(nrs)]
-ins += [(0x06, 0, 0, ALLOW), (0x06, 0, 0, EPERM)]
+n = len(nrs)
+ins += [(0x15, n + 4 - i, 0, nr) for i, nr in enumerate(nrs)]
+ins += [(0x15, 1, 0, sock), (0x06, 0, 0, ALLOW), (0x20, 0, 0, 16), (0x15, 1, 0, 38), (0x06, 0, 0, ALLOW), (0x06, 0, 0, EPERM)]
 fd = os.memfd_create("seccomp")
 os.write(fd, b"".join(struct.pack("=HBBI", *i) for i in ins))
 rfd = os.open("/proc/self/fd/%d" % fd, os.O_RDONLY)
 os.close(fd)
 os.set_inheritable(rfd, True)
 if len(sys.argv) > 1:
-    os.execv(sys.argv[1], [sys.argv[1], "--seccomp", str(rfd)] + sys.argv[2:])
+    os.execve(sys.argv[1], [sys.argv[1], "--seccomp", str(rfd)] + sys.argv[2:], {})
 '
 python3 -c "$seccomp_py" || die "cannot build the seccomp filter that blocks the kernel keyring"
 
@@ -145,13 +155,14 @@ launch() {
   return "${PIPESTATUS[0]}"
 }
 
+started=$SECONDS
 if [ -f "$checkout/.claude/settings.local.json" ]; then
   launch 9</dev/null
 else
   launch
 fi
 code=$?
-if [ "$code" -eq 124 ] || [ "$code" -eq 137 ]; then
+if { [ "$code" -eq 124 ] || [ "$code" -eq 137 ]; } && [ "$((SECONDS - started))" -ge "$limit" ]; then
   echo "run-isolated: the test passed its time limit of $limit s and was killed" >&2
   exit 124
 fi
