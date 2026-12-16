@@ -22,10 +22,8 @@
 #   pin an exact path; it is not for orchestrator use.
 #   No jq dependency: the settings chain is read by resolve-config.sh,
 #   which uses only awk/sed/grep against Claude Code's flat env block.
-#   --release <notes-folder> removes that folder's .live file, then removes
-#   the repo's scratch marker once no other folder under .artifacts/reports/
-#   holds a .live. Notes are never removed; a real progress log is untouched.
-#   Always exits 0.
+#   --release removes the folder's .live, then the scratch marker once no
+#   other run holds one. Notes are kept; always exits 0.
 #
 # EXIT CODES
 #   0 - resolved and created (path on stdout; resolution source on stderr)
