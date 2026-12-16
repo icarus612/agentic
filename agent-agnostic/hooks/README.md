@@ -95,6 +95,8 @@ Wire it via `settings.json` (unlike the other hooks above, this is a `SessionSta
 ```
 
 ### `prose-question-guard.sh`
+Source: `agent-specific/claude/hooks/prose-question-guard.sh` (Claude-only, installs to `~/.claude/hooks/`).
+
 `Stop` hook that backs the `ask-via-wizard` rule: a question for the user belongs in `AskUserQuestion`, not in prose.
 - Blocks a turn whose final message ends on a prose question to the user, and tells the agent to re-ask it via `AskUserQuestion`.
 - Exempt: questions that appear only inside code or quoted text; rhetorical or structural question marks (headings, tables, URL query strings, questions answered in the same block); and any turn that already called `AskUserQuestion`.
@@ -145,6 +147,10 @@ Sourced helper, not wired and not executable on its own. A dae run is a linked w
 
 ### `statusline.py`
 Shared CLI footer script for Claude Code (`statusLine` in `settings.json`) and Antigravity CLI (`/statusline ~/.gemini/config/hooks/statusline.py`). Renders model, branch/dir, context usage, and 5-hour / 1-week quota levels (reading Claude's native `rate_limits` from `stdin` and asynchronously caching `agy usage --json` for Antigravity). Details: [`docs/statusline.md`](../../docs/statusline.md).
+
+## Claude-only hooks
+
+Five hooks need Claude Code's own payload or `~/.claude` paths, so they live in `agent-specific/claude/hooks/`, not in this folder: `claude-install-drift.sh`, `confirm-check.sh`, `confirm-record.sh`, `lane-bind-on-launch.sh` and `prose-question-guard.sh`. Antigravity's hooks live in `agent-specific/antigravity/hooks/`. A new hook that needs a single tool's payload or paths goes in that tool's folder; only a hook that runs unchanged on both tools belongs here.
 
 ## Installation
 
