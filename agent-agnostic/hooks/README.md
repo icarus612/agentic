@@ -139,6 +139,13 @@ Reports a guard killed by its hook timeout (which fails open). Wired on `PostToo
 - If any are found, prints a `systemMessage` banner, `GUARD-HOOK EDITS NEED AUTHORIZATION: subphases <ids>`, in bold yellow unless `NO_COLOR` is set, so the user sees that the plan edits guard hooks before approving it.
 - Requires `python3`; any parse failure is silent.
 
+### `pgrep-loop-guard.sh`
+`PreToolUse` guard on Claude `Bash` and `Monitor` and Antigravity `run_command`, wired through `guard-run.sh`. Reads only `tool_input.command`; empty, non-JSON, or command-less payloads exit 0.
+- Denies (exit 2) a `while` or `until` loop, in its condition or body, that runs `pgrep` with `-f` (alone or in a short-flag cluster such as `-af` or `-fl`) or `--full`. `pgrep` counts when it is in command position: after `;`, `&&`, `||`, `|`, `!`, a newline, `do`, `then`, `while` or `until`.
+- Why: `pgrep -f` matches against full command lines, including the loop's own shell, so the loop finds itself and never ends.
+- The stderr reason names the alternatives: wait on a PID, wait on a file the process writes, or use `pgrep -x <name>`.
+- Quoted text and heredoc bodies are ignored, and `pgrep -f` outside a `while`/`until` loop (including in a `for` loop) is allowed.
+
 ### `dae-run-detect.sh`
 Sourced helper, not wired and not executable on its own. A dae run is a linked worktree under the workflows dir on a `<type>/<name>` (parent) or `<type>/<name>-l<n>` (lane) branch, where `<type>` is `feature|bug|hotfix|docs|sync`.
 - `dae_workflows_dir <main-root>` resolves `CLAUDE_WORKFLOWS_DIR` through `resolve-config.sh` (default `.workflows`) to an absolute path.
