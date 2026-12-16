@@ -1,5 +1,6 @@
 ---
-trigger: file_extension matches [.ts, .py, .gd]
+trigger: glob
+globs: "**/*.ts, **/*.py, **/*.gd"
 ---
 # Typing Rules
 1. **TypeScript:** Do not use `any`. Use `unknown` or define a specific Interface/Type.

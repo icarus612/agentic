@@ -1,7 +1,8 @@
 ---
 name: spec-format
-description: Format of a spec of record: verbatim Ask of record, testable Specs table, Rounds table.
+description: "Format of a spec of record: verbatim Ask of record, testable Specs table, Rounds table."
 domain: universal
+trigger: always_on
 ---
 
 # Spec format

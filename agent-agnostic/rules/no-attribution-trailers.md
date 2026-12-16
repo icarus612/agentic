@@ -1,3 +1,9 @@
+---
+name: no-attribution-trailers
+description: Never attach Claude attribution trailers or session URLs to commits, PR bodies, comments or issues.
+domain: universal
+trigger: always_on
+---
 # No attribution trailers — ever
 
 Never attach Claude attribution to anything that lands in a repo or on a remote. This covers, without exception:

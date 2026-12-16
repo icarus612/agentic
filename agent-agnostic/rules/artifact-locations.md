@@ -2,6 +2,7 @@
 name: artifact-locations
 description: Where docs, the optional Confluence publish target, plans and their records, worktrees, the run dir, the report scratch dir, and the base branch resolve from — project → global → local-default chain via resolve-config.sh; CLAUDE_DOCS_DIR is always a local path, CLAUDE_DOCS_PUBLISH names the separate optional publish target.
 domain: universal
+trigger: always_on
 ---
 
 # Artifact locations

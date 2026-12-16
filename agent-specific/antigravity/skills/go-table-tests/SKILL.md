@@ -1,3 +1,8 @@
+---
+name: go-table-tests
+description: Use when writing Go unit tests; generates idiomatic table-driven tests.
+domain: go
+---
 # Goal
 Generate idiomatic Go table-driven unit tests.
 

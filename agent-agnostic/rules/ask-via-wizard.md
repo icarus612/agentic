@@ -2,6 +2,7 @@
 name: ask-via-wizard
 description: Any question to the user that needs an answer or a choice goes through AskUserQuestion, never prose.
 domain: universal
+trigger: always_on
 ---
 
 # Ask via wizard

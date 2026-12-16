@@ -2,6 +2,7 @@
 name: doc-format
 description: How docs are structured — /docs mirrors the source tree; nested doc paths and READMEs are symlinks into it, never copies.
 domain: universal
+trigger: always_on
 ---
 
 # Doc format
