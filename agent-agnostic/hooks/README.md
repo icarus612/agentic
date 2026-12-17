@@ -144,7 +144,7 @@ Source: `agent-specific/claude/hooks/art-approval-guard.sh` (Claude-only, instal
 
 `PreToolUse` hook on `Bash`, for the main session and every subagent. Backs the `no-unrequested-art` rule: blocks new or changed image bytes the user has not approved.
 - On `git commit` it checks the staged images, plus the ones the same command picks up through `git add`, `-a` or commit pathspecs.
-- On `git push`, `gh pr create` and `gh pr ready` it checks every image added or modified between the merge base with `origin/<base>` and the commit being sent, so commits made inside scripts are caught. The base comes from `resolve-config.sh CLAUDE_BASE_BRANCH --base-branch-default`.
+- On `git push`, `gh pr create` and `gh pr ready` it checks every image added or modified between the merge base with `origin/<base>` and the commit being sent, so commits made inside scripts are caught. The base comes from `resolve-config.sh CLAUDE_BASE_BRANCH --base-branch-default`. When `origin/<base>` does not resolve it falls back in order: (1) if any `origin/*` ref exists, images already reachable from those refs pass and every other image in the pushed history needs approval; (2) with no origin ref, if the local base branch exists and does not already contain the pushed commit, it compares with the merge base against the local base and images already on it pass; (3) otherwise every image in the pushed history needs approval.
 - Image types: png, jpg, jpeg, gif, webp, bmp, ico, svg, aseprite, ase, psd, tga and `*.sprite.json`.
 - Allowed without approval: deletions, renames and copies, any file version already in the history of `origin/<base>`, and approved bytes.
 - A block lists each file and prints the exact question to ask.

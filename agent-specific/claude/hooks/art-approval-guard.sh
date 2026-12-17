@@ -114,8 +114,22 @@ class Repo:
     def file_oid(self, path):
         return os.fsdecode(self.git("hash-object", "--", path)).strip()
 
-    def reachable(self, base):
-        return set(self.git("rev-list", "--objects", "--no-object-names", base).decode().split()) if base else set()
+    def reachable(self, *refs):
+        refs = [r for r in refs if r]
+        return set(self.git("rev-list", "--objects", "--no-object-names", *refs).decode().split()) if refs else set()
+
+    def origin_refs(self):
+        return self.git("for-each-ref", "--format=%(objectname)", "refs/remotes/origin/").decode().split()
+
+    def local_base(self):
+        name = self.base_name()
+        return self.commit_of("refs/heads/" + name) if name else None
+
+    def contains(self, ancestor, tip):
+        r = self.try_git("merge-base", "--is-ancestor", tip, ancestor)
+        if r.returncode > 1:
+            raise Fail("git merge-base failed: %s" % os.fsdecode(r.stderr).strip()[:300])
+        return r.returncode == 0
 
 def approved(sha):
     try:
@@ -251,14 +265,19 @@ def check_tip(repo, ref):
     if tip is None:
         return
     base = repo.base_commit(False)
+    known_refs = [base] if base else repo.origin_refs()
+    if not base and not known_refs:
+        local = repo.local_base()
+        if local and not repo.contains(local, tip):
+            base = local
+            known_refs = [local]
     start = None
     if base:
-        r = repo.try_git("merge-base", base, tip)
-        start = os.fsdecode(r.stdout).strip() if r.returncode == 0 else None
+        start = os.fsdecode(repo.git("merge-base", base, tip)).strip()
     start = start or repo.empty_tree()
     items = repo.changed(start, tip)
     if items:
-        judge(repo, items, repo.reachable(base), start[:12])
+        judge(repo, items, repo.reachable(*known_refs), start[:12])
 
 def strip_heredocs(text):
     bodies = []
