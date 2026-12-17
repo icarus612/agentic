@@ -150,11 +150,15 @@ set_roots() {
 
 # baseline_covers <hash> <abs>: scratch role only; the path was seeded and is unchanged since.
 baseline_covers() {
-  local marker_log="$artifacts_root/progress-log.md"
+  local marker_log="$artifacts_root/progress-log.md" want have
   [ "$role" = scratch ] || return 1
+  case "$1" in "" | absent) return 1 ;; esac
   [ -f "$baseline" ] && [ ! -L "$baseline" ] || return 1
   [ -f "$marker_log" ] || return 1
-  ! [ "$baseline" -nt "$marker_log" ] || return 1
+  want=$(grep -E '^baseline-sha256: [0-9a-f]{64}$' "$marker_log" 2>/dev/null)
+  [ "$(printf '%s\n' "$want" | grep -c .)" = 1 ] || return 1
+  have=$(sha256sum <"$baseline" 2>/dev/null | cut -d' ' -f1)
+  [ -n "$have" ] && [ "$want" = "baseline-sha256: $have" ] || return 1
   grep -qxF -- "$1 $2" "$baseline" 2>/dev/null
 }
 

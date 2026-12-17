@@ -15,7 +15,7 @@
 #   Bash is NOT intercepted; `parent-tree-guard.sh` is the Bash-side backstop.
 
 #   The helpers `find_parent_worktree`, `find_lane_root`, `resolve_role`
-#   and `resolve_root_dir` are byte-identical copies in `parent-tree-guard.sh`.
+#   and `resolve_root_dir` have counterparts in `parent-tree-guard.sh`.
 
 # EXIT CODES
 #   0 - allowed (no run found above the write target / not a write
@@ -25,8 +25,7 @@ set -uo pipefail
 
 hookdir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
-# The helpers below are copied verbatim between scope-writes.sh and
-# parent-tree-guard.sh — keep the two copies byte-identical.
+# The helpers below have counterparts in parent-tree-guard.sh — keep them in step.
 source "$hookdir/dae-run-detect.sh"
 
 # find_parent_worktree <start-path>

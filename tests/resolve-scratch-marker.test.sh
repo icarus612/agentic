@@ -585,6 +585,78 @@ else
   fail "16: outside a git repo no scratch-baseline is written" "$bad; $(ctx)"
 fi
 
+# Case 17: marker has exactly one baseline-sha256 line matching the baseline; first line unchanged.
+repo17=$(new_scratch)
+init_git_repo "$repo17"
+printf '.artifacts/\n' >"$repo17/.gitignore"
+gitc "$repo17" add -A
+gitc "$repo17" commit -q -m "ignore"
+printf 'x\n' >"$repo17/dirty.txt"
+home17=$(new_scratch)
+root17=$(blank_root)
+run_rs "$repo17" "$home17" "$root17" --slug base --runid r17
+bad=""
+m17="$repo17/.artifacts/progress-log.md"
+bl17="$repo17/.artifacts/$BASELINE_NAME"
+[ "$(head -n1 "$m17" 2>/dev/null)" = "$MARKER_LINE" ] || bad="$bad first-line-wrong"
+[ "$(grep -c '^baseline-sha256: ' "$m17" 2>/dev/null)" = "1" ] || bad="$bad hash-line-count"
+want17=$(sha256sum "$bl17" 2>/dev/null | cut -d' ' -f1)
+got17=$(grep '^baseline-sha256: ' "$m17" 2>/dev/null | sed 's/^baseline-sha256: //')
+{ [ -n "$want17" ] && [ "$got17" = "$want17" ]; } || bad="$bad hash-mismatch:want=[$want17]got=[$got17]"
+if [ -z "$bad" ]; then
+  pass "17: marker carries a baseline-sha256 line equal to the baseline's sha256"
+else
+  fail "17: marker carries a baseline-sha256 line equal to the baseline's sha256" "$bad; $(ctx)"
+fi
+
+# Case 18: a stale baseline with no marker is replaced at seed.
+repo18=$(new_scratch)
+init_git_repo "$repo18"
+printf '.artifacts/\n' >"$repo18/.gitignore"
+gitc "$repo18" add -A
+gitc "$repo18" commit -q -m "ignore"
+mkdir -p "$repo18/.artifacts"
+printf 'deadbeef /stale/path-STALE18\n' >"$repo18/.artifacts/$BASELINE_NAME"
+printf 'fresh\n' >"$repo18/fresh.txt"
+home18=$(new_scratch)
+root18=$(blank_root)
+run_rs "$repo18" "$home18" "$root18" --slug base --runid r18
+bad=""
+bl18="$repo18/.artifacts/$BASELINE_NAME"
+[ "$CODE" -eq 0 ] || bad="$bad exit=$CODE"
+[ -f "$bl18" ] || bad="$bad baseline-missing"
+grep -qF "STALE18" "$bl18" 2>/dev/null && bad="$bad stale-line-kept"
+grep -qF "$repo18/fresh.txt" "$bl18" 2>/dev/null || bad="$bad fresh-line-missing"
+if [ -z "$bad" ]; then
+  pass "18: stale scratch-baseline with no marker is replaced at seed"
+else
+  fail "18: stale scratch-baseline with no marker is replaced at seed" "$bad; $(ctx)"
+fi
+
+# Case 19: a tracked file deleted at seed time gets no baseline line.
+repo19=$(new_scratch)
+init_git_repo "$repo19"
+printf '.artifacts/\n' >"$repo19/.gitignore"
+printf 'two\n' >"$repo19/gone.txt"
+gitc "$repo19" add -A
+gitc "$repo19" commit -q -m "more"
+rm "$repo19/gone.txt"
+printf 'x\n' >"$repo19/dirty.txt"
+home19=$(new_scratch)
+root19=$(blank_root)
+run_rs "$repo19" "$home19" "$root19" --slug base --runid r19
+bad=""
+bl19="$repo19/.artifacts/$BASELINE_NAME"
+[ -f "$bl19" ] || bad="$bad baseline-missing"
+grep -qF "$repo19/gone.txt" "$bl19" 2>/dev/null && bad="$bad deleted-file-listed"
+grep -qE '(^| )absent( |$)' "$bl19" 2>/dev/null && bad="$bad absent-line-written"
+grep -qF "$repo19/dirty.txt" "$bl19" 2>/dev/null || bad="$bad untracked-line-missing"
+if [ -z "$bad" ]; then
+  pass "19: deleted tracked file at seed is not written to the baseline"
+else
+  fail "19: deleted tracked file at seed is not written to the baseline" "$bad; $(ctx)"
+fi
+
 # ---------------------------------------------------------------------------
 # Tail
 # ---------------------------------------------------------------------------
