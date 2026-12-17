@@ -554,6 +554,72 @@ expect_code "case 22 remote with --scope comments" 2
 if printf '%s\n' "$ERR" | grep -qi -- "scope"; then pass "case 22 scope usage names scope"; else fail "case 22 scope usage names scope" "err=[$ERR]"; fi
 expect_not_all "case 22 scope usage is not unknown arg" "unknown arg"
 
+# 23
+new_repo
+printf 'const a = 1;\nconst b = 2;\nconst c = 3;\n' >"$REPO/f.ts"
+start_feature
+printf '// about a\nconst a = 1;\n// about b\nconst b = 2;\n// about c\nconst c = 3;\n' >"$REPO/f.ts"
+commit_all separated-comments
+expect_hunks "case 23" 1 && expect_clean "case 23 separated one-line comments"
+
+# 24
+new_repo
+mkdir -p "$REPO/old"
+for n in 1 2 3 4 5 6; do
+  printf 'func F%d() int {\n\treturn %d\n}\n\n' "$n" "$n"
+done >"$REPO/old/f.go"
+start_feature
+mkdir -p "$REPO/new"
+git -C "$REPO" mv old/f.go new/f.go
+for n in 1 2 3 4 5 6; do
+  printf '// F%d returns %d.\nfunc F%d() int {\n\treturn %d\n}\n\n' "$n" "$n" "$n" "$n"
+done >"$REPO/new/f.go"
+commit_all rename-with-comments
+if git -C "$REPO" diff main...HEAD | grep -qF -- 'rename from'; then
+  expect_hunks "case 24" 1 && expect_clean "case 24 renamed file with separated comments"
+else
+  fail "case 24 fixture" "diff lacks rename from"
+fi
+
+# 25
+new_repo
+filler 12 k >"$REPO/f.ts"
+start_feature
+{
+  filler 2 k
+  echo '// solo one'
+  filler 1 m
+  echo '// solo two'
+  filler 1 n
+  printf '// run one\n// run two\n// run three\n'
+  sed -n '3,12p' <(filler 12 k)
+} >"$REPO/f.ts"
+commit_all mixed-comments
+expect_hunks "case 25" 1 && {
+  expect_violation "case 25 run of three among separated comments" "COMMENT BANNER"
+  if printf '%s\n' "$OUT" | grep -qF -- "3 consecutive"; then pass "case 25 output has 3 consecutive"; else fail "case 25 output has 3 consecutive" "out=[$OUT]"; fi
+}
+
+# 26
+new_repo
+printf 'x\n// o1\n// o2\n// o3\na1\na2\n' >"$REPO/f.ts"
+start_feature
+printf 'x\na1\n// n1\n// n2\n// n3\na2\n' >"$REPO/f.ts"
+commit_all moved-reword
+expect_hunks "case 26" 1 && expect_clean "case 26 removed comments pair across context"
+
+# 27
+new_repo
+for i in $(seq 1 12); do printf 'const p%d = 1;\nconst q%d = 2;\nconst r%d = 3;\n' "$i" "$i" "$i"; done >"$REPO/f.ts"
+start_feature
+for i in $(seq 1 12); do printf '// note %d\nconst z%d = 0;\nconst p%d = 1;\nconst q%d = 2;\nconst r%d = 3;\n' "$i" "$i" "$i" "$i" "$i"; done >"$REPO/f.ts"
+commit_all dense-notes
+expect_hunks "case 27" 1 && {
+  expect_violation "case 27 density counts only added lines" "COMMENT DENSITY"
+  if printf '%s\n' "$OUT" | grep -qF -- "12/24"; then pass "case 27 output has 12/24"; else fail "case 27 output has 12/24" "out=[$OUT]"; fi
+  if printf '%s\n' "$OUT" | grep -qF -- "COMMENT BANNER"; then fail "case 27 no banner" "out=[$OUT]"; else pass "case 27 no banner"; fi
+}
+
 echo
 echo "passed=$TOTAL_PASS failed=$TOTAL_FAIL"
 [ "$TOTAL_FAIL" -eq 0 ]
