@@ -2,6 +2,17 @@
 
 ## 12-16-26
 
+Plan `builder-speed-and-footer-12-16-26`. All nine subphases shipped as planned; specs S1-S13 are met.
+
+- Agent rules: `builder`, `coder` and `contract-tester` change files with Write or Edit only (no `sed -i`, `awk -i`, `perl -i`) and never wait with a `pgrep -f` loop, in Monitor too.
+- New guard `agent-agnostic/hooks/pgrep-loop-guard.sh`: denies a `while`/`until` loop that runs `pgrep -f` or `--full`, because the loop matches its own shell and never ends. Wired in Claude `PreToolUse` for `Bash` and `Monitor`, and in Antigravity `hooks.json`. Covered by `tests/pgrep-loop-guard.test.sh`.
+- Permissions: `sed -i`, `sed --in-place`, `awk -i` and `awk --in-place` move from ask to deny in `agent-specific/claude/settings.json` and `agy-permissions.sh`.
+- Build once: a builder lane skips the production build unless it changes build config; `build.md` stage 4 runs it once on the merged parent at the integration pass.
+- Status line: `statusline.py` prints the usage row (ctx, 5h, 1w) first and the model and branch row under it, on both CLIs. `docs/statusline.md` updated.
+- Tool-based guidance: new `tool-based/turbo/` layer with `turbo-worktree-cache` (turbo 2.8 or later, `cacheDir` unset, absolute-path warning) and `turbo-affected-checks`; new `typescript` rule `pnpm-workspace-affected-checks`; `vitest-changed-tests` reconciled so Vitest's `--changed` wins for Vitest packages and the workspace filter wins elsewhere. Contract test `tests/tool-based-affected-checks.test.sh`.
+- Docs: `docs/pipeline.md`, `docs/architecture.md`, `docs/tool-based.md`, `docs/statusline.md`.
+- Post-landing: see the plan's Post-landing checks (live `permissions.deny` entries, Monitor firing the guard, status-line order in both CLIs).
+
 - Art approval hooks: `art-approval-guard.sh` and `art-approval-record.sh` moved from `agent-agnostic/hooks/` to `agent-specific/claude/hooks/` (Claude-only, installed flat to `~/.claude/hooks/`); the `no-unrequested-art` rule gains `trigger: always_on` and question-wizard wording, `tests/art-approval-guard.test.sh` uses `flat_hooks claude`, and the shared rule count is 18. `docs/architecture.md` and `docs/known-issues.md` name the new paths.
 
 Plan `review-pr-unfinished-items-12-16-26`. Subphases 1.1, 1.2 and 1.3 shipped as planned; specs S1-S12 are met.

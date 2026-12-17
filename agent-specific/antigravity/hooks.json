@@ -53,6 +53,11 @@
             "type": "command",
             "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/guard-run.sh ~/.gemini/config/hooks/lane-artifact-shell-guard.sh",
             "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/guard-run.sh ~/.gemini/config/hooks/pgrep-loop-guard.sh",
+            "timeout": 30
           }
         ]
       }

@@ -192,6 +192,15 @@ check_eq "agy-permissions asks git push origin --delete" "$(printf '%s' "$p_del"
 p_allow=$(printf '{"toolCall":{"name":"run_command","args":{"CommandLine":"git status"}},"cwd":"%s"}' "$WORK_CWD" | "$PERMS")
 check_eq "agy-permissions allows git status on run_command" "$(printf '%s' "$p_allow" | jq -r '.decision')" "allow"
 
+p_sed_i=$(printf '{"toolCall":{"name":"run_command","args":{"CommandLine":"sed -i '"'"'s/a/b/'"'"' f"}},"cwd":"%s"}' "$WORK_CWD" | "$PERMS")
+check_eq "agy-permissions denies sed -i on run_command" "$(printf '%s' "$p_sed_i" | jq -r '.decision')" "deny"
+
+p_awk_i=$(printf '{"toolCall":{"name":"run_command","args":{"CommandLine":"awk -i inplace 1 f"}},"cwd":"%s"}' "$WORK_CWD" | "$PERMS")
+check_eq "agy-permissions denies awk -i inplace on run_command" "$(printf '%s' "$p_awk_i" | jq -r '.decision')" "deny"
+
+p_sed_n=$(printf '{"toolCall":{"name":"run_command","args":{"CommandLine":"sed -n 1p f"}},"cwd":"%s"}' "$WORK_CWD" | "$PERMS")
+check_eq "agy-permissions keeps sed -n allowed on run_command" "$(printf '%s' "$p_sed_n" | jq -r '.decision')" "allow"
+
 p_wt=$(printf '{"toolCall":{"name":"run_command","args":{"CommandLine":"rm tmp.txt"}},"cwd":"%s/repos/foo/.workflows/bar"}' "$HOME" | "$PERMS")
 check_eq "agy-permissions allows relative rm in .workflows using top-level cwd" "$(printf '%s' "$p_wt" | jq -r '.decision')" "allow"
 
@@ -272,6 +281,12 @@ EOF
 )
 check_eq "adapter + guard-run preserves deny exit 2" "$(printf '%s' "$res_gr" | jq -r '.decision')" "deny"
 check_has "adapter + guard-run records begin/end audit entry" "$(cat "$TMP/rt/claude-guard-audit/conv-gr/call-gr-1")" "end deny-hook.sh 2"
+
+res_pg=$(XDG_RUNTIME_DIR="$TMP/rt" XDG_CACHE_HOME="$TMP/cache" "$ADAPTER" "$COMMON_HOOKS/guard-run.sh" "$COMMON_HOOKS/pgrep-loop-guard.sh" <<EOF
+{"hookEventName":"PreToolUse","conversationId":"conv-pg","cwd":"$WORK_CWD","toolCall":{"id":"call-pg-1","name":"run_command","args":{"CommandLine":"while pgrep -f x; do sleep 1; done"}}}
+EOF
+)
+check_eq "e2e adapter + guard-run + pgrep-loop-guard denies pgrep wait loop" "$(printf '%s' "$res_pg" | jq -r '.decision')" "deny"
 
 WT_BLG="$TMP/blg-wt"
 git -C "$MAIN_REPO" worktree add -q -b feature/blg "$WT_BLG"

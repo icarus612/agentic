@@ -53,7 +53,7 @@ agentic/
 │   │                          #   plus workflow-setup.sh, resolve-config.sh, resolve-type.sh,
 │   │                          #   resolve-anchor.sh, sync-install.sh, scope-writes.sh,
 │   │                          #   lane-bind.sh, lane-artifact-shell-guard.sh,
-│   │                          #   builder-launch-guard.sh,
+│   │                          #   builder-launch-guard.sh, pgrep-loop-guard.sh,
 │   │                          #   guard-run.sh, guard-audit.sh, plan-gate-warning.sh,
 │   │                          #   dae-run-detect.sh (sourced),
 │   │                          #   mark-syllabus.sh, mark-spec.sh, verify-scope.sh, plan-lifecycle.sh, …

@@ -352,7 +352,7 @@ def render(data):
             row2.append(paint("5h … │ 1w …", DIM))
 
     sep = paint(" │ ", DIM)
-    rows = [sep.join(r) for r in (row1, row2) if r]
+    rows = [sep.join(r) for r in (row2, row1) if r]
     return "\n".join(rows)
 
 

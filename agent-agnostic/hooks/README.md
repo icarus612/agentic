@@ -160,6 +160,13 @@ Source: `agent-specific/claude/hooks/art-approval-record.sh` (Claude-only, insta
 - An approval does not expire. It covers those exact bytes only.
 - `art-approval-guard.sh` also denies agent writes to the store and direct runs of the recorder. It is registered on `Write|Edit|MultiEdit|NotebookEdit` for that. Read-only commands are allowed.
 
+### `pgrep-loop-guard.sh`
+`PreToolUse` guard on Claude `Bash` and `Monitor` and Antigravity `run_command`, wired through `guard-run.sh`. Reads only `tool_input.command`; empty, non-JSON, or command-less payloads exit 0.
+- Denies (exit 2) a `while` or `until` loop, in its condition or body, that runs `pgrep` with `-f` (alone or in a short-flag cluster such as `-af` or `-fl`) or `--full`. `pgrep` counts when it is in command position: after `;`, `&&`, `||`, `|`, `!`, a newline, `do`, `then`, `while` or `until`.
+- Why: `pgrep -f` matches against full command lines, including the loop's own shell, so the loop finds itself and never ends.
+- The stderr reason names the alternatives: wait on a PID, wait on a file the process writes, or use `pgrep -x <name>`.
+- Quoted text and heredoc bodies are ignored, and `pgrep -f` outside a `while`/`until` loop (including in a `for` loop) is allowed.
+
 ### `dae-run-detect.sh`
 Sourced helper, not wired and not executable on its own. A dae run is a linked worktree under the workflows dir on a `<type>/<name>` (parent) or `<type>/<name>-l<n>` (lane) branch, where `<type>` is `feature|bug|hotfix|docs|sync`.
 - `dae_workflows_dir <main-root>` resolves `CLAUDE_WORKFLOWS_DIR` through `resolve-config.sh` (default `.workflows`) to an absolute path.

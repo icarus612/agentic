@@ -20,6 +20,7 @@ POST_WRITE="PostToolUse${T}Write|Edit|MultiEdit"
 POST_BASH="PostToolUse${T}Bash"
 POST_AGENT="PostToolUse${T}Agent"
 PRE_AGENT="PreToolUse${T}Agent"
+PRE_MONITOR="PreToolUse${T}Monitor"
 PRE_ASK="PreToolUse${T}AskUserQuestion"
 POST_ASK="PostToolUse${T}AskUserQuestion"
 STOP="Stop${T}-"
@@ -34,6 +35,8 @@ ${PRE_BASH}${T}${W} ${H}/art-approval-guard.sh${T}120
 ${PRE_BASH}${T}${W} ${H}/allow-workflow-cleanup.sh${T}30
 ${PRE_BASH}${T}${W} ${H}/branch-squash-guard.sh${T}30
 ${PRE_BASH}${T}${W} ${H}/lane-artifact-shell-guard.sh${T}30
+${PRE_BASH}${T}${W} ${H}/pgrep-loop-guard.sh${T}30
+${PRE_MONITOR}${T}${W} ${H}/pgrep-loop-guard.sh${T}30
 ${PRE_WRITE}${T}${W} ${H}/branch-squash-guard.sh${T}30
 ${PRE_WRITE}${T}${W} ${H}/scope-writes.sh${T}30
 ${PRE_WRITE}${T}${W} ${H}/art-approval-guard.sh${T}30
@@ -58,7 +61,8 @@ ${STOP}${T}${H}/guard-audit.sh${T}30"
 
 # group<TAB>expected handler count
 COUNTS="\
-${PRE_BASH}${T}7
+${PRE_BASH}${T}8
+${PRE_MONITOR}${T}1
 ${PRE_WRITE}${T}3
 ${PRE_AGENT}${T}1
 ${PRE_ASK}${T}1
@@ -155,6 +159,8 @@ unscoped PreToolUse Bash "$W $H/pr-ready-hygiene-guard.sh"
 unscoped PreToolUse Bash "$W $H/art-approval-guard.sh"
 unscoped PreToolUse Bash "$W $H/branch-squash-guard.sh"
 unscoped PreToolUse Bash "$W $H/lane-artifact-shell-guard.sh"
+unscoped PreToolUse Bash "$W $H/pgrep-loop-guard.sh"
+unscoped PreToolUse Monitor "$W $H/pgrep-loop-guard.sh"
 unscoped PreToolUse "Write|Edit|MultiEdit|NotebookEdit" "$W $H/scope-writes.sh"
 unscoped PreToolUse "Write|Edit|MultiEdit|NotebookEdit" "$W $H/art-approval-guard.sh"
 unscoped PreToolUse "Write|Edit|MultiEdit|NotebookEdit" "$W $H/branch-squash-guard.sh"

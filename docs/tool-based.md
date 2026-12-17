@@ -21,14 +21,16 @@ tool-based/<tech>/
 
 ## Status
 
-Eight layers have real content; six are placeholder stubs (an `AGENTS.md`
+Ten layers have real content; six are placeholder stubs (an `AGENTS.md`
 containing only a `_TODO` line):
 
 | Tech | Status | Rules | Skills |
 |---|---|---|---|
 | `svelte` | **real** | `use-runes`, `accessibility`, `component-testing` | `write-svelte-component`, `create-sveltekit-route`, `write-component-test`, `add-seo-metadata` |
 | `tailwind` | **real** | `mobile-first`, `animation-performance` | `style-with-tailwind`, `build-responsive-layout` |
-| `typescript` | **real** | `typescript-strict`, `code-quality` | `type-safely` |
+| `typescript` | **real** | `typescript-strict`, `code-quality`, `package-manager`, `pnpm-workspace-affected-checks` | `type-safely` |
+| `turbo` | **real** | `turbo-worktree-cache`, `turbo-affected-checks` | — |
+| `vitest` | **real** | `vitest-changed-tests` | — |
 | `django` | **real** | `django-conventions`, `security` | `create-django-resource` |
 | `godot` | **real** | `gdscript-standards`, `godot-affected-tests` | `generate-hex-neighbors`, `run-godot-test` |
 | `medusa` | **real** | — | `medusa-api` |
@@ -47,6 +49,16 @@ that mirrors the local docs tree to Confluence when the CI publish job hasn't
 run, has failed, or a target is being backfilled — never a documentation
 phase, never a source of truth — offloading large artifacts to Google Drive
 via the Atlassian and Drive MCP servers.
+
+## Lane checks in JS workspaces
+
+Three layers agree on how a build lane runs its checks, and each says which wins:
+
+- `turbo` (`turbo-affected-checks`): when `turbo.json` exists, `turbo run typecheck lint --filter='...[<parent>]'`, then a separate `turbo run test` with the same filter minus Vitest packages.
+- `typescript` (`pnpm-workspace-affected-checks`): in a pnpm workspace without turbo, `pnpm --filter '...[<parent>]' run <task>`, tests likewise minus Vitest packages.
+- `vitest` (`vitest-changed-tests`): Vitest's file-level `--changed <parent>` wins for tests in packages that use Vitest. The workspace filter wins for type checks, lint, and tests in other packages.
+
+None adds turbo where it is absent or replaces pnpm. `turbo-worktree-cache` asks a turbo project for 2.8 or later with `cacheDir` unset, so linked worktrees share the local cache, and warns that cached outputs holding an absolute worktree path can point at another checkout. Contract test: `tests/tool-based-affected-checks.test.sh`.
 
 ## Naming
 

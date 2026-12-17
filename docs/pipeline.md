@@ -162,7 +162,10 @@ question to the user (never a silent fall back to everything), and records it
 in the progress log (`Test command`). Builders, the integration pass (affected
 tests over the whole run diff plus the plan's cross-lane criteria), the
 base-sync and race paths (files the incoming base changed plus conflict
-resolutions) all test affected-only. Each exit report carries a `## Tests`
+resolutions) all test affected-only. A builder lane does not run the
+project's production build unless the lane changes build config; the
+integration pass runs it once on the merged parent when the project has one.
+Each exit report carries a `## Tests`
 section of `ran:` / `skipped:` lines (command, commit sha, result, reason;
 `validate-report.sh --kind exit` rejects a missing, empty or malformed one),
 and the orchestrator logs its own runs in the same shape. `review-code` and
@@ -289,6 +292,7 @@ Bash, applying to a **consuming** project, not to `agentic` (except
 - Run markers. `scope-writes.sh`, `parent-tree-guard.sh` and `workflow-diff-check.sh` walk up from the working folder to find a run. Once the walk has left a linked worktree, they ignore the main-checkout marker of a chat run (`dae-run-detect.sh` holds the check, and a submodule does not count as a linked worktree). A chat run creates a `.live` file in its notes folder, and `resolve-scratch.sh --release <notes-folder>` removes it. When no other run is live, the same call removes `.artifacts/progress-log.md`, but only if its first line is the chat-run heading. The notes are never removed.
 - `sync-install.sh` run from an outdated copy hands over to the repo copy. It does so only on `main` in the main checkout, when the repo copy matches the last commit, and once (`SYNC_INSTALL_HANDED_OVER=1`). Range mode also installs any source file the install lacks and prints `RESTORED`, even for a file outside the range, so a file removed by hand from the install comes back. It loads the whole script before acting and installs by temp file and rename. `agent-specific/claude/hooks/*` and `agent-specific/claude/rules/*` map to the Claude target only.
 - The five Claude-only hooks (`confirm-record.sh`, `confirm-check.sh`, `lane-bind-on-launch.sh`, `prose-question-guard.sh`, `claude-install-drift.sh`) live in `agent-specific/claude/hooks/` and install flat to `~/.claude/hooks/`. `lane-artifact-shell-guard.sh` allows one exact absolute-path `git mv` of the recorder to that folder and nothing else new.
+- `pgrep-loop-guard.sh` (`agent-agnostic/hooks/`, wired in Claude `PreToolUse` on `Bash` and `Monitor`, and in Antigravity's `bash-guards`) denies a `while` or `until` loop that runs `pgrep -f` or `--full`: that form matches the loop's own shell, so the wait never ends. One-shot `pgrep -f`, `pgrep` without `-f`, `for` loops, quoted text and heredoc bodies pass. In-place `sed -i` and `awk -i` (and their `--in-place` forms) are in `permissions.deny` on Claude and denied by `agy-permissions.sh` on Antigravity. `builder`, `coder` and `contract-tester` are told to change files with Write or Edit only and never to wait with a `pgrep -f` loop.
 - `cleanup-merged` never deletes a remote branch itself. It resolves
   `CLAUDE_GH_AUTO_DELETE` (default `false`) through `resolve-config.sh`: when
   true it checks with `git ls-remote --heads origin <branch>` that the remote

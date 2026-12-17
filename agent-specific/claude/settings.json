@@ -97,14 +97,14 @@
       "Bash(git reset --soft HEAD~:*)",
       "Bash(git submodule deinit:*)",
       "Bash(git rm --cached:*)",
-      "Bash(git update-ref -d:*)"
-    ],
-    "ask": [
-      "Bash(git branch -D:*)",
+      "Bash(git update-ref -d:*)",
       "Bash(sed -i:*)",
       "Bash(sed --in-place:*)",
       "Bash(awk -i:*)",
-      "Bash(awk --in-place:*)",
+      "Bash(awk --in-place:*)"
+    ],
+    "ask": [
+      "Bash(git branch -D:*)",
       "Bash(git worktree remove:*)",
       "Bash(git push origin --delete:*)",
       "Bash(git push origin -d:*)",
@@ -173,6 +173,21 @@
           {
             "type": "command",
             "command": "~/.claude/hooks/guard-run.sh ~/.claude/hooks/lane-artifact-shell-guard.sh",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/guard-run.sh ~/.claude/hooks/pgrep-loop-guard.sh",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "Monitor",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/guard-run.sh ~/.claude/hooks/pgrep-loop-guard.sh",
             "timeout": 30
           }
         ]

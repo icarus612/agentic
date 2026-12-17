@@ -17,6 +17,10 @@ unions; magic numbers become named constants.
 - **package-manager** — pnpm only, always; never npm or yarn, even when an
   existing lockfile says otherwise (flag and convert, don't defer — confirm
   first on an established project).
+- **pnpm-workspace-affected-checks** — in a pnpm workspace without
+  `turbo.json`, run typecheck, lint and test only in affected packages via
+  `pnpm --filter '...[<parent>]'`; Vitest packages go through
+  `vitest-changed-tests`.
 
 ## Skills
 - **type-safely** — procedures and examples for type guards, discriminated
