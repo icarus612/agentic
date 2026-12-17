@@ -1,5 +1,12 @@
 # Changelog
 
+## 12-17-26
+
+Plan `hygiene-banner-context-lines-12-17-26`. Both subphases shipped as planned; specs S1-S6 are met.
+
+- `check-diff-hygiene.sh`: an unchanged (context) line inside a hunk now ends a comment run, the same way a hunk break does. Separate one-line comments with unchanged code between them no longer count as one `COMMENT BANNER`, including in a renamed file. Three or more consecutive added comment lines still fail and report the real run length; reword pairing stays per hunk and the density count is unchanged.
+- `tests/check-diff-hygiene.test.sh`: new cases 23-27 cover separated comments, a rename, a real run among separated comments, reword pairing across context lines, and density.
+
 ## 12-16-26
 
 Plan `base-sync-docs-conflicts-12-16-26`. All six subphases shipped as planned, with a second rework lane (l2) after the first code review; specs S1-S10 are met.

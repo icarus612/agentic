@@ -7,8 +7,8 @@
 ## Phase syllabus
 
 - [ ] Phase 1: Regression tests, then the fix
-  - [ ] 1.1: Failing regression tests for separated comments
-  - [ ] 1.2: Unchanged lines break a comment run   (after: 1.1)
+  - [x] 1.1: Failing regression tests for separated comments
+  - [x] 1.2: Unchanged lines break a comment run   (after: 1.1)
 
 ## Goal & scope
 

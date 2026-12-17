@@ -40,14 +40,15 @@ Repro: [a local worktree of that project], command `~/.claude/hooks/check-diff-h
 
 | ID | Spec | Status |
 |----|------|--------|
-| S1 | Three or more one-line comments added in one hunk, each separated from the next by an unchanged line, give no COMMENT BANNER finding and the comments scope exits 0. | `open` |
-| S2 | S1 holds when git shows the file as a rename (`rename from` / `rename to` in the diff), the case that was reported. | `open` |
-| S3 | Three or more consecutive added comment lines in one hunk still fail with `COMMENT BANNER` and exit 1, also when the same hunk holds separated one-line comments; the finding reports the real run length. | `open` |
-| S4 | Reword pairing stays per hunk: removed comment lines pair with added comment lines of the same hunk even when unchanged lines sit between them, so a moved-and-reworded comment block in one hunk passes. | `open` |
-| S5 | The density count does not change: unchanged lines add nothing to the added-line total or the comment count. A file whose diff adds 12 one-line comments over 24 added lines, each comment separated by unchanged lines, reports `12/24` and `COMMENT DENSITY`, and no `COMMENT BANNER`. | `open` |
-| S6 | Every existing case in `tests/check-diff-hygiene.test.sh` still passes. | `open` |
+| S1 | Three or more one-line comments added in one hunk, each separated from the next by an unchanged line, give no COMMENT BANNER finding and the comments scope exits 0. | `met` |
+| S2 | S1 holds when git shows the file as a rename (`rename from` / `rename to` in the diff), the case that was reported. | `met` |
+| S3 | Three or more consecutive added comment lines in one hunk still fail with `COMMENT BANNER` and exit 1, also when the same hunk holds separated one-line comments; the finding reports the real run length. | `met` |
+| S4 | Reword pairing stays per hunk: removed comment lines pair with added comment lines of the same hunk even when unchanged lines sit between them, so a moved-and-reworded comment block in one hunk passes. | `met` |
+| S5 | The density count does not change: unchanged lines add nothing to the added-line total or the comment count. A file whose diff adds 12 one-line comments over 24 added lines, each comment separated by unchanged lines, reports `12/24` and `COMMENT DENSITY`, and no `COMMENT BANNER`. | `met` |
+| S6 | Every existing case in `tests/check-diff-hygiene.test.sh` still passes. | `met` |
 
 ## Rounds
 
 | Date | Change | Result |
 |------|--------|--------|
+| 12-17-26 | Record: 1.1 and 1.2 shipped; S1-S6 set met | check-diff-hygiene.test.sh 52/0 @ b2e468e; old hook fails cases 23-25; cases 1-22 pass |
