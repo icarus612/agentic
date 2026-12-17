@@ -2,6 +2,16 @@
 
 ## 12-16-26
 
+Plan `base-sync-docs-conflicts-12-16-26`. All six subphases shipped as planned, with a second rework lane (l2) after the first code review; specs S1-S10 are met.
+
+- A base-sync lane can now settle a docs conflict. While a plain `git merge origin/<base>` runs in the lane, `scope-writes.sh` lets a `builder` or `coder` write a docs file that git lists as in conflict, until the merge commit. Conflicts under the plans root stay blocked.
+- `parent-tree-guard.sh` no longer blames the lane for docs or plans files the merge brought in, changed or deleted (equal to git's `AUTO_MERGE`), and accepts the docs conflict file itself. It judges the listed path, not a link's target, and reads odd file names unquoted.
+- New fail-closed helpers `dae_base_merge_running`, `dae_merge_conflict_path` and `dae_merge_untouched_path` in `dae-run-detect.sh`; hooks README lists them.
+- `dae/SKILL.md` and `build-dispatch.md`: the section is now "Base-sync lane" (race text kept as "Race variant"). It says what the lane may edit, that the exit report lists every incoming file, and that the `documenter` fixes lines the merge made stale outside the conflict.
+- Tests: `tests/base-sync-docs-conflict.test.sh` (real conflicting merges, through the sealed runner), plus wording checks in `tests/test-scope-wiring.test.sh`.
+- Docs: `docs/pipeline.md`, `docs/known-issues.md`; test-file count now 87 and sealed-runner count 14 in `docs/README.md`, `docs/architecture.md`, `docs/antigravity-port.md`.
+- Post-landing: see the plan's Post-landing checks (installed guards in the waiting base-sync lane).
+
 Plan `builder-speed-and-footer-12-16-26`. All nine subphases shipped as planned; specs S1-S13 are met.
 
 - Agent rules: `builder`, `coder` and `contract-tester` change files with Write or Edit only (no `sed -i`, `awk -i`, `perl -i`) and never wait with a `pgrep -f` loop, in Monitor too.

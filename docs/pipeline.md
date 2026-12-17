@@ -74,6 +74,26 @@ standing file removes the ones it finishes and moves the ones it gives a plan.
 `plan-lifecycle.sh check` accepts the exact name `unfinished-items.md` in
 `proposals/`.
 
+**Base-sync conflicts under the docs root.** A lane is normally denied every
+write under the docs root and the plans root. One exception lets a base-sync
+lane settle a docs conflict: while a plain `git merge origin/<base>` is
+running in the lane (one-line `MERGE_HEAD`, a commit contained in
+`refs/remotes/origin/<base>`; `<base>` is the `- Base:` header of the run's
+progress log, else the main checkout's resolved base), a `builder` or `coder`
+may write a docs file that git lists as in conflict (`git ls-files -u`, or
+`--resolve-undo` after `git add`/`git rm`). The permission ends at the merge
+commit. Conflicts under the plans root stay blocked. `parent-tree-guard.sh`
+agrees in every step: it does not blame the lane for a docs or plans file the
+merge brought in, changed or deleted and nobody touched since (equal to
+`AUTO_MERGE`), nor for the docs conflict file itself. It still flags any other
+changed docs file, so a line the merge made stale in a file not in conflict is
+fixed by the `documenter` in the parent worktree after merge-back (the exit
+report lists every incoming file and marks the conflict resolutions). The
+helpers `dae_base_merge_running`, `dae_merge_conflict_path` and
+`dae_merge_untouched_path` live in `dae-run-detect.sh` and fail closed. Limits
+are in [`known-issues.md`](known-issues.md). Contract tests:
+`tests/base-sync-docs-conflict.test.sh`.
+
 **Base race quick check.** When the base moves after a passing `review-pr`
 round (`origin/<base>` no longer an ancestor of the parent branch, or
 `finalize` refused), the router invokes the cold `review-race` skill before
