@@ -477,3 +477,14 @@ Spec S13's allow clause is therefore only partly met.
 **Fix idea.** The planner keeps live-proof clauses out of spec rows, or the rows name only test-provable behavior.
 
 **Status.** Closed for this plan; the planner-side fix has no plan.
+
+## `parent-tree-guard.sh`: the scratch baseline has four gaps
+
+Plan `parent-tree-guard-baseline-12-17-26`, code review round 2.
+
+- **A leftover baseline can survive a failed `git status`.** `seed_baseline` runs `rm -f` on the baseline only after `git status` succeeds. If `git status` fails, an old baseline can stay and be bound into the new marker.
+- **A scratch run can forge trust.** The baseline and the marker's `baseline-sha256:` line both sit under `.artifacts`, which the scratch role may write. A run that rewrites both can make the guard skip files it should flag.
+- **A mode-only change stays covered.** The baseline records content hashes, so a permission change on a file that was already dirty at the seed is not seen.
+- **Another session can still be blocked (D1, deferred at the plan gate).** While a scratch marker is live, any session that is not the scratch run and changes files in the main checkout is judged as the scratch role and can be denied. Telling sessions apart needs a session identity that works on both Claude and Antigravity.
+
+**Source.** `agent-agnostic/hooks/resolve-scratch.sh` (`seed_baseline`), `agent-agnostic/hooks/parent-tree-guard.sh` (`baseline_covers`); `project-plans/parent-tree-guard-baseline-12-17-26/code-review.md`.

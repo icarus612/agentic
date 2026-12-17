@@ -7,12 +7,12 @@
 
 ## Phase syllabus
 - [ ] Phase 1: Reproduce
-  - [ ] 1.1: Failing regression cases for the pre-existing-file false alarm
+  - [x] 1.1: Failing regression cases for the pre-existing-file false alarm
 - [ ] Phase 2: Fix
-  - [ ] 2.1: Shared hash/path helpers and the baseline written at marker seed (after: 1.1)
-  - [ ] 2.2: Guard skips baseline entries in the scratch role (after: 2.1)
+  - [x] 2.1: Shared hash/path helpers and the baseline written at marker seed (after: 1.1)
+  - [x] 2.2: Guard skips baseline entries in the scratch role (after: 2.1)
 - [ ] Phase 3: Verify
-  - [ ] 3.1: Affected suites green (after: 2.2)
+  - [x] 3.1: Affected suites green (after: 2.2)
 
 ## Goal & scope
 
@@ -118,6 +118,8 @@ Out of scope:
 - **Test approach:** existing suite plus 1.1 cases. Run `bash tests/parent-tree-guard.test.sh`.
 
 ## Phase 3: Verify
+
+> Shipped differently (2.1/2.2, rework after review round 1): the baseline is bound to the marker by a `baseline-sha256:` line in the marker, not by file age (S3 wording "newer than the marker" became "hash does not match the marker"). Empty and absent hashes are skipped, and the seeder removes a stale baseline first.
 
 ### 3.1: Affected suites green
 

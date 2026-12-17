@@ -22,13 +22,14 @@
 
 | ID | Spec | Status |
 |----|------|--------|
-| S1 | After `resolve-scratch.sh` seeds the scratch marker in a repo's main checkout, an untracked file or a tracked-file change that already existed at the seed, and is unchanged since, does not make `parent-tree-guard.sh` exit 2 from that checkout, for a Bash PostToolUse payload or a Stop payload. | `open` |
-| S2 | A change made after the seed outside `.artifacts/` is still denied (exit 2, path named on stderr): a new untracked file, a newly modified tracked file, and a further edit to a file that was already dirty at the seed. | `open` |
-| S3 | A baseline file that is newer than the marker, or a symlink, is ignored: the guard then judges every dirty path as before this change. | `open` |
-| S4 | `resolve-scratch.sh --release` removes the baseline when it removes the marker, and keeps it when another run is still live. A marker that already exists is never given a new baseline. | `open` |
-| S5 | The guard's, resolve-scratch's, and the Antigravity port's existing tests stay green, and the new regression cases fail before the fix and pass after it. | `open` |
+| S1 | After `resolve-scratch.sh` seeds the scratch marker in a repo's main checkout, an untracked file or a tracked-file change that already existed at the seed, and is unchanged since, does not make `parent-tree-guard.sh` exit 2 from that checkout, for a Bash PostToolUse payload or a Stop payload. | `met` |
+| S2 | A change made after the seed outside `.artifacts/` is still denied (exit 2, path named on stderr): a new untracked file, a newly modified tracked file, and a further edit to a file that was already dirty at the seed. | `met` |
+| S3 | A baseline file that is newer than the marker, or a symlink, is ignored: the guard then judges every dirty path as before this change. | `met` |
+| S4 | `resolve-scratch.sh --release` removes the baseline when it removes the marker, and keeps it when another run is still live. A marker that already exists is never given a new baseline. | `met` |
+| S5 | The guard's, resolve-scratch's, and the Antigravity port's existing tests stay green, and the new regression cases fail before the fix and pass after it. | `met` |
 
 ## Rounds
 
 | Date | Change | Result |
 |------|--------|--------|
+| 12-17-26 | S1-S5 | Record: baseline seed, guard skip, sha256 binding after review round 1 rework |

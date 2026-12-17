@@ -2,6 +2,14 @@
 
 ## 12-17-26
 
+Plan `parent-tree-guard-baseline-12-17-26`. All four subphases shipped; specs S1-S5 are met. Review round 1 was reworked in a second pass.
+
+- `resolve-scratch.sh`: creating the scratch marker first writes `.artifacts/scratch-baseline` (hash and path of each file already dirty) and records `baseline-sha256:` in the marker. `--release` removes the baseline with the marker.
+- `parent-tree-guard.sh`: in the `scratch` role, a dirty file whose content is unchanged since the seed no longer blocks. A further edit, a new file or any change after the seed is still denied. A baseline that is a symlink or does not match the marker's hash is ignored.
+- `dae-run-detect.sh`: shared `dae_content_hash`, `dae_porcelain_path` and `dae_porcelain_abs` helpers (moved out of the guard). `scope-writes.sh`: comment only.
+- Tests: `tests/parent-tree-guard.test.sh`, `tests/resolve-scratch-marker.test.sh`.
+- Docs: `docs/pipeline.md`, `docs/known-issues.md`.
+
 Plan `hygiene-banner-context-lines-12-17-26`. Both subphases shipped as planned; specs S1-S6 are met.
 
 - `check-diff-hygiene.sh`: an unchanged (context) line inside a hunk now ends a comment run, the same way a hunk break does. Separate one-line comments with unchanged code between them no longer count as one `COMMENT BANNER`, including in a renamed file. Three or more consecutive added comment lines still fail and report the real run length; reword pairing stays per hunk and the density count is unchanged.
