@@ -437,4 +437,85 @@ agy_decision "[RED] adapter: registered builder write of conflict file allowed a
 agy_scan
 agy_not_flagged "[RED] adapter: parent-tree-guard clean after git add and git rm"
 
+echo "== odd file names during the merge =="
+# Odd names are asserted by exit code only, never by how the guard prints them.
+settled_fx() {
+  mk_fx
+  do_merge origin/main
+  settle
+}
+
+staged_new_odd() {
+  local label="$1" rel="$2"
+  settled_fx
+  mkdir -p "$(dirname "$L/$rel")"
+  printf 'new\n' >"$L/$rel"
+  g -C "$L" add -- "$rel"
+  ptg_flag "[RED] parent-tree-guard flags staged new docs file named with $label" builder ""
+}
+staged_new_odd "a non-ASCII letter" "docs/caf$(printf '\303\251').md"
+staged_new_odd "a tab" "docs/a$(printf '\t')b.md"
+staged_new_odd 'a double quote' 'docs/a"b.md'
+
+settled_fx
+mkdir -p "$L/project-plans/completed"
+printf 'new\n' >"$L/project-plans/completed/pl$(printf '\303\241').md"
+g -C "$L" add project-plans
+ptg_flag "[RED] parent-tree-guard flags staged new non-ASCII plans file" builder ""
+
+ODD="docs/r$(printf '\303\251')sum$(printf '\303\251').md"
+for variant in unstaged staged; do
+  mk_fx
+  printf 'r1\n' >"$L/$ODD"
+  g -C "$L" add -- "$ODD"
+  g -C "$L" commit -q -m odd-name
+  do_merge origin/main
+  settle
+  printf 'edited\n' >>"$L/$ODD"
+  [ "$variant" = staged ] && g -C "$L" add -- "$ODD"
+  ptg_flag "[RED] parent-tree-guard flags $variant change to tracked non-ASCII docs file" builder ""
+done
+
+mk_fx
+printf 'n1\n' >"$M/docs/na$(printf '\303\257')ve.md"
+g -C "$M" add docs
+g -C "$M" commit -q -m incoming-odd
+g -C "$M" update-ref refs/remotes/origin/main main
+do_merge origin/main
+settle
+ptg_clean "[GREEN] untouched incoming non-ASCII docs file not flagged" builder
+
+mk_fx
+UNI="docs/$(printf '\303\274')n$(printf '\303\257').md"
+printf 'u lane\n' >"$L/$UNI"
+g -C "$L" add -- "$UNI"
+g -C "$L" commit -q -m lane-odd
+printf 'u main\n' >"$M/$UNI"
+g -C "$M" add docs
+g -C "$M" commit -q -m main-odd
+g -C "$M" update-ref refs/remotes/origin/main main
+do_merge origin/main
+if g -C "$L" -c core.quotepath=off ls-files -u | grep -qF -- "$UNI"; then
+  pass "control: non-ASCII docs file is in conflict"
+else
+  fail "control: non-ASCII docs file is in conflict" "ls-files -u: $(g -C "$L" ls-files -u | head -c 300)"
+fi
+settle
+sw_allow "[GREEN] builder edits conflicted non-ASCII docs file" builder "$L/$UNI"
+printf 'u resolved\n' >"$L/$UNI"
+g -C "$L" add -- "$UNI"
+ptg_clean "[GREEN] parent-tree-guard clean for resolved non-ASCII docs conflict" builder
+
+settled_fx
+ln -s ../src/app.js "$L/docs/link.md"
+g -C "$L" add docs/link.md
+ptg_flag "[GREEN] parent-tree-guard flags staged docs symlink" builder ""
+
+settled_fx
+g -C "$L" rm -q -f docs/untouched.md
+mkdir -p "$L/docs/untouched.md"
+printf 'inner\n' >"$L/docs/untouched.md/inner.md"
+g -C "$L" add docs
+ptg_flag "[GREEN] parent-tree-guard flags docs file replaced by a folder with a new file" builder ""
+
 finish
