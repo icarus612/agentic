@@ -279,7 +279,7 @@ scan_root() {
   marked="$1"; is_lane="$2"
   local mode="$3" named="$4" status line path plen abs in_plans hash base_merge=""
   local offenders=() ledger_offenders=()
-  status=$(git -C "$marked" status --porcelain -uall 2>/dev/null) || return 0
+  status=$(git -C "$marked" -c core.quotePath=false status --porcelain -uall 2>/dev/null) || return 0
   [ -n "$status" ] || return 0
   set_roots
   while IFS= read -r line; do

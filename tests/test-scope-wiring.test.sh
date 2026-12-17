@@ -146,6 +146,7 @@ hasi "2.1: rule 1 plain git merge origin/<base> in the lane" "$BSEC" 'plain `?gi
 hasi "2.1: rule 2 docs file changed only if git lists it in conflict" "$BSEC" 'docs.{0,120}(only|solely).{0,120}(in conflict|conflict)|(only|solely).{0,120}in conflict'
 hasi "2.1: rule 2 finished before the merge commit" "$BSEC" 'before the merge commit'
 hasi "2.1: rule 2 guards close again at the merge commit" "$BSEC" 'guards?.{0,80}clos'
+hasi "2.1: plans-folder conflict stays blocked, lane reports it" "$BSEC" 'plans folder.{0,80}blocked.{0,80}reports'
 hasi "2.1: rule 3 exit report lists every file the lane adds to the parent" "$BSEC" 'every file the lane adds to the parent'
 hasi "2.1: rule 3 incoming files and conflict resolutions identified" "$BSEC" 'incoming.{0,200}conflict resolution|conflict resolution.{0,200}incoming'
 hasi "2.1: rule 3 race variant unchanged" "$BSEC" 'race variant.{0,80}unchanged|unchanged.{0,80}race'

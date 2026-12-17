@@ -120,6 +120,8 @@ dae_merge_untouched_path() {
     listed=$(git -C "$lane" --literal-pathspecs ls-tree -z AUTO_MERGE -- "$rel" 2>/dev/null) || return 1
     [ -z "$listed" ] || return 1
     [ ! -e "$lane/$rel" ] && [ ! -L "$lane/$rel" ] || return 1
+    listed=$(git -C "$lane" --literal-pathspecs ls-tree -z HEAD -- "$rel" 2>/dev/null) || return 1
+    [ -n "$listed" ] || return 1
     return 0
   fi
   git -C "$lane" --literal-pathspecs diff --quiet AUTO_MERGE -- "$rel" >/dev/null 2>&1 || return 1

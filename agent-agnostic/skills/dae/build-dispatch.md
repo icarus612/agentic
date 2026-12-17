@@ -31,7 +31,7 @@ At run end the parent is the only worktree/branch pair remaining IF every lane's
 
 The lane brings the base in with a plain `git merge origin/<base>`, run in the lane's own worktree.
 
-A docs file is changed only if git lists it as in conflict, and that edit is finished before the merge commit, because the write guards close again there.
+A docs file is changed only if git lists it as in conflict, and that edit is finished before the merge commit, because the write guards close again there. A conflict under the plans folder stays blocked for the lane; it reports it in its exit report.
 
 The normal variant's exit report lists every file the lane adds to the parent, incoming base files included, and says which of them were conflict resolutions. The race variant is unchanged (below).
 
