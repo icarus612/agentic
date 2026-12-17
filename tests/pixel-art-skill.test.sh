@@ -41,7 +41,7 @@ check_lacks() {
   if has "$SKILL" "$2"; then bad "$1 (present: $2)"; else ok "$1"; fi
 }
 
-WANT_FM=$'---\nname: pixel-art\ndescription: Make pixel art (still or animated) at 16x16, 32x32, or 64x64 with a hard cap on base colors and a role-structured palette (primary, secondary, tertiary, a contrasting accent for each, neutrals, optional aux). Invoke as /pixel-art, or when asked for pixel art, a sprite, a sprite animation, or 16/32/64 px art. Draw a sprite file by hand or pixelate a supplied image. Not part of the dae workflow.\ndomain: universal\nrules: [verify-dont-assume, model-policy, spec-format, no-unrequested-art]\nmodel: sonnet\nmodel-fallback: [gemini-pro]\n---'
+WANT_FM=$'---\nname: pixel-art\ndescription: Make pixel art (still or animated) at 16x16, 32x32, or 64x64 with a hard cap on base colors and a role-structured palette (primary, secondary, tertiary, a contrasting accent for each, neutrals, optional aux). Invoke as /pixel-art, or when asked for pixel art, a sprite, a sprite animation, or 16/32/64 px art. Draw a sprite file by hand or pixelate a supplied image. Not part of the dae workflow. Also handles pixelart studio requests (Redraw, Ask agent).\ndomain: universal\nrules: [verify-dont-assume, model-policy, spec-format, no-unrequested-art]\nmodel: sonnet\nmodel-fallback: [gemini-pro]\n---'
 
 frontmatter_ok() { [ "$(sed -n 1,8p "$1")" = "$WANT_FM" ]; }
 
@@ -113,9 +113,42 @@ for s in 'every spec' 'every frame' 'PNG' 'Rounds row' '`met`' 'recheck all spec
 done
 check_lacks "PA6 file lacks return to 4" 'return to 4'
 
+# PA8 studio and colour tools
+studio="$(section '## Studio')"
+palette="$(section '## 3. Palette by role')"
+make="$(section '## 4. Make')"
+render="$(section '## 6. Render')"
+install="$(section '## 0. Install')"
+check_has "PA8 intro names .pixelart/project.json" '.pixelart/project.json'
+check_has "PA8 first-line no-unrequested-art stays" 'Run this only when the user asked to draw that exact thing.'
+for s in '--agy' '--claude' 'Never run it to check the install' '.pixelart/requests/<id>/request.md' 'block.json' 'never a bare `pixelart reply`' '--fail "reason"' 'Never edit the sprite file' 'dated Ask of record' 'Clean, Swap, Fork and Make variant'; do
+  check_sec "PA8 Studio contains: $s" "$studio" "$s"
+done
+check_sec "PA8 Install names pixelart --help" "$install" 'pixelart --help'
+for s in '"mode": "ramps"' '"exact"' 'Keep every `exact` entry' 'or `ramps` for imported art'; do
+  check_sec "PA8 Palette contains: $s" "$palette" "$s"
+done
+for s in '--mode roles|fixed|ramps' '--snap' 'original/`' '--out' 'Swap or Fork'; do
+  check_sec "PA8 Make contains: $s" "$make" "$s"
+done
+check_sec "PA8 Render names original/ and --out" "$render" '`original/`'
+check_sec "PA8 Render names --out <the sprite's folder>" "$render" "--out <the sprite's folder>"
+check_sec "PA8 Make shows goo/blue variant" "$make" 'goo/blue/'
+check_sec "PA8 Make quantize --out names literal default" "$make" 'the literal `./pixel-art/<name>/`'
+check_sec "PA3 Spec names the Redraw exception" "$spec" 'Redraw'
+
+sed 's/--snap//g' "$SKILL" > "$mut"
+if (SKILL="$mut"; section '## 4. Make' | grep -qF -- '--snap'); then bad "PA8 mutation: Make check passed on mutated copy"; else ok "PA8 mutation: Make check fails when token is removed"; fi
+sed 's/block\.json//g' "$SKILL" > "$mut"
+if (SKILL="$mut"; section '## Studio' | grep -qF -- 'block.json'); then bad "PA8 mutation: Studio check passed on mutated copy"; else ok "PA8 mutation: Studio check fails when token is removed"; fi
+sed 's/exact//g' "$SKILL" > "$mut"
+if (SKILL="$mut"; section '## 3. Palette by role' | grep -qF -- '"exact"'); then bad "PA8 mutation: Palette check passed on mutated copy"; else ok "PA8 mutation: Palette check fails when token is removed"; fi
+sed 's/\.pixelart\/project\.json//g' "$SKILL" > "$mut"
+if has "$mut" '.pixelart/project.json'; then bad "PA8 mutation: file-wide check passed on mutated copy"; else ok "PA8 mutation: file-wide check fails when token is removed"; fi
+
 # PA7 length
 lines="$(wc -l < "$SKILL")"
-if [ "$lines" -le 175 ]; then ok "PA7 line count $lines <= 175"; else bad "PA7 line count $lines > 175"; fi
+if [ "$lines" -le 200 ]; then ok "PA7 line count $lines <= 200"; else bad "PA7 line count $lines > 200"; fi
 
 echo "passed=$pass failed=$fail"
 [ "$fail" -eq 0 ]
