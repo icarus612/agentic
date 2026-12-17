@@ -175,9 +175,8 @@ if scope in ('all', 'attribution'):
 
 if scope in ('all', 'comments'):
     cur, added = None, {}
-    # A hunk boundary BREAKS a run. Without this, separate comments in different
-    # hunks concatenate into one phantom banner - two lanes reported that false
-    # positive independently. None is the break marker.
+    # A hunk boundary or an unchanged (context) line BREAKS a run, else separate
+    # comments concatenate into a phantom banner. None is the break marker.
     # Only "--- a/" / "--- /dev/null" are headers; a removed "--foo" line is "---foo".
     for ln in diff.splitlines():
         if ln.startswith('--- a/') or ln.startswith('--- /dev/null'):
@@ -190,6 +189,8 @@ if scope in ('all', 'comments'):
             added[cur].append(('+', ln[1:]))
         elif ln.startswith('-') and cur is not None:
             added[cur].append(('-', ln[1:]))
+        elif ln.startswith(' ') and cur is not None:
+            added[cur].append((' ', ln[1:]))
 
     vendored = vendored_roots(sorted(p for p in added if p.endswith(CODE_EXT)))
     for path, entries in sorted(added.items()):
@@ -207,6 +208,9 @@ if scope in ('all', 'comments'):
         for hunk in hunks:
             rc = sum(1 for k, t in hunk if k == '-' and is_comment(t, path))
             for k, t in hunk:
+                if k == ' ':
+                    lines.append(None)
+                    continue
                 if k != '+':
                     continue
                 if t.strip(): tot += 1
