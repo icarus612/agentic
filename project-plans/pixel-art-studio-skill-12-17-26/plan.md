@@ -3,9 +3,9 @@
 ## Phase syllabus
 
 - [ ] Phase 1: Skill text and its contract test
-  - [ ] 1.1: Update `SKILL.md` and extend `tests/pixel-art-skill.test.sh`
+  - [x] 1.1: Update `SKILL.md` and extend `tests/pixel-art-skill.test.sh`
 - [ ] Phase 2: Verify
-  - [ ] 2.1: Repo checks and stale-text sweep   (after: 1.1)
+  - [x] 2.1: Repo checks and stale-text sweep   (after: 1.1)
 
 Serial, one lane: both subphases touch the same two files (`SKILL.md` and its contract test), so there is nothing to split.
 

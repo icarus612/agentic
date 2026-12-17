@@ -2,6 +2,13 @@
 
 ## 12-17-26
 
+Plan `pixel-art-studio-skill-12-17-26`. Both subphases shipped as planned (with one rework pass after code review); specs S1-S10 are met.
+
+- `agent-agnostic/skills/pixel-art/SKILL.md`: the skill now knows the `pixelart` studio and colour tools. New `## Studio` section: a terminal line `Studio request <id>: ...` means read that `request.md` and follow it. A Redraw writes only `block.json` and ends with the reply command the request gives (or its `--fail` form); an Ask agent press follows the whole skill, including a dated Ask of record entry in `spec.md`. Install checks use `command -v` or `pixelart --help`, never bare `pixelart`. `.pixelart/project.json` `art` names the art folder, and `--out` is passed whenever the target is not the default `./pixel-art/<name>/`.
+- Same file: the `ramps` mode for imported art, `exact` shades kept on edit, quantize usage lists `roles|fixed|ramps` and `--snap`, and a few-hue image uses `--mode ramps`. When `<character>/original/` exists, new art goes there; variants are sibling folders and are never touched unless asked. A Redraw or Ask press covers only its own sprite and note; Clean, Swap, Fork and Make variant stay editor buttons. The description gains a studio-requests sentence.
+- `tests/pixel-art-skill.test.sh`: assertions for the new text; line cap raised from 175 to 200; pinned frontmatter updated.
+- Post-landing: real Redraw and Ask presses on `agy` and `claude` are checked live after install. Removing the matching unfinished-items line in `pixel-art-builder` goes in the hue-shift PR.
+
 Plan `hygiene-banner-context-lines-12-17-26`. Both subphases shipped as planned; specs S1-S6 are met.
 
 - `check-diff-hygiene.sh`: an unchanged (context) line inside a hunk now ends a comment run, the same way a hunk break does. Separate one-line comments with unchanged code between them no longer count as one `COMMENT BANNER`, including in a renamed file. Three or more consecutive added comment lines still fail and report the real run length; reword pairing stays per hunk and the density count is unchanged.
