@@ -139,6 +139,27 @@ Reports a guard killed by its hook timeout (which fails open). Wired on `PostToo
 - If any are found, prints a `systemMessage` banner, `GUARD-HOOK EDITS NEED AUTHORIZATION: subphases <ids>`, in bold yellow unless `NO_COLOR` is set, so the user sees that the plan edits guard hooks before approving it.
 - Requires `python3`; any parse failure is silent.
 
+### `art-approval-guard.sh`
+Source: `agent-specific/claude/hooks/art-approval-guard.sh` (Claude-only, installs to `~/.claude/hooks/`).
+
+`PreToolUse` hook on `Bash`, for the main session and every subagent. Backs the `no-unrequested-art` rule: blocks new or changed image bytes the user has not approved.
+- On `git commit` it checks the staged images, plus the ones the same command picks up through `git add`, `-a` or commit pathspecs.
+- On `git push`, `gh pr create` and `gh pr ready` it checks every image added or modified between the merge base with `origin/<base>` and the commit being sent, so commits made inside scripts are caught. The base comes from `resolve-config.sh CLAUDE_BASE_BRANCH --base-branch-default`. When `origin/<base>` does not resolve it falls back in order: (1) if any `origin/*` ref exists, images already reachable from those refs pass and every other image in the pushed history needs approval; (2) with no origin ref, if the local base branch exists and does not already contain the pushed commit, it compares with the merge base against the local base and images already on it pass; (3) otherwise every image in the pushed history needs approval.
+- Image types: png, jpg, jpeg, gif, webp, bmp, ico, svg, aseprite, ase, psd, tga and `*.sprite.json`.
+- Allowed without approval: deletions, renames and copies, any file version already in the history of `origin/<base>`, and approved bytes.
+- A block lists each file and prints the exact question to ask.
+- Fails closed: when it cannot read the repo or an image, it blocks and says why. It also blocks a command that writes an image and commits it, and one that runs a script or a merge and then pushes. Run those as separate commands.
+
+### `art-approval-record.sh`
+Source: `agent-specific/claude/hooks/art-approval-record.sh` (Claude-only, installs to `~/.claude/hooks/`).
+
+`PostToolUse` hook on `AskUserQuestion`, main session only. Always exits 0.
+- The question carries one tag: `[art-ok files=<abs path>[,<abs path>...]]`. In a path, `%`, `,` and `]` are written `%25`, `%2C` and `%5D`; the guard prints them that way.
+- When the answer is exactly `Approve art`, it stores the sha256 of each file's current bytes in `~/.claude/art-approvals/<sha256>.json`, with the path, session id, tool use id and time.
+- Any other answer, a subagent payload, a pre-filled answer, or a question missing from the session transcript stores nothing.
+- An approval does not expire. It covers those exact bytes only.
+- `art-approval-guard.sh` also denies agent writes to the store and direct runs of the recorder. It is registered on `Write|Edit|MultiEdit|NotebookEdit` for that. Read-only commands are allowed.
+
 ### `pgrep-loop-guard.sh`
 `PreToolUse` guard on Claude `Bash` and `Monitor` and Antigravity `run_command`, wired through `guard-run.sh`. Reads only `tool_input.command`; empty, non-JSON, or command-less payloads exit 0.
 - Denies (exit 2) a `while` or `until` loop, in its condition or body, that runs `pgrep` with `-f` (alone or in a short-flag cluster such as `-af` or `-fl`) or `--full`. `pgrep` counts when it is in command position: after `;`, `&&`, `||`, `|`, `!`, a newline, `do`, `then`, `while` or `until`.
@@ -160,7 +181,7 @@ Shared CLI footer script for Claude Code (`statusLine` in `settings.json`) and A
 
 ## Claude-only hooks
 
-Five hooks need Claude Code's own payload or `~/.claude` paths, so they live in `agent-specific/claude/hooks/`, not in this folder: `claude-install-drift.sh`, `confirm-check.sh`, `confirm-record.sh`, `lane-bind-on-launch.sh` and `prose-question-guard.sh`. Antigravity's hooks live in `agent-specific/antigravity/hooks/`. A new hook that needs a single tool's payload or paths goes in that tool's folder; only a hook that runs unchanged on both tools belongs here.
+Seven hooks need Claude Code's own payload or `~/.claude` paths, so they live in `agent-specific/claude/hooks/`, not in this folder: `art-approval-guard.sh`, `art-approval-record.sh`, `claude-install-drift.sh`, `confirm-check.sh`, `confirm-record.sh`, `lane-bind-on-launch.sh` and `prose-question-guard.sh`. Antigravity's hooks live in `agent-specific/antigravity/hooks/`. A new hook that needs a single tool's payload or paths goes in that tool's folder; only a hook that runs unchanged on both tools belongs here.
 
 ## Installation
 

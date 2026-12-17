@@ -2,12 +2,14 @@
 name: pixel-art
 description: Make pixel art (still or animated) at 16x16, 32x32, or 64x64 with a hard cap on base colors and a role-structured palette (primary, secondary, tertiary, a contrasting accent for each, neutrals, optional aux). Invoke as /pixel-art, or when asked for pixel art, a sprite, a sprite animation, or 16/32/64 px art. Draw a sprite file by hand or pixelate a supplied image. Not part of the dae workflow.
 domain: universal
-rules: [verify-dont-assume, model-policy, spec-format]
+rules: [verify-dont-assume, model-policy, spec-format, no-unrequested-art]
 model: sonnet
 model-fallback: [gemini-pro]
 ---
 
 # pixel-art
+
+Run this only when the user asked to draw that exact thing. To make an existing image smaller or larger, scale the named file; never redraw it (`no-unrequested-art`).
 
 Staged procedure. A Go tool, `pixelart`, from the private repo `icarus612/pixel-art-builder`, validates and renders; you write the sprite file or hand it an image. Only **base colors** count toward the limit. **Shades are free.**
 
@@ -138,3 +140,5 @@ pixelart check <png> --sprite <file> [--max-colors N]
 ```
 
 Prints the distinct opaque color count; exit 1 if over `--max-colors` or if any opaque pixel is outside the sprite's palette.
+
+Before a commit, the user approves the exact image and `.sprite.json` files, as `no-unrequested-art` describes. `art-approval-guard.sh` blocks the commit otherwise.

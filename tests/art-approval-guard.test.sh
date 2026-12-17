@@ -1,0 +1,459 @@
+#!/usr/bin/env bash
+# Contract tests for the art approval recorder and guard (agent-specific/claude/hooks), on real temporary git repos.
+
+set -uo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$REPO_ROOT/tests/lib/flat-hooks.sh"
+HOOKS=$(flat_hooks claude) || exit 1
+GUARD="$HOOKS/art-approval-guard.sh"
+REC="$HOOKS/art-approval-record.sh"
+
+TOTAL_PASS=0
+TOTAL_FAIL=0
+ROOT=$(mktemp -d)
+trap 'rm -rf "$ROOT" "$HOOKS"' EXIT
+export HOME="$ROOT/home"
+mkdir -p "$HOME"
+unset CLAUDE_CONFIG_DIR CLAUDE_BASE_BRANCH
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
+STORE="$HOME/.claude/art-""approvals"
+
+pass() { echo "PASS: $1"; TOTAL_PASS=$((TOTAL_PASS + 1)); }
+fail() { echo "FAIL: $1 ($2)"; TOTAL_FAIL=$((TOTAL_FAIL + 1)); }
+
+OUT=""
+ERR=""
+CODE=0
+run_hook() { # <script> <payload>
+  OUT=$(printf '%s' "$2" | "$1" 2>"$ROOT/err")
+  CODE=$?
+  ERR=$(cat "$ROOT/err")
+}
+
+bash_payload() { # <cwd> <command> [agent]
+  python3 -c '
+import json, sys
+p = {"hook_event_name": "PreToolUse", "tool_name": "Bash", "cwd": sys.argv[1], "tool_input": {"command": sys.argv[2]}}
+if len(sys.argv) > 3:
+    p.update(agent_id="a1", agent_type=sys.argv[3])
+print(json.dumps(p))' "$@"
+}
+
+blocks() { # <label> <cwd> <command> <needle> [agent]
+  run_hook "$GUARD" "$(bash_payload "$2" "$3" ${5:+"$5"})"
+  if [ "$CODE" = 2 ] && [[ "$ERR" == *"$4"* ]]; then pass "$1"; else fail "$1" "code=$CODE err=[$ERR]"; fi
+}
+
+passes() { # <label> <cwd> <command> [agent]
+  run_hook "$GUARD" "$(bash_payload "$2" "$3" ${4:+"$4"})"
+  if [ "$CODE" = 0 ] && [ -z "$ERR" ]; then pass "$1"; else fail "$1" "code=$CODE err=[$ERR]"; fi
+}
+
+same() { if [ "$2" = "$3" ]; then pass "$1"; else fail "$1" "want=[$3] got=[$2]"; fi; }
+
+N=0
+# new_repo: prints a clone on branch feature/x, origin/main holding art/old.png, art/pair.png and note.txt
+new_repo() {
+  local d
+  d=$(mktemp -d -p "$ROOT")
+  git init -q --bare -b main "$d/origin.git"
+  git clone -q "$d/origin.git" "$d/work" 2>/dev/null
+  (
+    cd "$d/work" || exit 1
+    git checkout -q -b main 2>/dev/null
+    mkdir art
+    printf 'OLD' >art/old.png
+    printf 'PAIR' >art/pair.png
+    echo text >note.txt
+    git add art note.txt
+    git commit -qm base
+    git push -q origin main 2>/dev/null
+    git checkout -q -b feature/x
+  )
+  printf '%s' "$d/work"
+}
+
+commit() { git -C "$1" commit -qm "${2:-work}"; }
+art() { N=$((N + 1)); printf 'IMG-%s' "$N" >"$1"; }
+stored() { find "$STORE" -name '*.json' 2>/dev/null | wc -l | tr -d ' '; }
+
+# ask_payload <overrides-json> <question> <answer> [<question> <answer>]...; also writes the transcript
+ASK=0
+ask_payload() {
+  ASK=$((ASK + 1))
+  mkdir -p "$HOME/.claude/projects/p"
+  python3 -c '
+import json, sys
+tr, use_id, ov = sys.argv[1:4]
+qa = list(zip(sys.argv[4::2], sys.argv[5::2]))
+ov = json.loads(ov)
+asked = {"questions": [{"question": q, "options": [{"label": "Approve art"}, {"label": "Reject"}]} for q, _ in qa]}
+if ov.pop("prefilled", False):
+    asked["answers"] = dict(qa)
+if not ov.pop("unlogged", False):
+    with open(tr, "a") as fh:
+        fh.write(json.dumps({"type": "assistant", "message": {"role": "assistant", "content": [
+            {"type": "tool_use", "id": use_id, "name": "AskUserQuestion", "input": asked}]}}) + "\n")
+p = {"hook_event_name": "PostToolUse", "tool_name": "AskUserQuestion", "session_id": "sess-1", "tool_use_id": use_id,
+     "tool_input": asked, "tool_response": {"questions": asked["questions"], "answers": dict(qa)}}
+p.update(ov)
+print(json.dumps(p))' "$HOME/.claude/projects/p/sess-1.jsonl" "toolu_$ASK" "$@"
+}
+
+record() { run_hook "$REC" "$1"; }
+approve() { # <path>...
+  local joined
+  joined=$(IFS=,; printf '%s' "$*")
+  ASK=$((ASK + 1))
+  record "$(ask_payload '{}' "Approve? [art-ok files=$joined]" "Approve art")"
+}
+
+echo "--- commit"
+W=$(new_repo)
+art "$W/art/new.png"
+git -C "$W" add art/new.png
+blocks "01 unapproved new png blocks on commit" "$W" 'git commit -m x' "$W/art/new.png"
+blocks "01b message carries the exact tag" "$W" 'git commit -m x' "[art-ok files=$W/art/new.png]"
+blocks "01c message sends a subagent back to its caller" "$W" 'git commit -m x' "Return this list to your caller" coder
+blocks "01d git -C from elsewhere" "$ROOT" "git -C $W commit -m x" "new.png"
+blocks "01e leading cd" "$ROOT" "cd $W && git commit -m x" "new.png"
+blocks "01f bash -c" "$ROOT" "bash -c 'cd $W && git commit -m x'" "new.png"
+blocks "01g literal variable for the repo" "$ROOT" "R=$W; git -C \"\$R\" commit -m x" "new.png"
+blocks "01h heredoc message" "$W" $'git commit -m "$(cat <<\'EOF\'\nit\'s done\nEOF\n)"' "new.png"
+blocks "01i commit -F heredoc" "$W" $'git commit -F - <<\'EOF\'\nit\'s done\nEOF' "new.png"
+blocks "01j subdirectory cwd" "$W/art" 'git commit -m x' "new.png"
+blocks "01k commit inside a substitution" "$W" 'echo "$(git commit -m x)"' "new.png"
+passes "01l another file only, by pathspec" "$W" 'git commit -m x -- note.txt'
+approve "$W/art/new.png"
+passes "02 approved bytes pass on commit" "$W" 'git commit -m x'
+printf 'x' >>"$W/art/new.png"
+git -C "$W" add art/new.png
+blocks "03 one changed byte after approval blocks" "$W" 'git commit -m x' "new.png"
+
+W=$(new_repo)
+art "$W/x.png"
+passes "04 untracked png does not matter to a plain commit" "$W" 'git commit --allow-empty -m x'
+blocks "05 git add x.png && git commit" "$W" 'git add x.png && git commit -m x' "$W/x.png"
+blocks "05b git add -A" "$W" 'git add -A && git commit -m x' "x.png"
+blocks "05c git add . on separate lines" "$W" $'git add .\ngit commit -m x' "x.png"
+blocks "05d quoted glob" "$W" "git add '*.png' && git commit -m x" "x.png"
+blocks "05e find | xargs git add" "$W" 'find . -name "*.png" | xargs git add && git commit -m x' "x.png"
+passes "05f git add of another file" "$W" 'git add note.txt && git commit -m x'
+passes "05g git add -u leaves untracked out" "$W" 'git add -u && git commit -m x'
+blocks "05h image created by the same command" "$W" 'git add later.png && git commit -m x' "not on disk yet"
+blocks "05i image overwritten by the same command" "$W" 'cp /tmp/a.png art/old.png && git add art/old.png && git commit -m x' "also writes an image"
+blocks "05j image redirected by the same command" "$W" 'printf 1 > art/old.png; git commit -am x' "also writes an image"
+approve "$W/x.png"
+passes "05k approved bytes pass with add && commit" "$W" 'git add x.png && git commit -m x'
+
+W=$(new_repo)
+art "$W/art/old.png"
+blocks "06 commit -am picks up a modified png" "$W" 'git commit -am x' "$W/art/old.png"
+blocks "06b names the original" "$W" 'git commit -am x' "show HEAD:art/old.png"
+blocks "06c commit pathspec" "$W" 'git commit -m x art/old.png' "old.png"
+blocks "06d commit --all" "$W" 'git commit --all -m x' "old.png"
+passes "06e a message that looks like -a does not stage" "$W" 'git commit --allow-empty -m "-a"'
+git -C "$W" checkout -q -- art/old.png
+
+for ext in jpg JPEG gif webp bmp ico svg aseprite ase psd tga sprite.json; do
+  art "$W/f.$ext"
+  git -C "$W" add "f.$ext"
+  blocks "07 type $ext" "$W" 'git commit -m x' "f.$ext"
+  git -C "$W" rm -qf "f.$ext"
+done
+echo '{}' >"$W/plain.json"
+git -C "$W" add plain.json
+passes "08 non-image commit passes" "$W" 'git commit -m x'
+passes "08b non-image command passes" "$W" 'ls art'
+passes "08c a mention is not a command" "$W" 'echo "git push then git commit"'
+
+W=$(new_repo)
+mkdir "$W/my art"
+art "$W/my art/a b.png"
+git -C "$W" add "my art/a b.png"
+blocks "09 path with spaces blocks" "$W" 'git commit -m x' "$W/my art/a b.png"
+approve "$W/my art/a b.png"
+passes "09b path with spaces passes once approved" "$W" 'git commit -m x'
+art "$W/a,b[1].png"
+git -C "$W" add "a,b[1].png"
+blocks "09c comma and bracket are encoded" "$W" 'git commit -m x' "a%2Cb[1%5D.png"
+approve "$W/a%2Cb[1%5D.png"
+passes "09d the encoded path records" "$W" 'git commit -m x'
+
+echo "--- push and PR"
+W=$(new_repo)
+art "$W/art/new.png"
+printf '#!/bin/sh\ncd "%s" && git add -A && git commit -qm scripted\n' "$W" >"$ROOT/script.sh"
+passes "10 a script that commits is not seen at commit time" "$W" "sh $ROOT/script.sh"
+sh "$ROOT/script.sh"
+blocks "10b a scripted commit is caught at push" "$W" 'git push -u origin feature/x' "$W/art/new.png"
+blocks "10c caught at push with no refspec" "$W" 'git push' "new.png"
+blocks "10d caught at gh pr create" "$W" 'gh pr create --title t --body b' "new.png"
+blocks "10e script and push in one command" "$W" "sh $ROOT/script.sh && git push" "as its own command"
+blocks "10f push through an unknown directory" "$ROOT" 'git -C "$NOPE" push' "write the path out in full"
+git -C "$W" checkout -q main
+blocks "10g the named branch is judged, not HEAD" "$W" 'git push origin feature/x' "new.png"
+passes "10h deleting a remote branch passes" "$W" 'git push origin --delete feature/x'
+git -C "$W" checkout -q feature/x
+approve "$W/art/new.png"
+passes "11 approved bytes pass on push" "$W" 'git push -u origin feature/x'
+passes "11b approved bytes pass on gh pr create" "$W" 'gh pr create --title t --body b'
+printf 'x' >>"$W/art/new.png"
+git -C "$W" commit -qam redraw
+blocks "11c one changed byte blocks on push" "$W" 'git push' "new.png"
+git -C "$W" rm -q art/new.png
+commit "$W"
+passes "11d dropping the image clears the push" "$W" 'git push'
+
+mkdir "$ROOT/bin"
+W=$(new_repo)
+art "$W/art/new.png"
+git -C "$W" add art/new.png
+commit "$W"
+OID=$(git -C "$W" rev-parse HEAD)
+git -C "$W" checkout -q main
+printf '#!/bin/sh\necho %s\n' "'{\"headRefOid\":\"$OID\",\"files\":[{\"path\":\"art/new.png\"}]}'" >"$ROOT/bin/gh"
+chmod +x "$ROOT/bin/gh"
+OLDPATH=$PATH
+PATH="$ROOT/bin:$PATH"
+blocks "12 gh pr ready judges the named PR" "$W" 'gh pr ready 7 -R o/r' "new.png"
+passes "12b gh pr ready --undo passes" "$W" 'gh pr ready 7 --undo'
+passes "12c gh pr view passes" "$W" 'gh pr view 7'
+printf '#!/bin/sh\necho %s\n' "'{\"headRefOid\":\"${OID//[0-9]/a}\",\"files\":[{\"path\":\"art/new.png\"}]}'" >"$ROOT/bin/gh"
+blocks "12d a PR head that is not local blocks when it has images" "$W" 'gh pr ready 7' "not in this checkout"
+printf '#!/bin/sh\necho %s\n' "'{\"headRefOid\":\"${OID//[0-9]/a}\",\"files\":[{\"path\":\"a.txt\"}]}'" >"$ROOT/bin/gh"
+passes "12e a PR head that is not local passes without images" "$W" 'gh pr ready 7'
+PATH=$OLDPATH
+
+echo "--- allowed without approval"
+W=$(new_repo)
+git -C "$W" rm -q art/pair.png
+passes "13 delete passes on commit" "$W" 'git commit -m x'
+git -C "$W" mv art/old.png art/moved.png
+cp "$W/art/moved.png" "$W/art/copy.png"
+git -C "$W" add art/copy.png
+passes "14 rename and copy pass on commit" "$W" 'git commit -m x'
+commit "$W"
+passes "14b delete, rename and copy pass on push" "$W" 'git push'
+
+W=$(new_repo)
+art "$W/art/old.png"
+git -C "$W" commit -qam redraw
+blocks "15 control: the redraw blocks on push" "$W" 'git push' "old.png"
+git -C "$W" checkout -q origin/main -- art/old.png
+passes "15b restore from base passes on commit" "$W" 'git commit -m restore'
+commit "$W" restore
+passes "15c restore from base passes on push" "$W" 'git push'
+
+W=$(new_repo)
+echo more >>"$W/note.txt"
+git -C "$W" commit -qam mine
+git -C "$W" checkout -q main
+art "$W/art/base.png"
+git -C "$W" add art/base.png
+commit "$W" "base image"
+git -C "$W" push -q origin main 2>/dev/null
+git -C "$W" checkout -q feature/x
+git -C "$W" merge -q --no-commit --no-ff origin/main >/dev/null 2>&1
+passes "16 merge of base with images passes on commit" "$W" 'git commit -m merge'
+commit "$W" merge
+passes "16b merge of base with images passes on push" "$W" 'git push'
+blocks "16c merge and push in one command" "$W" 'git merge other && git push' "as its own command"
+
+echo "--- fails closed"
+W=$(new_repo)
+art "$W/art/new.png"
+git -C "$W" add art/new.png
+NOPY="$ROOT/nopy"
+mkdir "$NOPY"
+for t in bash cat dirname env; do ln -s "$(command -v $t)" "$NOPY/$t"; done
+OLDPATH=$PATH
+P=$(bash_payload "$W" 'git commit -m x')
+PATH=$NOPY
+run_hook "$GUARD" "$P"
+PATH=$OLDPATH
+run_hook_code=$CODE
+same "17 no python blocks" "$run_hook_code" 2
+rm "$W/.git/objects/$(git -C "$W" rev-parse :art/new.png | sed 's|^..|&/|')"
+blocks "17b unreadable image blob blocks" "$W" 'git commit -m x' "could not check"
+passes "17c a commit outside any repo is left to git" "$ROOT" 'git commit -m x'
+mkdir "$ROOT/plain"
+passes "17d an ordinary command outside any repo passes" "$ROOT/plain" 'ls'
+P=$(bash_payload "$W" 'ls')
+PATH=$NOPY
+run_hook "$GUARD" "$P"
+PATH=$OLDPATH
+same "17e no python lets ls through" "$CODE" 0
+
+echo "--- push when origin/<base> does not resolve"
+unresolved_repo() { # <origin-ref-or-empty>: clone whose origin/main is gone
+  local w
+  w=$(new_repo)
+  git -C "$w" branch -dr origin/main >/dev/null
+  [ -n "$1" ] && git -C "$w" update-ref "refs/remotes/origin/$1" main
+  printf '%s' "$w"
+}
+
+W=$(unresolved_repo dev)
+echo more >>"$W/note.txt"
+git -C "$W" commit -qam text
+passes "27 other origin ref: a text-only branch passes on push" "$W" 'git push origin feature/x'
+printf 'OLD' >"$W/art/dup.png"
+git -C "$W" add art/dup.png
+commit "$W"
+passes "27e other origin ref: bytes already there pass on push" "$W" 'git push origin feature/x'
+art "$W/art/new.png"
+git -C "$W" add art/new.png
+commit "$W"
+blocks "27b other origin ref: a new image blocks on push" "$W" 'git push origin feature/x' "new.png"
+blocks "27c other origin ref: a new image blocks on gh pr create" "$W" 'gh pr create --title t --body b' "new.png"
+approve "$W/art/new.png"
+passes "27d other origin ref: approved bytes pass" "$W" 'git push origin feature/x'
+
+W=$(unresolved_repo "")
+echo more >>"$W/note.txt"
+git -C "$W" commit -qam text
+passes "28 no origin ref: a text-only branch passes on push" "$W" 'git push origin feature/x'
+printf 'OLD' >"$W/art/dup.png"
+git -C "$W" add art/dup.png
+commit "$W"
+passes "28d no origin ref: images on local base pass on push" "$W" 'git push origin feature/x'
+art "$W/art/new.png"
+git -C "$W" add art/new.png
+commit "$W"
+blocks "28b no origin ref: an image the branch adds blocks" "$W" 'git push origin feature/x' "new.png"
+approve "$W/art/new.png"
+passes "28c no origin ref: approved bytes pass" "$W" 'git push origin feature/x'
+
+W=$(mktemp -d -p "$ROOT")
+git init -q -b main "$W"
+mkdir "$W/art"
+art "$W/art/first.png"
+git -C "$W" add art/first.png
+commit "$W" first
+blocks "29 first push of the base branch needs approval" "$W" 'git push origin main' "first.png"
+approve "$W/art/first.png"
+passes "29b first push of the base branch passes once approved" "$W" 'git push origin main'
+
+W=$(new_repo)
+art "$W/art/new.png"
+git -C "$W" add art/new.png
+commit "$W"
+git -C "$W" rev-parse --verify -q origin/main >/dev/null 2>&1
+OM=$?
+git -C "$W" rev-parse --verify -q main >/dev/null 2>&1
+LM=$?
+git -C "$W" merge-base origin/main HEAD >/dev/null 2>&1
+MB=$?
+same "30a control: origin/main and local main resolve, merge-base exists" "$OM/$LM/$MB" "0/0/0"
+blocks "30 origin/main resolves: a new image still blocks" "$W" 'git push origin feature/x' "new.png"
+git -C "$W" rm -q art/new.png
+commit "$W"
+passes "30b origin/main resolves: dropping it clears the push" "$W" 'git push origin feature/x'
+
+W=$(new_repo)
+echo more >>"$W/note.txt"
+git -C "$W" commit -qam text
+git -C "$W" checkout -q --detach
+git -C "$W" rev-parse --verify -q main >/dev/null 2>&1
+LM=$?
+git -C "$W" rev-parse --verify -q origin/main >/dev/null 2>&1
+same "31a control: main and origin/main resolve while detached" "$LM/$?" "0/0"
+passes "31 detached HEAD push with no images passes" "$W" 'git push'
+
+D=$(mktemp -d -p "$ROOT")
+git init -q --bare -b main "$D/origin.git"
+git init -q -b main "$D/seed"
+mkdir "$D/seed/art"
+printf 'OLD' >"$D/seed/art/old.png"
+git -C "$D/seed" add art
+commit "$D/seed" seed
+git -C "$D/seed" push -q "$D/origin.git" main 2>/dev/null
+W="$D/work"
+git init -q -b feature/x "$W"
+mkdir "$W/art"
+printf 'OLD' >"$W/art/same.png"
+git -C "$W" add art
+commit "$W" mine
+git -C "$W" remote add origin "$D/origin.git"
+git -C "$W" fetch -q origin 2>/dev/null
+git -C "$W" branch -q main origin/main
+git -C "$W" merge-base origin/main HEAD >/dev/null 2>&1
+MB=$?
+git -C "$W" rev-parse --verify -q main >/dev/null 2>&1
+MAIN=$?
+same "32a control: local main resolves and merge-base exits 1" "$MAIN/$MB" "0/1"
+passes "32 unrelated histories: bytes on origin/main pass on push" "$W" 'git push origin feature/x'
+art "$W/art/new.png"
+git -C "$W" add art/new.png
+commit "$W"
+blocks "32b unrelated histories: a new image blocks on push" "$W" 'git push origin feature/x' "new.png"
+
+echo "--- recorder"
+rm -rf "$STORE"
+W=$(new_repo)
+art "$W/a.png"
+art "$W/b.png"
+Q="Ok? [art-ok files=$W/a.png]"
+record "$(ask_payload '{"agent_id":"a1"}' "$Q" "Approve art")"
+same "18 a subagent payload records nothing" "$(stored)" 0
+for answer in "Reject" "approve art" "Approve" "Approve art, but smaller" "Approve art "; do
+  record "$(ask_payload '{}' "$Q" "$answer")"
+  same "19 answer [$answer] records nothing" "$(stored)" 0
+done
+ASK=100
+record "$(ask_payload '{"prefilled":true}' "$Q" "Approve art")"
+same "20 a model-filled answer records nothing" "$(stored)" 0
+ASK=200
+record "$(ask_payload '{"unlogged":true}' "$Q" "Approve art")"
+same "20b a payload with no transcript entry records nothing" "$(stored)" 0
+[[ "$OUT" == *"nothing stored"* ]] && pass "20c it says so" || fail "20c it says so" "$OUT"
+ASK=300
+record "$(ask_payload '{}' "Plain question" "Approve art")"
+same "21 an untagged question records nothing" "$(stored)" 0
+ASK=400
+record "$(ask_payload '{}' "$Q" "Approve art" "Other? [art-ok files=$W/b.png]" "Reject")"
+same "22 multi-question call stores only the approved one" "$(stored)" 1
+SHA=$(sha256sum "$W/a.png" | cut -d' ' -f1)
+python3 -c '
+import json, sys
+r = json.load(open(sys.argv[1]))
+assert r["sha256"] == sys.argv[2] and r["path"] == sys.argv[3] and r["session_id"] == "sess-1"
+assert r["tool_use_id"] and r["approved_at"] > 0' "$STORE/$SHA.json" "$SHA" "$W/a.png" \
+  && pass "22b record fields" || fail "22b record fields" "$(ls "$STORE")"
+ASK=500
+record "$(ask_payload '{}' "Both? [art-ok files=$W/b.png,$W/gone.png]" "Approve art")"
+same "23 two files, one missing: the real one is stored" "$(stored)" 2
+[[ "$OUT" == *"gone.png"* ]] && pass "23b the missing one is named" || fail "23b the missing one is named" "$OUT"
+same "23c recorder exits 0" "$CODE" 0
+
+echo "--- store protection"
+NAME="art-""approvals"
+RECNAME="art-""approval-record"
+shell() { # <want> <label> <command>
+  run_hook "$GUARD" "$(bash_payload "$W" "$3")"
+  same "$2" "$CODE" "$1"
+}
+shell 2 "24 redirect into the store" "echo {} > ~/.claude/$NAME/x.json"
+shell 2 "24b cp into the store" "cp x.json ~/.claude/$NAME/"
+shell 2 "24c python one-liner" "python3 -c 'open(\"$STORE/x\",\"w\")'"
+shell 2 "24d direct recorder run" "echo '{}' | ~/.claude/hooks/$RECNAME.sh"
+printf 'mkdir -p ~/.claude/%s\n' "$NAME" >"$ROOT/forge.sh"
+shell 2 "24e script that names the store" "bash $ROOT/forge.sh"
+shell 0 "25 ls is allowed" "ls -l ~/.claude/$NAME"
+shell 0 "25b cat is allowed" "cat ~/.claude/$NAME/x.json"
+shell 0 "25c git add of the recorder is allowed" "git add agent-specific/claude/hooks/$RECNAME.sh"
+write_tool() { # <want> <label> <tool> <path>
+  run_hook "$GUARD" "$(python3 -c 'import json,sys; print(json.dumps({"tool_name": sys.argv[1], "cwd": "/tmp", "tool_input": {"file_path": sys.argv[2]}}))' "$3" "$4")"
+  same "$2" "$CODE" "$1"
+}
+write_tool 2 "26 Write into the store" Write "$STORE/x.json"
+write_tool 2 "26b Edit in the store" Edit "$STORE/x.json"
+ln -s "$STORE" "$ROOT/link"
+write_tool 2 "26b2 Write through a symlink" Write "$ROOT/link/x.txt"
+write_tool 0 "26c control: Write elsewhere" Write "$ROOT/elsewhere.json"
+
+echo
+echo "$TOTAL_PASS passed, $TOTAL_FAIL failed"
+[ "$TOTAL_FAIL" -eq 0 ]

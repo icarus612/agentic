@@ -395,7 +395,8 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   loudly instead of silently.
 - Every `PreToolUse`, `PostToolUse` and `Stop` handler in `settings.json`
   carries an explicit `timeout` (seconds): 30 for the quick guards, 60 for
-  `parent-tree-guard.sh`, 120 for `pr-ready-hygiene-guard.sh`, 300 for
+  `parent-tree-guard.sh`, 120 for `pr-ready-hygiene-guard.sh`, 120 for
+  `art-approval-guard.sh` on Bash (30 on the file tools), 300 for
   `smart-lint.sh`, 660 for `smart-test.sh`, 600 for `workflow-diff-check.sh`.
   No handler is `if`-narrowed except `allow-workflow-cleanup.sh`
   (`Bash(git branch:*)`, `Bash(git worktree remove:*)`). The three Bash guards,
@@ -468,6 +469,19 @@ Bash, applying to a **consuming** project, not to `agentic` (except
     subshells and `git -C` are not.
   The installed copies under `~/.claude/hooks/` change only when
   `agent-agnostic/hooks/sync-install.sh` is run after merge.
+- `art-approval-guard.sh` (`PreToolUse` on Bash, and on the file-write tools to protect the store) and
+  `art-approval-record.sh` (`PostToolUse` on `AskUserQuestion`, main session only) back the
+  `no-unrequested-art` rule. The guard blocks a commit, push, `gh pr create` or `gh pr ready` that
+  carries a new or changed image the user has not approved. On a commit it checks the staged images;
+  on a push or PR call it checks every image added or modified since the merge base with
+  `origin/<base>`. Deletions, renames, copies and any file version already in `origin/<base>`
+  history pass. The recorder stores the sha256 of each file in `~/.claude/art-approvals/` only when
+  the answer to a tagged question is exactly `Approve art`; an approval covers those bytes only and
+  does not expire. If `origin/<base>` does not resolve, images already in any origin ref pass; with
+  no origin ref at all, the branch is compared with the local base branch. The first push of the
+  base branch itself still needs approval for every image. The guard fails closed, and it also
+  blocks a command that writes an image and commits it, or runs a script or merge and then pushes:
+  run those as separate commands. Details are in `agent-agnostic/hooks/README.md`.
 - `build-dispatch.md` step 5 runs `git -C <parent> status --porcelain` after each
   lane-child removal; a non-empty result stops the schedule as an unclaimed write.
 - Wired: `workflow-diff-check.sh` (`Stop`, global via `settings.json`;

@@ -44,7 +44,7 @@ agentic/
 ├── AGENTS.md                  # the index (payload)
 ├── agent-agnostic/             # the global layer                (domain: universal)
 │   ├── AGENTS.md
-│   ├── rules/                 #   the always-on set (17)
+│   ├── rules/                 #   the always-on set (18)
 │   ├── skills/                #   the 9 tech-agnostic forks/gates, plus dae (router +
 │   │                          #   workflows.yaml type table + middle files +
 │   │                          #   report-skeleton.md) and orchestrate; plus pixel-art, a
@@ -61,8 +61,9 @@ agentic/
 │                              #   contract-tester.md, committee.md
 ├── agent-specific/            # bound to ONE agent tool
 │   ├── claude/                #   settings.json — versioned source of ~/.claude/settings.json
-│   │   ├── hooks/             #   Claude-only: claude-install-drift.sh, confirm-check.sh,
-│   │   │                      #   confirm-record.sh, lane-bind-on-launch.sh, prose-question-guard.sh
+│   │   ├── hooks/             #   Claude-only: art-approval-guard.sh, art-approval-record.sh,
+│   │   │                      #   claude-install-drift.sh, confirm-check.sh, confirm-record.sh,
+│   │   │                      #   lane-bind-on-launch.sh, prose-question-guard.sh
 │   │   └── rules/             #   claude-runtime.md (translation file)
 │   └── antigravity/           #   hooks.json, hooks/ (agy-*.sh and its own confirm-check.sh),
 │                              #   rules/ (antigravity-runtime.md), skills/ — see antigravity-port.md
@@ -74,7 +75,7 @@ agentic/
 │       └── skills/
 ├── .github/                   # publish-docs.yml — canonical; post-merge docs→Confluence publish (no-op here)
 ├── scripts/                   # publish-docs.yml — SYMLINK into .github/workflows/, not the reverse (see README.md)
-├── tests/                     # contract tests (87 `*.test.sh` files), plus `run-isolated.sh`, the sealed runner
+├── tests/                     # contract tests (88 `*.test.sh` files), plus `run-isolated.sh`, the sealed runner
 └── docs/                      # meta-docs about the repo (this tree)
 ```
 
@@ -185,9 +186,9 @@ off to" or "is composed with."
   that no-ops in this repo, since this repo configures no publish target;
   it ships as a working, copyable reference for consuming projects. Still
   no build system, license, `CONTRIBUTING.md`, or `CHANGELOG`. `tests/`
-  holds 87 contract-test files (plain Bash) — no test framework. The one runner is
-  `tests/run-isolated.sh`, a sealed runner for the 14 files the live shell guard
-  refuses to run plainly (see [`antigravity-port.md`](antigravity-port.md)).
+  holds 88 contract-test files (plain Bash) — no test framework. The one runner is
+  `tests/run-isolated.sh`, a sealed runner for the 15 files the live shell guard
+  refuses to run plainly (`art-approval-guard.test.sh` also because its fake payloads contain the PR ready command; see [`antigravity-port.md`](antigravity-port.md)).
 
 ## Wizard-only questions and Caveman
 

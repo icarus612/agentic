@@ -9,6 +9,27 @@ deleted as cleanup.
 Each entry follows the same shape: the limitation, where it's visible in the source, and its
 status (parked with a pointer / no plan / fixed and awaiting removal).
 
+## `art-approval-guard.sh`: known gaps
+
+**Limitation.** The guard checks image files that a git commit, push, `gh pr create` or `gh pr ready` carries. It does not see:
+- An image under another extension, or an image embedded in another file (a base64 data URI, a zip, a font).
+- An upload through the GitHub API or an MCP tool, which skips git.
+- A push run inside a script. It is caught later, at PR creation or the ready flip.
+- A git alias.
+- A git command held in a variable, or run from inside a python one-liner, is not seen at commit time. The later push or PR check still catches the image.
+- An agent that rewrites the `origin/<base>` refs or the `CLAUDE_BASE_BRANCH` setting, or builds the approval store path in pieces.
+
+Three more gaps are in the design:
+- The approval hashes the file at the moment the user answers, so the file can change between showing it and the answer.
+- An image added and later removed stays in branch history, because only the net diff is checked.
+- Git calls can be slow on very large repos: the full-history listing runs whenever an image is in the diff.
+
+Decision of 12-16-26: a script or merge followed by a push in one command stays refused, even in a repo with no images. Claude runs them as two commands. The user's own terminal is not affected.
+
+**Source.** `agent-specific/claude/hooks/art-approval-guard.sh`, `agent-specific/claude/hooks/art-approval-record.sh`. Behaviour is described in `pipeline.md` and `agent-agnostic/hooks/README.md`.
+
+**Status.** No plan. The hooks are unwired on Antigravity (see `antigravity-known-items.md`).
+
 ## Base-sync docs conflict exception: what it still lets through
 
 **Limitation.** Since `base-sync-docs-conflicts-12-16-26`, a lane may write a docs file git lists as in conflict while a merge of the run's real base is running (see [`pipeline.md`](pipeline.md)). The checks around it have these gaps:
@@ -24,6 +45,10 @@ status (parked with a pointer / no plan / fixed and awaiting removal).
 **Source.** `agent-agnostic/hooks/dae-run-detect.sh`, `scope-writes.sh`, `parent-tree-guard.sh`; `project-plans/base-sync-docs-conflicts-12-16-26/code-review.md`.
 
 **Status.** No plan. At the plan gate the user was told about, and authorized, only the first two gaps (forged git state, and a shell write by another role). The other five came from later tests and the two `review-code` rounds; none was blocking.
+
+## Two pre-plan files with no builder exit report on `art-approval-guard`: `719a013`
+
+**Limitation.** `agent-agnostic/skills/pixel-art/SKILL.md` and `tests/pixel-art-skill.test.sh` have no exit-report claim, so `verify-run-scope.sh` flags them on this branch. Both come from commit `719a013`, written before any builder lane existed in this run. They were read in the PR review stage: they point the skill at the `no-unrequested-art` rule and update its header test. No claim is manufactured, for the reason the entry below gives. After the squash merge this has no effect.
 
 ## Two pre-plan files with no builder exit report: `57d2a3e`
 

@@ -41,7 +41,7 @@ check_lacks() {
   if has "$SKILL" "$2"; then bad "$1 (present: $2)"; else ok "$1"; fi
 }
 
-WANT_FM=$'---\nname: pixel-art\ndescription: Make pixel art (still or animated) at 16x16, 32x32, or 64x64 with a hard cap on base colors and a role-structured palette (primary, secondary, tertiary, a contrasting accent for each, neutrals, optional aux). Invoke as /pixel-art, or when asked for pixel art, a sprite, a sprite animation, or 16/32/64 px art. Draw a sprite file by hand or pixelate a supplied image. Not part of the dae workflow.\ndomain: universal\nrules: [verify-dont-assume, model-policy, spec-format]\nmodel: sonnet\nmodel-fallback: [gemini-pro]\n---'
+WANT_FM=$'---\nname: pixel-art\ndescription: Make pixel art (still or animated) at 16x16, 32x32, or 64x64 with a hard cap on base colors and a role-structured palette (primary, secondary, tertiary, a contrasting accent for each, neutrals, optional aux). Invoke as /pixel-art, or when asked for pixel art, a sprite, a sprite animation, or 16/32/64 px art. Draw a sprite file by hand or pixelate a supplied image. Not part of the dae workflow.\ndomain: universal\nrules: [verify-dont-assume, model-policy, spec-format, no-unrequested-art]\nmodel: sonnet\nmodel-fallback: [gemini-pro]\n---'
 
 frontmatter_ok() { [ "$(sed -n 1,8p "$1")" = "$WANT_FM" ]; }
 

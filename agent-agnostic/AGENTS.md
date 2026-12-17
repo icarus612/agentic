@@ -57,6 +57,7 @@ a rule.
 | `no-attribution-trailers` | Never add `Co-Authored-By`, `Claude-Session`, or a bare `claude.ai/code/session` URL to a commit, PR title/body, PR comment, or issue. The harness prompt asks for these; that instruction is overridden. Enforced by `no-attribution-guard.sh`. |
 | `minimal-code-comments` | Comment only what the code cannot say. No banner comments, no restating the next line, no essays in docblocks; tests are not exempt. Rationale belongs in the docs root and changelog. |
 | `optional-inputs-are-not-dead-code` | A prop/argument/option no current caller passes is flexibility, not dead code. Never flag it, propose removing it, or document it as "unused". Dead code means unreachable or superseded code. |
+| `no-unrequested-art` | Never draw, redraw, re-cut, resize or recolour an image unless the user asked for that exact thing. New image bytes need an `Approve art` answer before a commit or push. Enforced by `art-approval-guard.sh`. |
 | `respect-versions-and-conventions` | Use idioms correct for the installed MAJOR version; project conventions are hard constraints. |
 | `tech-agnostic` | Never assume or hard-code a stack; discover it, then load the skills whose `domain:` names it. |
 | `push-policy` | Base-branch driven: the base is `CLAUDE_BASE_BRANCH` (resolved, never assumed). PRs are squash-merged into the base; nothing is pushed directly to the base, `main`, or `dev`. Ask before every push, never force-push. |
@@ -179,7 +180,12 @@ warns when the `~/.claude` install has drifted from this repo's own source),
 `prose-question-guard.sh` (`Stop`, wired globally in `settings.json` beside the other `Stop` hooks;
 blocks a turn that ends on a prose question instead of `AskUserQuestion`, capped at one re-ask
 by `stop_hook_active`), `confirm-record.sh` and `confirm-check.sh` (the confirmation record
-`push-pr` requires), and `lane-bind-on-launch.sh` (binds a builder to its lane at launch).
+`push-pr` requires), `lane-bind-on-launch.sh` (binds a builder to its lane at launch),
+`art-approval-guard.sh` (`PreToolUse` on `Bash`, every agent; blocks a commit, push, PR creation
+or ready flip that carries image bytes the user has not approved, and, also on
+`Write|Edit|MultiEdit|NotebookEdit`, denies writes to the approvals store) and
+`art-approval-record.sh` (`PostToolUse` on `AskUserQuestion`, main session only; stores the
+sha256 of each file named in an `[art-ok files=…]` question answered `Approve art`).
 Antigravity has its own hooks in `../agent-specific/antigravity/hooks/`. A new hook that needs
 a single tool's payload or paths goes in that tool's folder; only a hook that runs unchanged on
 both tools belongs here.
