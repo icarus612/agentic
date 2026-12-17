@@ -2,12 +2,12 @@
 
 ### Ask of record
 
-**12-17-26** — copied verbatim from the ask file `/tmp/claude-1000/s/129939913487/scratchpad/ask-hygiene-banner-redacted.md`:
+**12-17-26** — copied verbatim from the redacted ask file:
 
 ```text
 # Ask of record: hygiene-banner-context-lines (12-17-26)
 
-Redaction note: the user chose on 12-17-26 to remove three private details from this public record: the reporting project's name, its PR number, and local folder paths. Each is replaced by a bracketed placeholder; everything else is verbatim.
+Redaction note: the user chose on 12-17-26 to remove three private details from this public record: the reporting project's name, its PR number, and local folder paths. On 12-17-26 the user also chose to remove that project's source file paths and its function names. Each is replaced by a bracketed placeholder; everything else is verbatim.
 
 ## The user's approval (question wizard, verbatim apart from the placeholders)
 
@@ -20,9 +20,9 @@ Answer: "Start the fix now (Recommended)"
 Bug report for check-diff-hygiene.sh: its COMMENT BANNER rule gives a false positive, because unchanged context lines do not break a comment run. It blocked `push-pr --stage finalize` for [another project's PR], which is still a draft. The user asked me to send this to you.
 
 Output:
-    COMMENT BANNER in services/api/internal/security/form_token.go: 5 consecutive added comment lines (limit 2) near added-line 3
+    COMMENT BANNER in [a Go source file]: 5 consecutive added comment lines (limit 2) near added-line 3
 
-Cause: `git diff dev...HEAD` detects a rename from the deleted apps/subscribe-api/internal/security/form_token.go. Against the old file, the new one adds six one-line godoc comments (FormTokenPurpose, FormTokenClaims, FormTokenSigner, NewFormTokenSigner, NewFormTokenSignerWithClock, Mint), each above its own symbol with unchanged code between them, all in one hunk. In the comments scan (the `added[cur]` loop), only `+`/`-` lines and `@@` breaks are kept. Context lines starting with a space are dropped, so the separate comments join into one run. I replayed the parser on that file and it yields `"fmt"` followed by the six godoc lines back to back.
+Cause: `git diff dev...HEAD` detects a rename from the deleted [its old path]. Against the old file, the new one adds six one-line godoc comments ([six exported symbols]), each above its own symbol with unchanged code between them, all in one hunk. In the comments scan (the `added[cur]` loop), only `+`/`-` lines and `@@` breaks are kept. Context lines starting with a space are dropped, so the separate comments join into one run. I replayed the parser on that file and it yields `"fmt"` followed by the six godoc lines back to back.
 
 Likely fix: treat a context line inside a file section as a run break, the same way `@@` is. Add a test with two one-line comments separated by an unchanged line in one hunk.
 
@@ -35,6 +35,8 @@ Repro: [a local worktree of that project], command `~/.claude/hooks/check-diff-h
 - Private details in the public record: "Remove them (Recommended)"
 - Plan: "approve"
 ```
+
+**12-17-26 — appended, PR gate, answer to "replace the temp file path, the other project's source file paths and its function names in the public record with neutral placeholders?"** — "Replace all of them (Recommended)"
 
 ## Specs
 
@@ -52,3 +54,4 @@ Repro: [a local worktree of that project], command `~/.claude/hooks/check-diff-h
 | Date | Change | Result |
 |------|--------|--------|
 | 12-17-26 | Record: 1.1 and 1.2 shipped; S1-S6 set met | check-diff-hygiene.test.sh 52/0 @ b2e468e; old hook fails cases 23-25; cases 1-22 pass |
+| 12-17-26 | Ask of record redacted further after PR review round 1, by the user's answer "Replace all of them (Recommended)": temp file path, the other project's source file paths and its six function names replaced with placeholders; redaction note extended | No spec row changed |
