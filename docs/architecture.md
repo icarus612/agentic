@@ -75,7 +75,7 @@ agentic/
 │       └── skills/
 ├── .github/                   # publish-docs.yml — canonical; post-merge docs→Confluence publish (no-op here)
 ├── scripts/                   # publish-docs.yml — SYMLINK into .github/workflows/, not the reverse (see README.md)
-├── tests/                     # contract tests (82 `*.test.sh` files), plus `run-isolated.sh`, the sealed runner
+├── tests/                     # contract tests (87 `*.test.sh` files), plus `run-isolated.sh`, the sealed runner
 └── docs/                      # meta-docs about the repo (this tree)
 ```
 
@@ -186,8 +186,8 @@ off to" or "is composed with."
   that no-ops in this repo, since this repo configures no publish target;
   it ships as a working, copyable reference for consuming projects. Still
   no build system, license, `CONTRIBUTING.md`, or `CHANGELOG`. `tests/`
-  holds 82 contract-test files (plain Bash) — no test framework. The one runner is
-  `tests/run-isolated.sh`, a sealed runner for the 13 files the live shell guard
+  holds 87 contract-test files (plain Bash) — no test framework. The one runner is
+  `tests/run-isolated.sh`, a sealed runner for the 14 files the live shell guard
   refuses to run plainly (see [`antigravity-port.md`](antigravity-port.md)).
 
 ## Wizard-only questions and Caveman

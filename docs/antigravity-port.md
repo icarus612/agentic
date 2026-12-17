@@ -45,7 +45,7 @@ These five hooks moved from `agent-agnostic/hooks/` to `agent-specific/claude/ho
 
 ## Sealed test runner
 
-Thirteen test files cannot run plainly, because the live shell guard refuses text that names a run file. `tests/run-isolated.sh --sha256 <hash> <test-file>` runs one of them in a box built with `bwrap`. The runner refuses to start if its own SHA-256 is not the one given. The user approved the hash `f7b3d685394afc5daf0e91feb80cf5f80cb2c2791f8fe2bcd228385580134eae` on 12-16-26.
+Fourteen test files cannot run plainly, because the live shell guard refuses text that names a run file. `tests/run-isolated.sh --sha256 <hash> <test-file>` runs one of them in a box built with `bwrap`. The runner refuses to start if its own SHA-256 is not the one given. The user approved the hash `f7b3d685394afc5daf0e91feb80cf5f80cb2c2791f8fe2bcd228385580134eae` on 12-16-26.
 
 What the box does:
 

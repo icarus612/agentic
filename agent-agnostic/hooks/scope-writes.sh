@@ -190,9 +190,13 @@ case "$role" in
     docs_root=$(resolve_root_dir CLAUDE_DOCS_DIR /docs "$marked" --expect path)
     plans_root="${plans_root%/}"
     docs_root="${docs_root%/}"
+    if [[ "$path" == "$docs_root"/* ]] && { [ "$agent_type" = "builder" ] || [ "$agent_type" = "coder" ]; } \
+       && dae_merge_conflict_path "$marked" "$path"; then
+      exit 0
+    fi
     if [ "$path" = "$plans_root" ] || [[ "$path" == "$plans_root"/* ]] || \
        [ "$path" = "$docs_root" ] || [[ "$path" == "$docs_root"/* ]]; then
-      echo "scope-writes: DENIED — $tool to '$path' is inside a builder's excluded roots (this is the builder write-scope guard). Denied roots: '$plans_root', '$docs_root'. A lane builds product code only; plans/docs changes belong to the planner/orchestrator, not a lane — report the scope gap instead of working around it." >&2
+      echo "scope-writes: DENIED — $tool to '$path' is inside a builder's excluded roots (this is the builder write-scope guard). Denied roots: '$plans_root', '$docs_root'. A lane builds product code only; plans/docs changes belong to the planner/orchestrator, not a lane — report the scope gap instead of working around it. Exception: a docs file git lists as in conflict during a base merge may be written by a builder or coder until the merge commit." >&2
       exit 2
     fi
     exit 0

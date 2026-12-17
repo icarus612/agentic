@@ -172,6 +172,9 @@ Sourced helper, not wired and not executable on its own. A dae run is a linked w
 - `dae_workflows_dir <main-root>` resolves `CLAUDE_WORKFLOWS_DIR` through `resolve-config.sh` (default `.workflows`) to an absolute path.
 - `dae_worktree_kind <dir>` prints `lane` or `parent` for such a worktree; returns non-zero otherwise.
 - `dae_main_marker <dir>` succeeds when `<dir>` is a main checkout (git dir equals common dir) holding `.artifacts/progress-log.md`.
+- `dae_base_merge_running <lane-root>` succeeds only while an unfinished merge in the lane has a single `MERGE_HEAD` commit contained in `origin/<base>` (base from the parent run's progress-log header, else the main checkout's config). Any failure means no.
+- `dae_merge_conflict_path <lane-root> <abs-path>` succeeds when a base merge is running and git lists the path as in conflict (unmerged or resolved but not yet committed). `scope-writes.sh` lets a `builder` or `coder` write such a docs file until the merge commit.
+- `dae_merge_untouched_path <lane-root> <abs-path>` succeeds when a base merge is running and the tracked path still equals `AUTO_MERGE` in both index and working tree, or when the merge deleted the path (gone from the index, `AUTO_MERGE` and disk). `parent-tree-guard.sh` uses it, and the conflict check, to not blame the lane for files the merge brought in.
 
 ### `statusline.py`
 Shared CLI footer script for Claude Code (`statusLine` in `settings.json`) and Antigravity CLI (`/statusline ~/.gemini/config/hooks/statusline.py`). Renders model, branch/dir, context usage, and 5-hour / 1-week quota levels (reading Claude's native `rate_limits` from `stdin` and asynchronously caching `agy usage --json` for Antigravity). Details: [`docs/statusline.md`](../../docs/statusline.md).
