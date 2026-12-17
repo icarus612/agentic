@@ -477,9 +477,11 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   `origin/<base>`. Deletions, renames, copies and any file version already in `origin/<base>`
   history pass. The recorder stores the sha256 of each file in `~/.claude/art-approvals/` only when
   the answer to a tagged question is exactly `Approve art`; an approval covers those bytes only and
-  does not expire. The guard fails closed, and it also blocks a command that writes an image and
-  commits it, or runs a script or merge and then pushes: run those as separate commands. Details are
-  in `agent-agnostic/hooks/README.md`.
+  does not expire. If `origin/<base>` does not resolve, images already in any origin ref pass; with
+  no origin ref at all, the branch is compared with the local base branch. The first push of the
+  base branch itself still needs approval for every image. The guard fails closed, and it also
+  blocks a command that writes an image and commits it, or runs a script or merge and then pushes:
+  run those as separate commands. Details are in `agent-agnostic/hooks/README.md`.
 - `build-dispatch.md` step 5 runs `git -C <parent> status --porcelain` after each
   lane-child removal; a non-empty result stops the schedule as an unclaimed write.
 - Wired: `workflow-diff-check.sh` (`Stop`, global via `settings.json`;
