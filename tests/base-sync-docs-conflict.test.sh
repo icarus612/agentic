@@ -43,7 +43,8 @@ finish() {
 g() { git -c user.name=t -c user.email=t@example.com "$@"; }
 
 # mk_fx: main checkout M, parent P (feature/run), lane L (feature/run-l1). Knobs via env:
-# BASE_NAME, HDR (header base or "none"), DOCS_CONFLICT, PLANS_CONFLICT, NO_ORIGIN_REF.
+# BASE_NAME, HDR (header base or "none"), DOCS_CONFLICT, PLANS_CONFLICT, NO_ORIGIN_REF,
+# INCOMING_DEL (main deletes docs/gone.md, project-plans/gone-plan.md; renames proposals/x.md).
 mk_fx() {
   local base="${BASE_NAME:-main}" hdr="${HDR:-${BASE_NAME:-main}}" dc="${DOCS_CONFLICT:-1}" pc="${PLANS_CONFLICT:-0}"
   M=$(mktemp -d -p "$SCRATCH")
@@ -58,6 +59,12 @@ mk_fx() {
   printf 's1\ns2\ns3\n' >"$M/docs/second.md"
   printf 'p1\np2\n' >"$M/project-plans/plans-conflict.md"
   printf 'x\n' >"$M/src/app.js"
+  if [ -n "${INCOMING_DEL:-}" ]; then
+    mkdir -p "$M/project-plans/proposals"
+    printf 'g1\ng2\n' >"$M/docs/gone.md"
+    printf 'gp1\ngp2\n' >"$M/project-plans/gone-plan.md"
+    printf 'x1\nx2\nx3\nx4\n' >"$M/project-plans/proposals/x.md"
+  fi
   g -C "$M" add .gitignore docs project-plans src
   g -C "$M" commit -q -m init
   INIT=$(g -C "$M" rev-parse HEAD)
@@ -91,6 +98,10 @@ mk_fx() {
   mkdir -p "$M/project-plans/completed"
   printf 'plan\n' >"$M/project-plans/completed/new-plan.md"
   printf 'p1 main\np2\n' >"$M/project-plans/plans-conflict.md"
+  if [ -n "${INCOMING_DEL:-}" ]; then
+    g -C "$M" rm -q -f docs/gone.md project-plans/gone-plan.md
+    g -C "$M" mv project-plans/proposals/x.md project-plans/completed/x.md
+  fi
   g -C "$M" add docs project-plans
   g -C "$M" commit -q -m main-side
   [ "$base" != main ] && g -C "$M" checkout -q main
@@ -356,6 +367,32 @@ do_merge main
 control "docs/changelog" docs/changelog
 sw_deny "[GREEN] missing origin/<base> ref opens nothing" builder "$(CL)"
 ptg_flag "[GREEN] missing origin/<base> ref: parent-tree-guard still flags" builder docs/changelog
+
+echo "== incoming deletions and renames =="
+INCOMING_DEL=1 mk_fx
+do_merge origin/main
+control "docs/changelog" docs/changelog
+ptg_clean "[RED] parent-tree-guard clean with incoming deletes of untouched files" builder
+ptg_absent "[RED] parent-tree-guard does not name incoming deleted docs file" builder docs/gone.md
+ptg_absent "[RED] parent-tree-guard does not name incoming deleted plans file" builder project-plans/gone-plan.md
+ptg_absent "[RED] parent-tree-guard does not name incoming renamed plans file (old path)" builder project-plans/proposals/x.md
+ptg_absent "[RED] parent-tree-guard does not name incoming renamed plans file (new path)" builder project-plans/completed/x.md
+ptg_clean "[RED] parent-tree-guard clean with incoming rename of a plans file" builder
+
+echo "== builder deletes or recreates during the merge =="
+INCOMING_DEL=1 mk_fx
+do_merge origin/main
+control "docs/changelog" docs/changelog
+g -C "$L" rm -q -f docs/untouched.md
+ptg_flag "[GREEN] parent-tree-guard flags builder git rm of untouched docs file" builder docs/untouched.md
+
+INCOMING_DEL=1 mk_fx
+do_merge origin/main
+control "docs/changelog" docs/changelog
+printf 'g1\ng2\n' >"$L/docs/gone.md"
+ptg_flag "[GREEN] parent-tree-guard flags recreated untracked docs file main deleted" builder docs/gone.md
+g -C "$L" add docs/gone.md
+ptg_flag "[GREEN] parent-tree-guard flags recreated staged docs file main deleted" builder docs/gone.md
 
 echo "== Antigravity adapter, registered builder =="
 AGY_N=0

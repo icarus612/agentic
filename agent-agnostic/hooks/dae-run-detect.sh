@@ -107,14 +107,21 @@ dae_merge_conflict_path() {
   return 1
 }
 
-# dae_merge_untouched_path <lane-root> <abs-path>: running base merge, tracked path whose index
-# and working tree both still equal AUTO_MERGE.
+# dae_merge_untouched_path <lane-root> <abs-path>: running base merge, path whose index and working
+# tree both still equal AUTO_MERGE, or one the merge deleted (gone from index, AUTO_MERGE and disk).
 dae_merge_untouched_path() {
-  local lane="$1" rel
+  local lane="$1" rel listed
   dae_base_merge_running "$lane" || return 1
   rel=$(_dae_lane_rel "$lane" "$2") || return 1
   git -C "$lane" rev-parse --verify --quiet 'AUTO_MERGE^{tree}' >/dev/null 2>&1 || return 1
-  git -C "$lane" --literal-pathspecs ls-files --error-unmatch -- "$rel" >/dev/null 2>&1 || return 1
+  if ! git -C "$lane" --literal-pathspecs ls-files --error-unmatch -- "$rel" >/dev/null 2>&1; then
+    listed=$(git -C "$lane" --literal-pathspecs ls-files -z -- "$rel" 2>/dev/null) || return 1
+    [ -z "$listed" ] || return 1
+    listed=$(git -C "$lane" --literal-pathspecs ls-tree -z AUTO_MERGE -- "$rel" 2>/dev/null) || return 1
+    [ -z "$listed" ] || return 1
+    [ ! -e "$lane/$rel" ] && [ ! -L "$lane/$rel" ] || return 1
+    return 0
+  fi
   git -C "$lane" --literal-pathspecs diff --quiet AUTO_MERGE -- "$rel" >/dev/null 2>&1 || return 1
   git -C "$lane" --literal-pathspecs diff --cached --quiet AUTO_MERGE -- "$rel" >/dev/null 2>&1 || return 1
   return 0
