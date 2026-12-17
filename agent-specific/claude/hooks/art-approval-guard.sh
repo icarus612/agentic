@@ -273,7 +273,11 @@ def check_tip(repo, ref):
             known_refs = [local]
     start = None
     if base:
-        start = os.fsdecode(repo.git("merge-base", base, tip)).strip()
+        r = repo.try_git("merge-base", base, tip)
+        if r.returncode == 0:
+            start = os.fsdecode(r.stdout).strip()
+        elif r.returncode != 1:
+            raise Fail("git merge-base failed: %s" % os.fsdecode(r.stderr).strip()[:300])
     start = start or repo.empty_tree()
     items = repo.changed(start, tip)
     if items:
