@@ -2337,6 +2337,97 @@ case81() {
 }
 case81
 
+# Baseline cases (a-h): the real resolve-scratch.sh seeds marker + baseline.
+RESOLVE_SCRATCH="$REPO_ROOT/agent-agnostic/hooks/resolve-scratch.sh"
+
+seeded_repo() {
+  local repo home root
+  repo=$(new_scratch)
+  home=$(new_scratch)
+  root=$(new_scratch)
+  git_init_repo "$repo"
+  printf '.artifacts/\n' >"$repo/.gitignore"
+  printf 'one\n' >"$repo/tracked.txt"
+  printf 'two\n' >"$repo/tracked2.txt"
+  commit_all "$repo" "base"
+  mkdir -p "$repo/art"
+  printf 'png-v1\n' >"$repo/art/hero.png"
+  printf 'one changed\n' >"$repo/tracked.txt"
+  ( cd "$repo" && unset CLAUDE_SCRATCH_DIR XDG_CACHE_HOME && HOME="$home" "$RESOLVE_SCRATCH" --slug base --root "$root" ) >/dev/null 2>&1
+  printf '%s' "$repo"
+}
+
+stop_payload() { printf '{"cwd": "%s", "hook_event_name": "Stop"}' "$1"; }
+
+case_baseline_a() {
+  local label="baseline-a: only pre-seed dirt -> Bash and Stop payloads exit 0"
+  local repo; repo=$(seeded_repo)
+  if [ ! -f "$repo/.artifacts/scratch-baseline" ]; then
+    fail "$label" "fixture: baseline not created"; return
+  fi
+  run_guard "$repo"
+  local c1=$CODE e1=$ERR
+  run_guard "$repo" "$(stop_payload "$repo")"
+  if [ "$c1" -eq 0 ] && [ "$CODE" -eq 0 ]; then pass "$label"; else fail "$label" "bash=$c1 [$e1] stop=$CODE [$ERR]"; fi
+}
+case_baseline_a
+
+case_baseline_b() {
+  local label="baseline-b: new untracked file after seed -> exit 2 naming only it"
+  local repo; repo=$(seeded_repo)
+  printf 'x\n' >"$repo/newfile.txt"
+  run_guard "$repo"
+  if [ "$CODE" -eq 2 ] && printf '%s\n' "$ERR" | grep -qF "newfile.txt" \
+    && ! printf '%s\n' "$ERR" | grep -qF "art/hero.png"; then pass "$label"; else fail "$label" "code=$CODE err=[$ERR]"; fi
+}
+case_baseline_b
+
+case_baseline_c() {
+  local label="baseline-c: seeded file edited again -> exit 2 naming it"
+  local repo; repo=$(seeded_repo)
+  printf 'png-v2\n' >"$repo/art/hero.png"
+  run_guard "$repo"
+  if [ "$CODE" -eq 2 ] && printf '%s\n' "$ERR" | grep -qF "art/hero.png"; then pass "$label"; else fail "$label" "code=$CODE err=[$ERR]"; fi
+}
+case_baseline_c
+
+case_baseline_d() {
+  local label="baseline-d: tracked file clean at seed, modified after -> exit 2"
+  local repo; repo=$(seeded_repo)
+  printf 'two changed\n' >"$repo/tracked2.txt"
+  run_guard "$repo"
+  if [ "$CODE" -eq 2 ] && printf '%s\n' "$ERR" | grep -qF "tracked2.txt"; then pass "$label"; else fail "$label" "code=$CODE err=[$ERR]"; fi
+}
+case_baseline_d
+
+case_baseline_e() {
+  local label="baseline-e: baseline newer than marker -> ignored, dirt flagged again"
+  local repo; repo=$(seeded_repo)
+  run_guard "$repo"
+  if [ "$CODE" -ne 0 ]; then fail "$label" "precondition exit 0 failed: code=$CODE err=[$ERR]"; return; fi
+  printf '0 /nonexistent\n' >>"$repo/.artifacts/scratch-baseline"
+  touch -d '@4102444800' "$repo/.artifacts/scratch-baseline"
+  run_guard "$repo"
+  if [ "$CODE" -eq 2 ] && printf '%s\n' "$ERR" | grep -qF "art/hero.png"; then pass "$label"; else fail "$label" "code=$CODE err=[$ERR]"; fi
+}
+case_baseline_e
+
+case_baseline_h() {
+  local label="baseline-h: hand-written marker, no baseline, pre-existing dirt -> exit 2"
+  local repo
+  repo=$(new_scratch)
+  git_init_repo "$repo"
+  printf '.artifacts/\n' >"$repo/.gitignore"
+  printf 'one\n' >"$repo/tracked.txt"
+  commit_all "$repo" "base"
+  mkdir -p "$repo/art" "$repo/.artifacts"
+  printf 'png-v1\n' >"$repo/art/hero.png"
+  printf '# Chat/report scratch marker\n' >"$repo/.artifacts/progress-log.md"
+  run_guard "$repo"
+  if [ "$CODE" -eq 2 ] && printf '%s\n' "$ERR" | grep -qF "art/hero.png"; then pass "$label"; else fail "$label" "code=$CODE err=[$ERR]"; fi
+}
+case_baseline_h
+
 # ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------
