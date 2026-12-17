@@ -277,7 +277,7 @@ report_text=""
 # scan_root <marked> <is-lane> <full|credit> <named: 0|1>   ($role already set)
 scan_root() {
   marked="$1"; is_lane="$2"
-  local mode="$3" named="$4" status line path plen abs in_plans hash
+  local mode="$3" named="$4" status line path plen abs in_plans hash base_merge=""
   local offenders=() ledger_offenders=()
   status=$(git -C "$marked" status --porcelain -uall 2>/dev/null) || return 0
   [ -n "$status" ] || return 0
@@ -330,6 +330,20 @@ scan_root() {
   if role_allows "$abs"; then
     [ "$in_plans" = 1 ] && record_ok "$hash" "$abs"
     continue
+  fi
+  if [ "$is_lane" = 1 ] && [ "${line:0:2}" != '??' ]; then
+    if [ -z "$base_merge" ]; then
+      base_merge=0
+      dae_base_merge_running "$marked" && base_merge=1
+    fi
+    if [ "$base_merge" = 1 ]; then
+      case "$abs" in
+        "$plans_root"/* | "$docs_root"/*) dae_merge_untouched_path "$marked" "$abs" && continue ;;
+      esac
+      case "$abs" in
+        "$docs_root"/*) dae_merge_conflict_path "$marked" "$abs" && continue ;;
+      esac
+    fi
   fi
   [ "$in_plans" = 1 ] && printf 'deny %s %s\n' "$hash" "$abs" >>"$ledger" 2>/dev/null
   offenders+=("$abs")

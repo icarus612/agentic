@@ -134,6 +134,52 @@ else
   pass "dispatch: old parenthetical removed"
 fi
 
+# 2.1 base-sync docs conflicts (section text joined onto one line)
+BSEC="$SCRATCH/base-sync-section.txt"
+sed -n '/^#\{1,6\} .*Base-sync lane/,$p' "$DISPATCH" 2>/dev/null | tr '\n' ' ' >"$BSEC"
+if grep -Eq -e '^#{1,6} Base-sync lane[[:space:]]*$' "$DISPATCH"; then
+  pass "2.1: section heading is exactly 'Base-sync lane'"
+else
+  fail "2.1: section heading is exactly 'Base-sync lane'"
+fi
+hasi "2.1: rule 1 plain git merge origin/<base> in the lane" "$BSEC" 'plain `?git merge origin/<base>`?'
+hasi "2.1: rule 2 docs file changed only if git lists it in conflict" "$BSEC" 'docs.{0,120}(only|solely).{0,120}(in conflict|conflict)|(only|solely).{0,120}in conflict'
+hasi "2.1: rule 2 finished before the merge commit" "$BSEC" 'before the merge commit'
+hasi "2.1: rule 2 guards close again at the merge commit" "$BSEC" 'guards?.{0,80}clos'
+hasi "2.1: rule 3 exit report lists every file the lane adds to the parent" "$BSEC" 'every file the lane adds to the parent'
+hasi "2.1: rule 3 incoming files and conflict resolutions identified" "$BSEC" 'incoming.{0,200}conflict resolution|conflict resolution.{0,200}incoming'
+hasi "2.1: rule 3 race variant unchanged" "$BSEC" 'race variant.{0,80}unchanged|unchanged.{0,80}race'
+hasi "2.1: rule 4 wrong docs line in non-conflict file stays blocked" "$BSEC" 'not in conflict.{0,200}blocked|blocked.{0,200}not in conflict'
+hasi "2.1: rule 4 lane names it in its exit report" "$BSEC" '(names?|lists?|reports?|flags?).{0,60}exit report'
+hasi "2.1: rule 5 orchestrator sends documenter to parent worktree" "$BSEC" 'documenter.{0,200}parent worktree|parent worktree.{0,200}documenter'
+hasi "2.1: rule 5 after merge-back, before integration gates" "$BSEC" 'merge-back.{0,200}integration gates?|integration gates?.{0,200}merge-back'
+hasi "2.1: rule 5 committed as a record commit" "$BSEC" 'record commit'
+hasi "2.1: rule 6 race path commit invalidates the passed review" "$BSEC" 'invalidat.{0,80}(passed|passing)? ?review|review.{0,80}invalidat'
+hasi "2.1: rule 6 take the full path instead" "$BSEC" 'full path'
+
+# Old-name search: grep exit 0 = found, 1 = none, 2 = error.
+grep -rq -e 'Base-sync lane' "$A"
+ctrl_rc=$?
+if [ "$ctrl_rc" -eq 0 ]; then
+  pass "2.1: control: search under agent-agnostic can hit 'Base-sync lane'"
+else
+  fail "2.1: control: search under agent-agnostic can hit 'Base-sync lane' (rc=$ctrl_rc)"
+fi
+grep -rq -e 'Base-sync lane — race variant' "$A"
+old_rc=$?
+if [ "$old_rc" -eq 1 ]; then
+  pass "2.1: old name 'Base-sync lane — race variant' appears nowhere under agent-agnostic"
+else
+  fail "2.1: old name 'Base-sync lane — race variant' appears nowhere under agent-agnostic (rc=$old_rc)"
+fi
+
+dae_bullet=$(grep -Ei -e 'base sync' "$DAE" | grep -e 'Base-sync lane' | grep -v -e 'race variant')
+if [ -n "$dae_bullet" ]; then
+  pass "2.1: SKILL.md Base sync bullet points to the 'Base-sync lane' section"
+else
+  fail "2.1: SKILL.md Base sync bullet points to the 'Base-sync lane' section"
+fi
+
 # P3 build.md
 has  "build: names test-scope" "$BUILD" 'test-scope'
 has  "build: integration pass uses merge-base" "$BUILD" 'merge-base'
