@@ -9,6 +9,22 @@ deleted as cleanup.
 Each entry follows the same shape: the limitation, where it's visible in the source, and its
 status (parked with a pointer / no plan / fixed and awaiting removal).
 
+## Base-sync docs conflict exception: what it still lets through
+
+**Limitation.** Since `base-sync-docs-conflicts-12-16-26`, a lane may write a docs file git lists as in conflict while a merge of the run's real base is running (see [`pipeline.md`](pipeline.md)). The checks around it have these gaps:
+
+- **Forged git state opens any docs file (new).** A clean `git merge --no-commit origin/<base>` gives a real `MERGE_HEAD` whenever lane and base have diverged. `git update-index --index-info` can then add a conflict entry for any docs file, and both guards accept it. The Write tool can also reach the lane's git folder (`MERGE_HEAD`, `AUTO_MERGE`). It gives no new power: one shell command that writes and commits a docs file already passes both guards today. `verify-scope.sh` (`UNREPORTED:`) and the review gates catch it.
+- **A shell write by another role is not flagged (new).** During the merge, a shell command from any role at the lane root can change the one conflict file, and `parent-tree-guard.sh` will not flag it. `scope-writes.sh` still refuses the Edit and Write tools to every role except `builder` and `coder`.
+- **An incoming file put back to the lane's old content shows no git status (already there).** `parent-tree-guard.sh` cannot see it. The PR diff review is what shows it.
+- **A link under docs pointing at a product file is not flagged in a lane (already there).** `parent-tree-guard.sh` judges a staged link by its target.
+- **An escaped-looking name can pass (new, very narrow).** If the repo already holds a docs file whose real name looks like git's escaped form, a new staged file with the matching special character can pass during a base merge.
+- **A quoted name is still flagged (safe side, new).** An incoming file with a tab, quote or backslash in its name is still flagged during the merge. The lane reports it; the `documenter` or the user handles it.
+- **A file name containing ` -> ` is misread (already there).** `parent-tree-guard.sh` reads it as a rename.
+
+**Source.** `agent-agnostic/hooks/dae-run-detect.sh`, `scope-writes.sh`, `parent-tree-guard.sh`; `project-plans/base-sync-docs-conflicts-12-16-26/code-review.md`.
+
+**Status.** No plan. At the plan gate the user was told about, and authorized, only the first two gaps (forged git state, and a shell write by another role). The other five came from later tests and the two `review-code` rounds; none was blocking.
+
 ## Two pre-plan files with no builder exit report: `57d2a3e`
 
 **Limitation.** `tests/report-middle-contract.test.sh` and `tool-based/confluence/AGENTS.md` carry

@@ -15,15 +15,15 @@
 ## Phase syllabus
 
 - [ ] Phase 1: Guards
-  - [ ] 1.1: Failing contract tests with a real conflicting merge
-  - [ ] 1.2: `scope-writes.sh` allows a conflicted docs file during a base merge (after: 1.1)
-  - [ ] 1.3: `parent-tree-guard.sh` agrees in every step of that merge (after: 1.2)
+  - [x] 1.1: Failing contract tests with a real conflicting merge
+  - [x] 1.2: `scope-writes.sh` allows a conflicted docs file during a base merge (after: 1.1)
+  - [x] 1.3: `parent-tree-guard.sh` agrees in every step of that merge (after: 1.2)
 - [ ] Phase 2: Instructions
-  - [ ] 2.1: Base-sync wording in `dae/SKILL.md` and `build-dispatch.md`
+  - [x] 2.1: Base-sync wording in `dae/SKILL.md` and `build-dispatch.md`
 - [ ] Phase 3: Verify
-  - [ ] 3.1: Affected-only verification (after: 1.3, 2.1)
+  - [x] 3.1: Affected-only verification (after: 1.3, 2.1)
 - [ ] Phase 4: Record
-  - [ ] 4.1: Docs pages and changelog (after: 3.1)
+  - [x] 4.1: Docs pages and changelog (after: 3.1)
 
 One lane. 1.1 to 1.3 depend on each other, and 2.1 is too small to be worth a second lane.
 
