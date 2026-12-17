@@ -244,7 +244,9 @@ def cd_target(command, cwd):
 
 
 def resolve_identity(conv_id, tool_input, cwd):
-    file_path = as_str(tool_input.get("file_path"))
+    file_path = os.path.expanduser(as_str(tool_input.get("file_path")))
+    if file_path and not os.path.isabs(file_path):
+        file_path = os.path.join(cwd, file_path) if cwd else ""
     agent_type = ""
     run_dir = ""
     try:
@@ -311,17 +313,19 @@ def main():
     tool_input = normalize_args(raw_args)
 
     ws_paths = data.get("workspacePaths") if isinstance(data.get("workspacePaths"), list) else []
-    cwd = as_str(data.get("cwd")) or as_str(ws_paths[0] if ws_paths else "") or os.getcwd()
+    payload_cwd = as_str(data.get("cwd")) or as_str(ws_paths[0] if ws_paths else "")
+    cwd = payload_cwd or os.getcwd()
     if claude_tool in ("run_command", "Bash"):
         override = tool_input.get("Cwd")
         if isinstance(override, str) and override:
             cwd = os.path.abspath(os.path.join(cwd, override))
+            payload_cwd = cwd if payload_cwd else ""
     conv_id = as_str(data.get("conversationId"))
     root_id = data.get("rootConversationId")
     is_worker = isinstance(root_id, str) and bool(root_id) and root_id != conv_id
     transcript_path = as_str(data.get("transcriptPath"))
 
-    run_dir, agent_type = resolve_identity(conv_id, tool_input, cwd)
+    run_dir, agent_type = resolve_identity(conv_id, tool_input, payload_cwd)
     try:
         record_session(
             conv_id, transcript_path, cwd, run_dir,
