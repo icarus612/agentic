@@ -340,6 +340,13 @@ W=$(new_repo)
 art "$W/art/new.png"
 git -C "$W" add art/new.png
 commit "$W"
+git -C "$W" rev-parse --verify -q origin/main >/dev/null 2>&1
+OM=$?
+git -C "$W" rev-parse --verify -q main >/dev/null 2>&1
+LM=$?
+git -C "$W" merge-base origin/main HEAD >/dev/null 2>&1
+MB=$?
+same "30a control: origin/main and local main resolve, merge-base exists" "$OM/$LM/$MB" "0/0/0"
 blocks "30 origin/main resolves: a new image still blocks" "$W" 'git push origin feature/x' "new.png"
 git -C "$W" rm -q art/new.png
 commit "$W"
@@ -349,6 +356,10 @@ W=$(new_repo)
 echo more >>"$W/note.txt"
 git -C "$W" commit -qam text
 git -C "$W" checkout -q --detach
+git -C "$W" rev-parse --verify -q main >/dev/null 2>&1
+LM=$?
+git -C "$W" rev-parse --verify -q origin/main >/dev/null 2>&1
+same "31a control: main and origin/main resolve while detached" "$LM/$?" "0/0"
 passes "31 detached HEAD push with no images passes" "$W" 'git push'
 
 D=$(mktemp -d -p "$ROOT")
@@ -367,6 +378,12 @@ git -C "$W" add art
 commit "$W" mine
 git -C "$W" remote add origin "$D/origin.git"
 git -C "$W" fetch -q origin 2>/dev/null
+git -C "$W" branch -q main origin/main
+git -C "$W" merge-base origin/main HEAD >/dev/null 2>&1
+MB=$?
+git -C "$W" rev-parse --verify -q main >/dev/null 2>&1
+MAIN=$?
+same "32a control: local main resolves and merge-base exits 1" "$MAIN/$MB" "0/1"
 passes "32 unrelated histories: bytes on origin/main pass on push" "$W" 'git push origin feature/x'
 art "$W/art/new.png"
 git -C "$W" add art/new.png
