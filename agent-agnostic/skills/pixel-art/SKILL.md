@@ -1,6 +1,6 @@
 ---
 name: pixel-art
-description: Make pixel art (still or animated) at 16x16, 32x32, or 64x64 with a hard cap on base colors and a role-structured palette (primary, secondary, tertiary, a contrasting accent for each, neutrals, optional aux). Invoke as /pixel-art, or when asked for pixel art, a sprite, a sprite animation, or 16/32/64 px art. Draw a sprite file by hand or pixelate a supplied image. Not part of the dae workflow.
+description: Make pixel art (still or animated) at 16x16, 32x32, or 64x64 with a hard cap on base colors and a role-structured palette (primary, secondary, tertiary, a contrasting accent for each, neutrals, optional aux). Invoke as /pixel-art, or when asked for pixel art, a sprite, a sprite animation, or 16/32/64 px art. Draw a sprite file by hand or pixelate a supplied image. Not part of the dae workflow. Also handles pixelart studio requests (Redraw, Ask agent).
 domain: universal
 rules: [verify-dont-assume, model-policy, spec-format, no-unrequested-art]
 model: sonnet
@@ -11,11 +11,24 @@ model-fallback: [gemini-pro]
 
 Run this only when the user asked to draw that exact thing. To make an existing image smaller or larger, scale the named file; never redraw it (`no-unrequested-art`).
 
-Staged procedure. A Go tool, `pixelart`, from the private repo `icarus612/pixel-art-builder`, validates and renders; you write the sprite file or hand it an image. Only **base colors** count toward the limit. **Shades are free.**
+Staged procedure. A Go tool, `pixelart`, from the private repo `icarus612/pixel-art-builder`, validates and renders; you write the sprite file or hand it an image. Only **base colors** count toward the limit. **Shades are free.** `./pixel-art/` below means the project's art folder: the `art` value of `.pixelart/project.json` when that file exists (`pixel-art` or `.`).
+
+## Studio
+
+Plain `pixelart` (`--agy` by default, or `--claude`) opens the studio window. Never run it to check the install.
+
+The studio runs the agent in the project folder. **New art request** types `/pixel-art ` into the input; the user finishes the line.
+
+A line `Studio request <id>: read .pixelart/requests/<id>/request.md and do what it says.` is a studio request. Read that `request.md` and follow it. Run the reply command it gives (it may be a quoted program path), never a bare `pixelart reply`. On exit 1, fix and rerun; if you cannot do it, use its `--fail "reason"` form.
+
+- **Redraw:** write only `block.json` in that folder. Never edit the sprite file. No `spec.md`, validate or render.
+- **Ask agent:** follow the whole skill. Add the note to the job's `spec.md` as a dated Ask of record entry (create the file if missing), edit the saved sprite, validate, render and look, then reply.
+
+A press covers only the sprite and note it names. Clean, Swap, Fork and Make variant are the user's buttons; never do their work unasked.
 
 ## 0. Install
 
-If `command -v pixelart` finds it, use it. Otherwise look in the Go install dir: `$(go env GOBIN)/pixelart`, or `$(go env GOPATH)/bin/pixelart` when GOBIN is empty.
+If `command -v pixelart` finds it, use it. Check an install with `pixelart --help`, never bare `pixelart`. Otherwise look in the Go install dir: `$(go env GOBIN)/pixelart`, or `$(go env GOPATH)/bin/pixelart` when GOBIN is empty.
 
 If neither exists, install only then:
 
@@ -65,9 +78,11 @@ A palette is 6 mains/accents + neutrals + aux. Each is one **ramp**: a base hex 
 | 32 | 6 | 1-2 | up to 4 | up to 12 |
 | 64 | 6 | 1-2 | up to 6 | role cap 14 |
 
-- **Role mode never exceeds 14 base colors** and needs a limit of at least 7. Below 7, use fixed mode.
+- **Role mode never exceeds 14 base colors** and needs a limit of at least 7. Below 7, use fixed mode, or `ramps` for imported art.
 - **Shades are free:** preview a ramp with `pixelart ramp <#RRGGBB> [--step S] [--hue-shift D]` (unavailable shades print `-`; `step` 0.04-0.20, `hue_shift` 0-20) and use as many of the 5 as reads well. The total rendered color count is reported, not limited.
 - **Fixed mode** (`"mode": "fixed"`) is for exact palettes or presets (`pico8`, `gb4`) only: a flat list of colors, no ramps, count 1..limit. `pixelart palettes` lists presets.
+- **Ramps mode** (`"mode": "ramps"`, `"ramps": [...]`) is for imported art: 1 up to the limit, no roles, no required accents, no contrast rule. Drawn art keeps roles.
+- **Exact shades:** `"exact": {"dark": "#2f7d4f"}` on a ramp (`darker|dark|light|lighter`, never `base`) is used as written; the others are generated. Keep every `exact` entry you were not asked to change. Editing a base that has exact shades moves the whole group.
 
 ## 4. Make
 
@@ -104,10 +119,12 @@ Rules: a key is one printable ASCII character 0x21-0x7E except `.`, `"`, `\`; `.
 **Pixelate** (you cannot generate an image yourself; the user must supply one):
 
 ```
-pixelart quantize <img>... --size 16|32|64 [--mode roles|fixed] [--colors N] [--palette <preset|file>] [--dither none|fs] [--resample box|nearest] [--alpha-threshold 0..255] [--duration-ms D] [--name S] [--out <file>]
+pixelart quantize <img>... --size 16|32|64 [--mode roles|fixed|ramps] [--snap] [--colors N] [--palette <preset|file>] [--dither none|fs] [--resample box|nearest] [--alpha-threshold 0..255] [--duration-ms D] [--name S] [--out <file>]
 ```
 
-Each image is one frame; all share one palette. `--colors` is the base budget (default size/4+4, at most size; role mode needs 7 or more). `--palette` implies fixed mode; default mode is `roles`. Output is the same sprite file, so touch it up by hand.
+Each image is one frame; all share one palette. `--colors` is the base budget (default size/4+4, at most size; role mode needs 7 or more). `--palette` implies fixed mode; default mode is `roles`. For an image with few hues, where `roles` fails, use `--mode ramps`; `--snap` (ramps only) snaps to clean shades. Output is the same sprite file, so touch it up by hand. Pass `--out` when the target is not `./pixel-art/<name>/`.
+
+**Variants:** if `<character>/original/` exists, write the new sprite into it. Variants are sibling folders with the same file names. Never write or recolour another variant unless asked; the user makes variants with Swap or Fork in the editor.
 
 ## 5. Validate
 
@@ -123,7 +140,7 @@ Exit 0 valid (warnings plus limit in effect, base count, and total rendered colo
 pixelart render <file> [--out <dir>] [--scale N] [--no-gif] [--no-sheet]
 ```
 
-Refuses an invalid sprite; there is no bypass. Default out `./pixel-art/<name>/`. Writes `<name>-f<NN>.png` per frame, `<name>-sheet.png`, `<name>.gif` (2+ frames), and an `@<N>x` upscaled copy of each (default N = 512/size, `--scale` 1..64).
+Refuses an invalid sprite; there is no bypass. Default out `./pixel-art/<name>/` ignores the sprite's own folder, so pass `--out <the sprite's folder>` for a sprite elsewhere, such as under `original/`. Writes `<name>-f<NN>.png` per frame, `<name>-sheet.png`, `<name>.gif` (2+ frames), and an `@<N>x` upscaled copy of each (default N = 512/size, `--scale` 1..64).
 
 ## 7. Look
 
