@@ -338,10 +338,10 @@ scan_root() {
     fi
     if [ "$base_merge" = 1 ]; then
       case "$abs" in
-        "$plans_root"/* | "$docs_root"/*) dae_merge_untouched_path "$marked" "$abs" && continue ;;
+        "$plans_root"/* | "$docs_root"/*) dae_merge_untouched_path "$marked" "$marked/$path" && continue ;;
       esac
       case "$abs" in
-        "$docs_root"/*) dae_merge_conflict_path "$marked" "$abs" && continue ;;
+        "$docs_root"/*) dae_merge_conflict_path "$marked" "$marked/$path" && continue ;;
       esac
     fi
   fi

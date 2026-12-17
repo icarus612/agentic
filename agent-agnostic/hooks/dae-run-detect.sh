@@ -87,8 +87,11 @@ dae_base_merge_running() {
 # _dae_lane_rel <lane-root> <abs-path>: path relative to the lane top, else fail.
 _dae_lane_rel() {
   local top abs
+  local lex dir
   top=$(realpath -m -- "$1" 2>/dev/null) || return 1
-  abs=$(realpath -m -- "$2" 2>/dev/null) || return 1
+  lex=$(realpath -m -s -- "$2" 2>/dev/null) || return 1
+  dir=$(realpath -m -- "${lex%/*}" 2>/dev/null) || return 1
+  abs="$dir/${lex##*/}"
   case "$abs" in "$top"/?*) printf '%s' "${abs#"$top"/}" ;; *) return 1 ;; esac
 }
 
@@ -115,12 +118,12 @@ dae_merge_untouched_path() {
   rel=$(_dae_lane_rel "$lane" "$2") || return 1
   git -C "$lane" rev-parse --verify --quiet 'AUTO_MERGE^{tree}' >/dev/null 2>&1 || return 1
   if ! git -C "$lane" --literal-pathspecs ls-files --error-unmatch -- "$rel" >/dev/null 2>&1; then
-    listed=$(git -C "$lane" --literal-pathspecs ls-files -z -- "$rel" 2>/dev/null) || return 1
+    listed=$(git -C "$lane" --literal-pathspecs ls-files -- "$rel" 2>/dev/null) || return 1
     [ -z "$listed" ] || return 1
-    listed=$(git -C "$lane" --literal-pathspecs ls-tree -z AUTO_MERGE -- "$rel" 2>/dev/null) || return 1
+    listed=$(git -C "$lane" --literal-pathspecs ls-tree AUTO_MERGE -- "$rel" 2>/dev/null) || return 1
     [ -z "$listed" ] || return 1
     [ ! -e "$lane/$rel" ] && [ ! -L "$lane/$rel" ] || return 1
-    listed=$(git -C "$lane" --literal-pathspecs ls-tree -z HEAD -- "$rel" 2>/dev/null) || return 1
+    listed=$(git -C "$lane" --literal-pathspecs ls-tree HEAD -- "$rel" 2>/dev/null) || return 1
     [ -n "$listed" ] || return 1
     return 0
   fi
