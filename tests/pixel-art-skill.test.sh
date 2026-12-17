@@ -133,6 +133,9 @@ for s in '--mode roles|fixed|ramps' '--snap' 'original/`' '--out' 'Swap or Fork'
 done
 check_sec "PA8 Render names original/ and --out" "$render" '`original/`'
 check_sec "PA8 Render names --out <the sprite's folder>" "$render" "--out <the sprite's folder>"
+check_sec "PA8 Make shows goo/blue variant" "$make" 'goo/blue/'
+check_sec "PA8 Make quantize --out names literal default" "$make" 'the literal `./pixel-art/<name>/`'
+check_sec "PA3 Spec names the Redraw exception" "$spec" 'Redraw'
 
 sed 's/--snap//g' "$SKILL" > "$mut"
 if (SKILL="$mut"; section '## 4. Make' | grep -qF -- '--snap'); then bad "PA8 mutation: Make check passed on mutated copy"; else ok "PA8 mutation: Make check fails when token is removed"; fi

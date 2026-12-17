@@ -11,7 +11,7 @@ model-fallback: [gemini-pro]
 
 Run this only when the user asked to draw that exact thing. To make an existing image smaller or larger, scale the named file; never redraw it (`no-unrequested-art`).
 
-Staged procedure. A Go tool, `pixelart`, from the private repo `icarus612/pixel-art-builder`, validates and renders; you write the sprite file or hand it an image. Only **base colors** count toward the limit. **Shades are free.** `./pixel-art/` below means the project's art folder: the `art` value of `.pixelart/project.json` when that file exists (`pixel-art` or `.`).
+Staged procedure. A Go tool, `pixelart`, from the private repo `icarus612/pixel-art-builder`, validates and renders; you write the sprite file or hand it an image. Only **base colors** count toward the limit. **Shades are free.** `./pixel-art/` below means the project's art folder: the `art` value of `.pixelart/project.json` when that file exists (`pixel-art` or `.`). The tool's own default output is the literal `./pixel-art/<name>/`, whatever the art folder is.
 
 ## Studio
 
@@ -54,7 +54,7 @@ Below, `pixelart` means that binary (the resolved path).
 
 ## 1. Spec
 
-Every art job writes `spec.md` before any drawing or pixelating (before step 4), always, at `./pixel-art/<job>/spec.md`, per the `spec-format` rule (location, Ask of record, Specs, Rounds). `<job>` = sprite name, or a slug for a batch over many sprites.
+Every art job writes `spec.md` before any drawing or pixelating (before step 4), always except the studio Redraw press (see the studio section), at `./pixel-art/<job>/spec.md`, per the `spec-format` rule (location, Ask of record, Specs, Rounds). `<job>` = sprite name, or a slug for a batch over many sprites.
 
 If `branch-squash-guard` denies the write, stop and tell the user to branch first. Never write the file another way.
 
@@ -122,9 +122,9 @@ Rules: a key is one printable ASCII character 0x21-0x7E except `.`, `"`, `\`; `.
 pixelart quantize <img>... --size 16|32|64 [--mode roles|fixed|ramps] [--snap] [--colors N] [--palette <preset|file>] [--dither none|fs] [--resample box|nearest] [--alpha-threshold 0..255] [--duration-ms D] [--name S] [--out <file>]
 ```
 
-Each image is one frame; all share one palette. `--colors` is the base budget (default size/4+4, at most size; role mode needs 7 or more). `--palette` implies fixed mode; default mode is `roles`. For an image with few hues, where `roles` fails, use `--mode ramps`; `--snap` (ramps only) snaps to clean shades. Output is the same sprite file, so touch it up by hand. Pass `--out` when the target is not `./pixel-art/<name>/`.
+Each image is one frame; all share one palette. `--colors` is the base budget (default size/4+4, at most size; role mode needs 7 or more). `--palette` implies fixed mode; default mode is `roles`. For an image with few hues, where `roles` fails, use `--mode ramps`; `--snap` (ramps only) snaps to clean shades. Output is the same sprite file, so touch it up by hand. Pass `--out <the sprite's folder>` whenever the project's art folder is `.` or the target is under `original/`, since the default is the literal `./pixel-art/<name>/`.
 
-**Variants:** if `<character>/original/` exists, write the new sprite into it. Variants are sibling folders with the same file names. Never write or recolour another variant unless asked; the user makes variants with Swap or Fork in the editor.
+**Variants:** if `<character>/original/` exists, write the new sprite into it. Variants are sibling folders with the same file names (for example `goo/original/` and `goo/blue/`). Never write or recolour another variant unless asked; the user makes variants with Swap or Fork in the editor.
 
 ## 5. Validate
 
@@ -140,7 +140,7 @@ Exit 0 valid (warnings plus limit in effect, base count, and total rendered colo
 pixelart render <file> [--out <dir>] [--scale N] [--no-gif] [--no-sheet]
 ```
 
-Refuses an invalid sprite; there is no bypass. Default out `./pixel-art/<name>/` ignores the sprite's own folder, so pass `--out <the sprite's folder>` for a sprite elsewhere, such as under `original/`. Writes `<name>-f<NN>.png` per frame, `<name>-sheet.png`, `<name>.gif` (2+ frames), and an `@<N>x` upscaled copy of each (default N = 512/size, `--scale` 1..64).
+Refuses an invalid sprite; there is no bypass. Default out is the literal `./pixel-art/<name>/` and ignores the sprite's own folder, so pass `--out <the sprite's folder>` for a sprite elsewhere, such as under `original/`, or when the project's art folder is `.`. Writes `<name>-f<NN>.png` per frame, `<name>-sheet.png`, `<name>.gif` (2+ frames), and an `@<N>x` upscaled copy of each (default N = 512/size, `--scale` 1..64).
 
 ## 7. Look
 
