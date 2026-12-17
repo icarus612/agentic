@@ -374,7 +374,7 @@ control "docs/changelog" docs/changelog
 ptg_clean "[RED] parent-tree-guard clean with incoming deletes of untouched files" builder
 ptg_absent "[RED] parent-tree-guard does not name incoming deleted docs file" builder docs/gone.md
 ptg_absent "[RED] parent-tree-guard does not name incoming deleted plans file" builder project-plans/gone-plan.md
-ptg_absent "[RED] parent-tree-guard does not name incoming renamed plans file (old path)" builder project-plans/proposals/x.md
+ptg_absent "[GREEN] parent-tree-guard does not name incoming renamed plans file (old path)" builder project-plans/proposals/x.md
 ptg_absent "[RED] parent-tree-guard does not name incoming renamed plans file (new path)" builder project-plans/completed/x.md
 ptg_clean "[RED] parent-tree-guard clean with incoming rename of a plans file" builder
 
@@ -388,7 +388,7 @@ ptg_flag "[GREEN] parent-tree-guard flags builder git rm of untouched docs file"
 INCOMING_DEL=1 mk_fx
 do_merge origin/main
 control "docs/changelog" docs/changelog
-printf 'g1\ng2\n' >"$L/docs/gone.md"
+printf 'g1\ng2\ng3-rebuilt\n' >"$L/docs/gone.md"
 ptg_flag "[GREEN] parent-tree-guard flags recreated untracked docs file main deleted" builder docs/gone.md
 g -C "$L" add docs/gone.md
 ptg_flag "[GREEN] parent-tree-guard flags recreated staged docs file main deleted" builder docs/gone.md
