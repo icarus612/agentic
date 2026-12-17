@@ -26,3 +26,33 @@ Code: the hook change adds context lines to the collector and emits a `None` bre
 
 ### Open questions
 - Did the redaction choice cover source-file paths and symbol names from the other project, or only the project name, PR number and local folders? If it covered them, replace the two spots above with a placeholder.
+
+## Round 2 — 12-17-26
+
+```
+verdict: ready
+next: proceed
+blocking: 0
+non-blocking: 0
+base: 5acbd1a2607adb001f764f70748a711506162bf3
+head: b4a3dd2098d4192cab272f3709d6bdfe5e12f481
+```
+
+Severity profile: none supplied. Rigor low, solo.
+
+Round 1 findings, both closed:
+- spec.md temp-path finding: closed. The Ask of record no longer holds a local path.
+- spec.md source-paths and symbol-names finding: closed. The paths and the six symbol names are now placeholders. Round 1's own quoted lines are placeholders too.
+
+Privacy sweep of the net diff `5acbd1a...HEAD` (head b4a3dd2): grep for the other project's name, its PR number, the temp path, the source paths and the symbol names finds only placeholders and neutral fixture names (`f.go`, `F1`). Positive control: the same patterns run over `git log -p 5acbd1a..HEAD` DO hit, in the earlier commits' versions of spec.md. That shows the grep works and that the earlier commits keep the old text. The squash drops it, as the user was told. Two other hits are out of scope: the other project's name in docs/known-issues.md predates this branch (not in the diff), and `scratchpad hbc-cr` in code-review.md is a directory name, not a path.
+
+Tests: cited progress-log record `check-diff-hygiene.test.sh 52/0 @ b2e468e`. Only docs and plan files changed since, so nothing was run. Commit messages carry no attribution trailers.
+
+### Findings
+- none
+
+### Unfinished items
+- none
+
+### Open questions
+- none
