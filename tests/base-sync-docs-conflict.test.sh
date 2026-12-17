@@ -162,6 +162,17 @@ sw_deny() { sw "$2" "$3" "${4:-$L}"; chk "$1" 2; }
 ptg_clean() { ptg "$2"; chk "$1" 0; }
 ptg_flag() { ptg "$2"; chk "$1" 2 "$3"; }
 
+ptg_quiet() {
+  ptg "$2"
+  if [ "$CODE" -ne 0 ]; then
+    fail "$1" "code=$CODE err=$(head -c 300 "$ERRF")"
+  elif [ -s "$ERRF" ]; then
+    fail "$1" "stderr not empty: $(head -c 300 "$ERRF")"
+  else
+    pass "$1"
+  fi
+}
+
 ptg_absent() {
   ptg "$2"
   if grep -qF -- "$3" "$ERRF"; then
@@ -378,6 +389,11 @@ ptg_absent "[GREEN] parent-tree-guard does not name incoming renamed plans file 
 ptg_absent "[RED] parent-tree-guard does not name incoming renamed plans file (new path)" builder project-plans/completed/x.md
 ptg_clean "[RED] parent-tree-guard clean with incoming rename of a plans file" builder
 
+INCOMING_DEL=1 mk_fx
+do_merge origin/main
+settle
+ptg_quiet "[RED] parent-tree-guard prints nothing on stderr with an incoming deletion" builder
+
 echo "== builder deletes or recreates during the merge =="
 INCOMING_DEL=1 mk_fx
 do_merge origin/main
@@ -451,7 +467,7 @@ staged_new_odd() {
   mkdir -p "$(dirname "$L/$rel")"
   printf 'new\n' >"$L/$rel"
   g -C "$L" add -- "$rel"
-  ptg_flag "[RED] parent-tree-guard flags staged new docs file named with $label" builder ""
+  ptg_flag "[GREEN] parent-tree-guard flags staged new docs file named with $label" builder ""
 }
 staged_new_odd "a non-ASCII letter" "docs/caf$(printf '\303\251').md"
 staged_new_odd "a tab" "docs/a$(printf '\t')b.md"
@@ -461,7 +477,7 @@ settled_fx
 mkdir -p "$L/project-plans/completed"
 printf 'new\n' >"$L/project-plans/completed/pl$(printf '\303\241').md"
 g -C "$L" add project-plans
-ptg_flag "[RED] parent-tree-guard flags staged new non-ASCII plans file" builder ""
+ptg_flag "[GREEN] parent-tree-guard flags staged new non-ASCII plans file" builder ""
 
 ODD="docs/r$(printf '\303\251')sum$(printf '\303\251').md"
 for variant in unstaged staged; do
@@ -473,7 +489,7 @@ for variant in unstaged staged; do
   settle
   printf 'edited\n' >>"$L/$ODD"
   [ "$variant" = staged ] && g -C "$L" add -- "$ODD"
-  ptg_flag "[RED] parent-tree-guard flags $variant change to tracked non-ASCII docs file" builder ""
+  ptg_flag "[GREEN] parent-tree-guard flags $variant change to tracked non-ASCII docs file" builder ""
 done
 
 mk_fx
@@ -483,7 +499,7 @@ g -C "$M" commit -q -m incoming-odd
 g -C "$M" update-ref refs/remotes/origin/main main
 do_merge origin/main
 settle
-ptg_clean "[GREEN] untouched incoming non-ASCII docs file not flagged" builder
+ptg_clean "[RED] untouched incoming non-ASCII docs file not flagged" builder
 
 mk_fx
 UNI="docs/$(printf '\303\274')n$(printf '\303\257').md"
@@ -501,15 +517,21 @@ else
   fail "control: non-ASCII docs file is in conflict" "ls-files -u: $(g -C "$L" ls-files -u | head -c 300)"
 fi
 settle
-sw_allow "[GREEN] builder edits conflicted non-ASCII docs file" builder "$L/$UNI"
+sw_allow "[RED] builder edits conflicted non-ASCII docs file" builder "$L/$UNI"
 printf 'u resolved\n' >"$L/$UNI"
 g -C "$L" add -- "$UNI"
-ptg_clean "[GREEN] parent-tree-guard clean for resolved non-ASCII docs conflict" builder
+ptg_clean "[RED] parent-tree-guard clean for resolved non-ASCII docs conflict" builder
 
 settled_fx
-ln -s ../src/app.js "$L/docs/link.md"
+ln -s untouched.md "$L/docs/link.md"
 g -C "$L" add docs/link.md
-ptg_flag "[GREEN] parent-tree-guard flags staged docs symlink" builder ""
+ptg_flag "[GREEN] parent-tree-guard flags staged docs link to an untouched docs file" builder ""
+sw_deny "[GREEN] builder edit through docs link to an untouched docs file denied" builder "$L/docs/link.md"
+
+settled_fx
+ln -s changelog "$L/docs/link.md"
+g -C "$L" add docs/link.md
+ptg_flag "[GREEN] parent-tree-guard flags staged docs link to the settled conflict file" builder ""
 
 settled_fx
 g -C "$L" rm -q -f docs/untouched.md
