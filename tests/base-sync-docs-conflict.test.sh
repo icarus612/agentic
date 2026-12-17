@@ -42,9 +42,8 @@ finish() {
 
 g() { git -c user.name=t -c user.email=t@example.com "$@"; }
 
-# mk_fx: main checkout M, parent P (feature/run), lane L (feature/run-l1). Knobs via env:
-# BASE_NAME, HDR (header base or "none"), DOCS_CONFLICT, PLANS_CONFLICT, NO_ORIGIN_REF,
-# INCOMING_DEL (main deletes docs/gone.md, project-plans/gone-plan.md; renames proposals/x.md).
+# mk_fx knobs (env): BASE_NAME, HDR, DOCS_CONFLICT, PLANS_CONFLICT, NO_ORIGIN_REF,
+# INCOMING_DEL (main deletes docs/gone.md and a plans file, renames proposals/x.md).
 mk_fx() {
   local base="${BASE_NAME:-main}" hdr="${HDR:-${BASE_NAME:-main}}" dc="${DOCS_CONFLICT:-1}" pc="${PLANS_CONFLICT:-0}"
   M=$(mktemp -d -p "$SCRATCH")
