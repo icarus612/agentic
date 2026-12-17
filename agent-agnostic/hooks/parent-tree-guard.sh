@@ -61,8 +61,6 @@ cwd=$(sfield cwd)
 agent_type=$(sfield agent_type)
 tool_name=$(sfield tool_name)
 
-# The helpers below are copied verbatim between scope-writes.sh and
-# parent-tree-guard.sh — keep the two copies byte-identical.
 source "$hookdir/dae-run-detect.sh"
 
 # find_parent_worktree <start-path>
@@ -147,6 +145,21 @@ set_roots() {
   docs_root=$(resolve_root_dir CLAUDE_DOCS_DIR /docs "$marked" --expect path)
   artifacts_root=$(realpath -m -- "$marked/.artifacts" 2>/dev/null || printf '%s/.artifacts' "$marked"); artifacts_root="${artifacts_root%/}"
   ledger="$artifacts_root/plans-ledger"
+  baseline="$artifacts_root/scratch-baseline"
+}
+
+# baseline_covers <hash> <abs>: scratch role only; the path was seeded and is unchanged since.
+baseline_covers() {
+  local marker_log="$artifacts_root/progress-log.md" want have
+  [ "$role" = scratch ] || return 1
+  case "$1" in "" | absent) return 1 ;; esac
+  [ -f "$baseline" ] && [ ! -L "$baseline" ] || return 1
+  [ -f "$marker_log" ] || return 1
+  want=$(grep -E '^baseline-sha256: [0-9a-f]{64}$' "$marker_log" 2>/dev/null)
+  [ "$(printf '%s\n' "$want" | grep -c .)" = 1 ] || return 1
+  have=$(sha256sum <"$baseline" 2>/dev/null | cut -d' ' -f1)
+  [ -n "$have" ] && [ "$want" = "baseline-sha256: $have" ] || return 1
+  grep -qxF -- "$1 $2" "$baseline" 2>/dev/null
 }
 
 # Classify a changed absolute path against the active role's rule
@@ -199,16 +212,6 @@ role_allows() {
   return 1
 }
 
-
-content_hash() { # <unresolved path>
-  if [ -L "$1" ]; then
-    printf 'link:%s' "$(printf '%s' "$(readlink -- "$1" 2>/dev/null)" | sha256sum | cut -d' ' -f1)"
-  elif [ -f "$1" ]; then
-    sha256sum <"$1" 2>/dev/null | cut -d' ' -f1
-  else
-    printf 'absent'
-  fi
-}
 
 in_ledger_scope() {
   case "$1" in
@@ -264,7 +267,7 @@ case "$tool_name" in
     set_roots
     abs=$(realpath -m -- "$target" 2>/dev/null) || exit 0
     if in_ledger_scope "$abs" && role_allows "$abs"; then
-      hash=$(content_hash "$target")
+      hash=$(dae_content_hash "$target")
       [ -z "$(ledger_verdict "$hash" "$abs")" ] && record_ok "$hash" "$abs"
     fi
     exit 0
@@ -277,30 +280,25 @@ report_text=""
 # scan_root <marked> <is-lane> <full|credit> <named: 0|1>   ($role already set)
 scan_root() {
   marked="$1"; is_lane="$2"
-  local mode="$3" named="$4" status line path plen abs in_plans hash base_merge=""
+  local mode="$3" named="$4" status line path abs in_plans hash base_merge=""
   local offenders=() ledger_offenders=()
   status=$(git -C "$marked" -c core.quotePath=false status --porcelain -uall 2>/dev/null) || return 0
   [ -n "$status" ] || return 0
   set_roots
   while IFS= read -r line; do
   [ -n "$line" ] || continue
-  path="${line:3}"
-  case "$path" in
-    *' -> '*) path="${path##*' -> '}" ;;
-  esac
-  plen=${#path}
-  if [ "$plen" -ge 2 ] && [ "${path:0:1}" = '"' ] && [ "${path: -1}" = '"' ]; then
-    path="${path:1:plen-2}"
-  fi
-  [ -n "$path" ] || continue
-  abs=$(realpath -m -- "$marked/$path" 2>/dev/null || printf '%s/%s' "$marked" "$path")
+  path=$(dae_porcelain_path "$line") || continue
+  abs=$(dae_porcelain_abs "$marked" "$line") || continue
   if [ "$mode" = credit ]; then
     if in_ledger_scope "$abs"; then
-      hash=$(content_hash "$marked/$path")
+      hash=$(dae_content_hash "$marked/$path")
       if [ -z "$(ledger_verdict "$hash" "$abs")" ] && role_allows "$abs"; then
         record_ok "$hash" "$abs"
       fi
     fi
+    continue
+  fi
+  if [ "$role" = scratch ] && baseline_covers "$(dae_content_hash "$marked/$path")" "$abs"; then
     continue
   fi
   in_plans=0
@@ -309,7 +307,7 @@ scan_root() {
   fi
   hash=""
   if [ "$in_plans" = 1 ]; then
-    hash=$(content_hash "$marked/$path")
+    hash=$(dae_content_hash "$marked/$path")
     case "$(ledger_verdict "$hash" "$abs")" in
       ok) continue ;;
       deny)

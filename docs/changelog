@@ -2,6 +2,14 @@
 
 ## 12-17-26
 
+Plan `parent-tree-guard-baseline-12-17-26`. All four subphases shipped; specs S1-S5 are met. Review round 1 was reworked in a second pass.
+
+- `resolve-scratch.sh`: creating the scratch marker first writes `.artifacts/scratch-baseline` (hash and path of each file already dirty) and records `baseline-sha256:` in the marker. `--release` removes the baseline with the marker.
+- `parent-tree-guard.sh`: in the `scratch` role, a dirty file whose content is unchanged since the seed no longer blocks. A further edit, a new file or any change after the seed is still denied. A baseline that is a symlink or does not match the marker's hash is ignored.
+- `dae-run-detect.sh`: shared `dae_content_hash`, `dae_porcelain_path` and `dae_porcelain_abs` helpers (moved out of the guard). `scope-writes.sh`: comment only.
+- Tests: `tests/parent-tree-guard.test.sh`, `tests/resolve-scratch-marker.test.sh`.
+- Docs: `docs/pipeline.md`, `docs/known-issues.md`.
+
 Plan `pixel-art-studio-skill-12-17-26`. Both subphases shipped as planned (with one rework pass after code review); specs S1-S10 are met.
 
 - `agent-agnostic/skills/pixel-art/SKILL.md`: the skill now knows the `pixelart` studio and colour tools. New `## Studio` section: a terminal line `Studio request <id>: ...` means read that `request.md` and follow it. A Redraw writes only `block.json` and ends with the reply command the request gives (or its `--fail` form); an Ask agent press follows the whole skill, including a dated Ask of record entry in `spec.md`. Install checks use `command -v` or `pixelart --help`, never bare `pixelart`. `.pixelart/project.json` `art` names the art folder, and `--out` is passed whenever the target is not the default `./pixel-art/<name>/`.
