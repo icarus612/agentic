@@ -588,14 +588,16 @@ start_feature
 {
   filler 2 k
   echo '// solo one'
-  filler 1 m
+  sed -n '3p' <(filler 12 k)
   echo '// solo two'
-  filler 1 n
+  sed -n '4p' <(filler 12 k)
   printf '// run one\n// run two\n// run three\n'
-  sed -n '3,12p' <(filler 12 k)
+  sed -n '5,12p' <(filler 12 k)
 } >"$REPO/f.ts"
 commit_all mixed-comments
 expect_hunks "case 25" 1 && {
+  run_check
+  if printf '%s\n' "$OUT" | grep -qF -- "5 consecutive"; then fail "case 25 no 5 consecutive" "out=[$OUT]"; else pass "case 25 no 5 consecutive"; fi
   expect_violation "case 25 run of three among separated comments" "COMMENT BANNER"
   if printf '%s\n' "$OUT" | grep -qF -- "3 consecutive"; then pass "case 25 output has 3 consecutive"; else fail "case 25 output has 3 consecutive" "out=[$OUT]"; fi
 }
