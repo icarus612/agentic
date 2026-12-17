@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Docs conflicts in a lane's base merge. Run via tests/run-isolated.sh.
-# [RED] cases fail before the fix; [GREEN] cases hold before and after.
+# Run via tests/run-isolated.sh. [RED] cases fail before the fix; [GREEN] hold before and after.
 
 set -uo pipefail
 
