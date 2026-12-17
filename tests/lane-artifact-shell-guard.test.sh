@@ -851,7 +851,7 @@ jgit "$D" add tests/res.sh
 jgit "$D" commit -q -m res
 jgit "$D" push -q origin bug/x 2>/dev/null
 git -C "$D" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/bug/x
-lane_allow "J6 KNOWN RESIDUAL: origin/HEAD repointed at a branch holding the bad script -> allowed (exit 0)" "bash tests/res.sh" "" "$D"
+jdeny "J6 KNOWN RESIDUAL: origin/HEAD repointed at a branch holding the bad script -> observed deny (exit 2)" "bash tests/res.sh" "$D"
 
 JLOG="$JD/shim.log"
 : >"$JLOG"

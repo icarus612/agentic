@@ -382,10 +382,15 @@ def check_interpreter(name, words):
         walk = shell_walk(args)
         if syntax_check(walk):
             return
-        if walk[3]:
+        if walk[3] or walk[0] is None:
             scripts = [a for a in args if not a.startswith(("-", "+"))]
         else:
-            scripts = [walk[0]] if walk[0] else []
+            scripts = [walk[0]]
+        for n, a in enumerate(args):
+            if a in ("--rcfile", "--init-file") and n + 1 < len(args):
+                scripts.append(args[n + 1])
+            elif a.startswith(("--rcfile=", "--init-file=")):
+                scripts.append(a.split("=", 1)[1])
         trusting = True
     elif name in ("python", "python3"):
         scripts = python_scripts(args)
