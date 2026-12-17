@@ -147,7 +147,7 @@ that rewords a few existing comment lines can trip `COMMENT DENSITY` or `COMMENT
 
 **Source.** `agent-agnostic/hooks/check-diff-hygiene.sh` (the added-line collector and the banner/density counts).
 
-**Status.** Resolved (agentic run `agentic-guard-fixes`, 2026-11-05). Within a hunk, reworded comment lines are paired with the removed ones and only unpaired added comment lines count. A pure reword passes; a new banner in one hunk still fails.
+**Status.** Resolved (agentic run `agentic-guard-fixes`, 2026-11-05). Within a hunk, reworded comment lines are paired with the removed ones and only unpaired added comment lines count. A pure reword passes; a new banner in one hunk still fails. An unchanged (context) line inside a hunk also ends a comment run, so one-line comments separated by unchanged code are not counted as one banner (plan `hygiene-banner-context-lines-12-17-26`); context lines add nothing to the density count.
 
 ## `pr-ready-hygiene-guard.sh`: scanned the cwd branch, not the named PR
 
