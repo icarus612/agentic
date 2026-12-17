@@ -278,6 +278,72 @@ same "17 no python blocks" "$run_hook_code" 2
 rm "$W/.git/objects/$(git -C "$W" rev-parse :art/new.png | sed 's|^..|&/|')"
 blocks "17b unreadable image blob blocks" "$W" 'git commit -m x' "could not check"
 passes "17c a commit outside any repo is left to git" "$ROOT" 'git commit -m x'
+mkdir "$ROOT/plain"
+passes "17d an ordinary command outside any repo passes" "$ROOT/plain" 'ls'
+P=$(bash_payload "$W" 'ls')
+PATH=$NOPY
+run_hook "$GUARD" "$P"
+PATH=$OLDPATH
+same "17e no python lets ls through" "$CODE" 0
+
+echo "--- push when origin/<base> does not resolve"
+unresolved_repo() { # <origin-ref-or-empty>: clone whose origin/main is gone
+  local w
+  w=$(new_repo)
+  git -C "$w" branch -dr origin/main >/dev/null
+  [ -n "$1" ] && git -C "$w" update-ref "refs/remotes/origin/$1" main
+  printf '%s' "$w"
+}
+
+W=$(unresolved_repo dev)
+printf 'OLD' >"$W/art/dup.png"
+git -C "$W" add art/dup.png
+commit "$W"
+passes "27 other origin ref: bytes already there pass on push" "$W" 'git push origin feature/x'
+art "$W/art/new.png"
+git -C "$W" add art/new.png
+commit "$W"
+blocks "27b other origin ref: a new image blocks on push" "$W" 'git push origin feature/x' "new.png"
+blocks "27c other origin ref: a new image blocks on gh pr create" "$W" 'gh pr create --title t --body b' "new.png"
+approve "$W/art/new.png"
+passes "27d other origin ref: approved bytes pass" "$W" 'git push origin feature/x'
+
+W=$(unresolved_repo "")
+printf 'OLD' >"$W/art/dup.png"
+git -C "$W" add art/dup.png
+commit "$W"
+passes "28 no origin ref: images on local base pass on push" "$W" 'git push origin feature/x'
+art "$W/art/new.png"
+git -C "$W" add art/new.png
+commit "$W"
+blocks "28b no origin ref: an image the branch adds blocks" "$W" 'git push origin feature/x' "new.png"
+approve "$W/art/new.png"
+passes "28c no origin ref: approved bytes pass" "$W" 'git push origin feature/x'
+
+W=$(mktemp -d -p "$ROOT")
+git init -q -b main "$W"
+mkdir "$W/art"
+art "$W/art/first.png"
+git -C "$W" add art/first.png
+commit "$W" first
+blocks "29 first push of the base branch needs approval" "$W" 'git push origin main' "first.png"
+approve "$W/art/first.png"
+passes "29b first push of the base branch passes once approved" "$W" 'git push origin main'
+
+W=$(new_repo)
+art "$W/art/new.png"
+git -C "$W" add art/new.png
+commit "$W"
+blocks "30 origin/main resolves: a new image still blocks" "$W" 'git push origin feature/x' "new.png"
+git -C "$W" rm -q art/new.png
+commit "$W"
+passes "30b origin/main resolves: dropping it clears the push" "$W" 'git push origin feature/x'
+
+W=$(new_repo)
+echo more >>"$W/note.txt"
+git -C "$W" commit -qam text
+git -C "$W" checkout -q --detach
+passes "31 detached HEAD push with no images passes" "$W" 'git push'
 
 echo "--- recorder"
 rm -rf "$STORE"
