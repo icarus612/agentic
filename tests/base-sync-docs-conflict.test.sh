@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
-# Contract tests: docs conflicts during a lane's base merge (scope-writes.sh, parent-tree-guard.sh, Antigravity adapter).
-# Run: tests/run-isolated.sh --sha256 <approved-hash> tests/base-sync-docs-conflict.test.sh
+# Docs conflicts in a lane's base merge. Run via tests/run-isolated.sh.
 # [RED] cases fail before the fix; [GREEN] cases hold before and after.
 
 set -uo pipefail
