@@ -22,6 +22,8 @@
 #   pin an exact path; it is not for orchestrator use.
 #   No jq dependency: the settings chain is read by resolve-config.sh,
 #   which uses only awk/sed/grep against Claude Code's flat env block.
+#   Creating the marker first seeds .artifacts/scratch-baseline (hash + path
+#   of each dirty file) for parent-tree-guard.sh; --release removes it too.
 #   --release removes the folder's .live, then the scratch marker once no
 #   other run holds one. Notes are kept; always exits 0.
 #
@@ -87,9 +89,30 @@ release_scratch() {
   marker_log="$top/.artifacts/progress-log.md"
   if [ -f "$marker_log" ] && [ ! -L "$marker_log" ]; then
     first=$(head -n 1 "$marker_log" 2>/dev/null) || return 0
-    [ "$first" = "$marker_first_line" ] && rm -f "$marker_log" 2>/dev/null
+    if [ "$first" = "$marker_first_line" ]; then
+      rm -f "$marker_log" 2>/dev/null
+      if [ -f "$top/.artifacts/scratch-baseline" ] && [ ! -L "$top/.artifacts/scratch-baseline" ]; then
+        rm -f "$top/.artifacts/scratch-baseline" 2>/dev/null || true
+      fi
+    fi
   fi
   return 0
+}
+
+source "$(dirname "${BASH_SOURCE[0]}")/dae-run-detect.sh"
+
+# seed_baseline <repo-root> <baseline-file>: one "<content-hash> <abs-path>" line per dirty path.
+seed_baseline() {
+  local root="$1" out="$2" status line abs path
+  status=$(git -C "$root" -c core.quotePath=false status --porcelain -uall 2>/dev/null) || return 1
+  mkdir -p "$(dirname "$out")" || return 1
+  : > "$out" || return 1
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    path=$(dae_porcelain_path "$line") || continue
+    abs=$(dae_porcelain_abs "$root" "$line") || continue
+    printf '%s %s\n' "$(dae_content_hash "$root/$path")" "$abs" >> "$out"
+  done <<< "$status"
 }
 
 if [ "$have_release" = 1 ]; then
@@ -172,6 +195,7 @@ if [ "$in_repo" = 1 ]; then
   marker_dir="$repo_root/.artifacts"
   marker_log="$marker_dir/progress-log.md"
   if [ ! -e "$marker_log" ]; then
+    seed_baseline "$repo_root" "$marker_dir/scratch-baseline" || true
     mkdir -p "$marker_dir" 2>/dev/null && {
       printf '%s\n' \
         "# Chat/report scratch marker" \

@@ -132,6 +132,38 @@ dae_merge_untouched_path() {
   return 0
 }
 
+# dae_content_hash <path>: sha256 of a file, link:<sha256 of readlink> for a symlink, else absent.
+dae_content_hash() {
+  if [ -L "$1" ]; then
+    printf 'link:%s' "$(printf '%s' "$(readlink -- "$1" 2>/dev/null)" | sha256sum | cut -d' ' -f1)"
+  elif [ -f "$1" ]; then
+    sha256sum <"$1" 2>/dev/null | cut -d' ' -f1
+  else
+    printf 'absent'
+  fi
+}
+
+# dae_porcelain_path <porcelain-line>: the entry's path (rename target, quotes stripped), else fail.
+dae_porcelain_path() {
+  local path="${1:3}" plen
+  case "$path" in
+    *' -> '*) path="${path##*' -> '}" ;;
+  esac
+  plen=${#path}
+  if [ "$plen" -ge 2 ] && [ "${path:0:1}" = '"' ] && [ "${path: -1}" = '"' ]; then
+    path="${path:1:plen-2}"
+  fi
+  [ -n "$path" ] || return 1
+  printf '%s' "$path"
+}
+
+# dae_porcelain_abs <root> <porcelain-line>: the entry's absolute path, else fail.
+dae_porcelain_abs() {
+  local path
+  path=$(dae_porcelain_path "$2") || return 1
+  realpath -m -- "$1/$path" 2>/dev/null || printf '%s/%s' "$1" "$path"
+}
+
 dae_main_marker() {
   local dir="$1" gd gcd
   [ -f "$dir/.artifacts/progress-log.md" ] || return 1

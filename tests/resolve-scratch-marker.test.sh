@@ -494,6 +494,97 @@ else
   fail "12: release refuses to remove a symlinked progress log" "$bad; $(ctx)"
 fi
 
+BASELINE_NAME=scratch-baseline
+
+# Case 13: baseline lists pre-seed dirt; second call leaves it byte-identical.
+repo13=$(new_scratch)
+init_git_repo "$repo13"
+printf 'base\n' >"$repo13/tracked.txt"
+printf '.artifacts/\n' >"$repo13/.gitignore"
+gitc "$repo13" add -A
+gitc "$repo13" commit -q -m "more"
+mkdir -p "$repo13/art"
+printf 'png-v1\n' >"$repo13/art/hero.png"
+printf 'changed\n' >"$repo13/tracked.txt"
+home13=$(new_scratch)
+root13=$(blank_root)
+run_rs "$repo13" "$home13" "$root13" --slug base --runid r13a
+bad=""
+bl13="$repo13/.artifacts/$BASELINE_NAME"
+[ -f "$bl13" ] || bad="$bad baseline-missing"
+hero_hash13=$(sha256sum "$repo13/art/hero.png" | cut -d' ' -f1)
+tracked_hash13=$(sha256sum "$repo13/tracked.txt" | cut -d' ' -f1)
+grep -qF "$hero_hash13 $repo13/art/hero.png" "$bl13" 2>/dev/null || bad="$bad untracked-line-missing"
+grep -qF "$tracked_hash13 $repo13/tracked.txt" "$bl13" 2>/dev/null || bad="$bad modified-tracked-line-missing"
+before13=$(sha256sum "$bl13" 2>/dev/null)
+printf 'later\n' >"$repo13/other-new.txt"
+run_rs "$repo13" "$home13" "$root13" --slug base --runid r13b
+[ "$CODE" -eq 0 ] || bad="$bad second-exit=$CODE"
+[ "$(sha256sum "$bl13" 2>/dev/null)" = "$before13" ] || bad="$bad baseline-changed"
+if [ -z "$bad" ]; then
+  pass "13: baseline lists pre-seed dirt with sha256 lines; second call leaves it byte-identical"
+else
+  fail "13: baseline lists pre-seed dirt with sha256 lines; second call leaves it byte-identical" "$bad; $(ctx)"
+fi
+
+# Case 14: one run then release removes marker and baseline.
+repo14=$(new_scratch)
+init_git_repo "$repo14"
+home14=$(new_scratch)
+root14=$(blank_root)
+printf 'x\n' >"$repo14/dirty.txt"
+run_rs "$repo14" "$home14" "$root14" --slug rel --runid r14
+sd14="$(field "$OUT" 'SCRATCHDIR: ')"
+bad=""
+[ -f "$repo14/.artifacts/$BASELINE_NAME" ] || bad="$bad baseline-not-created"
+run_release "$home14" "$sd14"
+[ "$CODE" -eq 0 ] || bad="$bad exit=$CODE"
+[ ! -e "$repo14/.artifacts/progress-log.md" ] || bad="$bad marker-remains"
+[ ! -e "$repo14/.artifacts/$BASELINE_NAME" ] || bad="$bad baseline-remains"
+if [ -z "$bad" ]; then
+  pass "14: one run then release removes both marker and baseline"
+else
+  fail "14: one run then release removes both marker and baseline" "$bad; $(ctx)"
+fi
+
+# Case 15: two runs -> first release keeps both, second removes both.
+repo15=$(new_scratch)
+init_git_repo "$repo15"
+home15=$(new_scratch)
+root15=$(blank_root)
+printf 'x\n' >"$repo15/dirty.txt"
+run_rs "$repo15" "$home15" "$root15" --slug rel --runid r15a
+sd15a="$(field "$OUT" 'SCRATCHDIR: ')"
+run_rs "$repo15" "$home15" "$root15" --slug rel --runid r15b
+sd15b="$(field "$OUT" 'SCRATCHDIR: ')"
+bad=""
+run_release "$home15" "$sd15a"
+[ -f "$repo15/.artifacts/progress-log.md" ] || bad="$bad marker-removed-early"
+[ -f "$repo15/.artifacts/$BASELINE_NAME" ] || bad="$bad baseline-removed-early"
+run_release "$home15" "$sd15b"
+[ ! -e "$repo15/.artifacts/progress-log.md" ] || bad="$bad marker-remains"
+[ ! -e "$repo15/.artifacts/$BASELINE_NAME" ] || bad="$bad baseline-remains"
+if [ -z "$bad" ]; then
+  pass "15: two runs -> first release keeps marker and baseline, second removes both"
+else
+  fail "15: two runs -> first release keeps marker and baseline, second removes both" "$bad; $(ctx)"
+fi
+
+# Case 16: outside a git repo no baseline is written.
+cwd16=$(new_scratch)
+home16=$(new_scratch)
+root16=$(blank_root)
+run_rs "$cwd16" "$home16" "$root16" --slug nogit --runid r16
+bad=""
+[ "$CODE" -eq 0 ] || bad="$bad exit=$CODE"
+found16=$(find "$cwd16" "$home16" -name "$BASELINE_NAME" 2>/dev/null)
+[ -z "$found16" ] || bad="$bad baseline-written:[$found16]"
+if [ -z "$bad" ]; then
+  pass "16: outside a git repo no scratch-baseline is written"
+else
+  fail "16: outside a git repo no scratch-baseline is written" "$bad; $(ctx)"
+fi
+
 # ---------------------------------------------------------------------------
 # Tail
 # ---------------------------------------------------------------------------
