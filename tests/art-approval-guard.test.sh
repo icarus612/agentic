@@ -296,10 +296,13 @@ unresolved_repo() { # <origin-ref-or-empty>: clone whose origin/main is gone
 }
 
 W=$(unresolved_repo dev)
+echo more >>"$W/note.txt"
+git -C "$W" commit -qam text
+passes "27 other origin ref: a text-only branch passes on push" "$W" 'git push origin feature/x'
 printf 'OLD' >"$W/art/dup.png"
 git -C "$W" add art/dup.png
 commit "$W"
-passes "27 other origin ref: bytes already there pass on push" "$W" 'git push origin feature/x'
+passes "27e other origin ref: bytes already there pass on push" "$W" 'git push origin feature/x'
 art "$W/art/new.png"
 git -C "$W" add art/new.png
 commit "$W"
@@ -309,10 +312,13 @@ approve "$W/art/new.png"
 passes "27d other origin ref: approved bytes pass" "$W" 'git push origin feature/x'
 
 W=$(unresolved_repo "")
+echo more >>"$W/note.txt"
+git -C "$W" commit -qam text
+passes "28 no origin ref: a text-only branch passes on push" "$W" 'git push origin feature/x'
 printf 'OLD' >"$W/art/dup.png"
 git -C "$W" add art/dup.png
 commit "$W"
-passes "28 no origin ref: images on local base pass on push" "$W" 'git push origin feature/x'
+passes "28d no origin ref: images on local base pass on push" "$W" 'git push origin feature/x'
 art "$W/art/new.png"
 git -C "$W" add art/new.png
 commit "$W"
@@ -344,6 +350,28 @@ echo more >>"$W/note.txt"
 git -C "$W" commit -qam text
 git -C "$W" checkout -q --detach
 passes "31 detached HEAD push with no images passes" "$W" 'git push'
+
+D=$(mktemp -d -p "$ROOT")
+git init -q --bare -b main "$D/origin.git"
+git init -q -b main "$D/seed"
+mkdir "$D/seed/art"
+printf 'OLD' >"$D/seed/art/old.png"
+git -C "$D/seed" add art
+commit "$D/seed" seed
+git -C "$D/seed" push -q "$D/origin.git" main 2>/dev/null
+W="$D/work"
+git init -q -b feature/x "$W"
+mkdir "$W/art"
+printf 'OLD' >"$W/art/same.png"
+git -C "$W" add art
+commit "$W" mine
+git -C "$W" remote add origin "$D/origin.git"
+git -C "$W" fetch -q origin 2>/dev/null
+passes "32 unrelated histories: bytes on origin/main pass on push" "$W" 'git push origin feature/x'
+art "$W/art/new.png"
+git -C "$W" add art/new.png
+commit "$W"
+blocks "32b unrelated histories: a new image blocks on push" "$W" 'git push origin feature/x' "new.png"
 
 echo "--- recorder"
 rm -rf "$STORE"
