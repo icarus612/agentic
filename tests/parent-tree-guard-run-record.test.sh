@@ -8,7 +8,7 @@ source "$REPO_ROOT/tests/lib/flat-hooks.sh"
 FLAT=$(flat_hooks claude)
 GUARD="$FLAT/parent-tree-guard.sh"
 RECORDER="$FLAT/dae-run-record.sh"
-RT="$FLAT/resolve-type.sh"
+RT="$REPO_ROOT/agent-agnostic/hooks/resolve-type.sh"
 SETUP="$FLAT/workflow-setup.sh"
 
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
@@ -98,8 +98,8 @@ make_run() {
   printf 'pre\n' >"$REPO/pre.txt"
   out=$(cd "$REPO" && "$RT" --type feature </dev/null 2>/dev/null)
   record "resolve-type.sh --type feature" "$out" "$SID" "$REPO"
-  out=$(cd "$REPO" && "$SETUP" --type feature --name probe 2>/dev/null)
-  record "workflow-setup.sh --type feature --name probe" "$out" "$SID" "$REPO"
+  out=$(cd "$REPO" && "$SETUP" --type feature --name probe --base main 2>/dev/null)
+  record "workflow-setup.sh --type feature --name probe --base main""$out" "$SID" "$REPO"
 }
 
 make_run
