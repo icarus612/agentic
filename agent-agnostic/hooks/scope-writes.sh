@@ -136,6 +136,12 @@ if [[ "$path" =~ /\.artifacts/(.*/)?confirmations/ ]]; then
   exit 2
 fi
 
+run_store=$(realpath -m -- "$(dae_run_store)" 2>/dev/null || dae_run_store)
+if [ "$path" = "$run_store" ] || [[ "$path" == "$run_store"/* ]]; then
+  echo "scope-writes: DENIED — $tool to '$path' targets the run record store. Run records are written only by the recorder hook after a resolve-type.sh call; no agent or session writes one directly. Start or switch a run through resolve-type.sh instead." >&2
+  exit 2
+fi
+
 # A builder may write only its own lane's contract/exit report/notes, and only
 # while lanes/l<n>.agent binds that lane to the harness-supplied agent_id.
 lane_note=""
@@ -173,7 +179,37 @@ if marked=$(find_parent_worktree "$path"); then
 elif marked=$(find_lane_root "$path"); then
   is_lane=1
 else
-  exit 0
+  session_id=$(printf '%s' "$input" | grep -oE '"session_id"[[:space:]]*:[[:space:]]*"[^"]*"' \
+    | head -1 | sed -E 's/.*:[[:space:]]*"([^"]*)"/\1/')
+  record=$(dae_run_read "$session_id") || exit 0
+  dae_run_touch "$session_id"
+  run_mode=$(printf '%s\n' "$record" | dae_run_get MODE)
+  run_type=$(printf '%s\n' "$record" | dae_run_get TYPE)
+  run_scratch=$(printf '%s\n' "$record" | dae_run_get SCRATCHDIR)
+  memory_ok=0
+  case "$path" in
+    "$HOME"/.claude/projects/*/memory/*) memory_ok=1 ;;
+  esac
+  if [ "$memory_ok" = 1 ]; then
+    exit 0
+  fi
+  if [ "$run_mode" = "look-only" ]; then
+    if [ -n "$run_scratch" ]; then
+      run_scratch=$(realpath -m -- "$run_scratch" 2>/dev/null || printf '%s' "$run_scratch")
+      run_scratch="${run_scratch%/}"
+      if [ "$path" = "$run_scratch" ] || [[ "$path" == "$run_scratch"/* ]]; then
+        exit 0
+      fi
+    fi
+    echo "scope-writes: DENIED — $tool to '$path' is outside this look-only run's write scope (run type '${run_type:-unknown}'); this run only looks. To write its report, get the report folder from 'resolve-scratch.sh --slug <slug>' first. To change other files, start a build type through resolve-type.sh and follow its workflow." >&2
+    exit 2
+  fi
+  harness_tmp=$(realpath -m -- "${TMPDIR:-/tmp}/claude-$(id -u)" 2>/dev/null || printf '%s' "${TMPDIR:-/tmp}/claude-$(id -u)")
+  if [ "$path" = "$harness_tmp" ] || [[ "$path" == "$harness_tmp"/* ]]; then
+    exit 0
+  fi
+  echo "scope-writes: DENIED — $tool to '$path' is outside this build run's write scope (run type '${run_type:-unknown}'). Build inside the run's worktree through its builders." >&2
+  exit 2
 fi
 role=$(resolve_role "$marked" "$is_lane" "$agent_type")
 

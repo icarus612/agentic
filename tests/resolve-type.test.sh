@@ -1507,6 +1507,62 @@ run prove -a PROJ-123
 ok_lines "64d: 'prove -a PROJ-123' -> AGAINST_COUNT=1, AGAINST_1=PROJ-123 (against: optional)" \
   'AGAINST_COUNT=1' 'AGAINST_1=PROJ-123'
 
+# --- Case 65a: --end alone prints exactly END=1 and writes nothing
+endwd=$(new_scratch)
+endtmp=$(new_scratch)
+before_cwd=$(ls -A "$endwd")
+before_tmp=$(ls -A "$endtmp")
+OUT=""; ERR=""; CODE=0
+out_f=$(mktemp "$endtmp.out.XXXXXX" 2>/dev/null || mktemp)
+( cd "$endwd" && TMPDIR="$endtmp" exec "$SCRIPT" --end ) </dev/null >"$out_f" 2>/dev/null
+CODE=$?
+OUT=$(cat "$out_f")
+rm -f "$out_f"
+bad=""
+[ "$CODE" -eq 0 ] || bad="exit=$CODE(want 0)"
+[ "$OUT" = "END=1" ] || bad="$bad stdout-not-exactly-END=1"
+[ "$(ls -A "$endwd")" = "$before_cwd" ] || bad="$bad cwd-changed"
+[ "$(ls -A "$endtmp")" = "$before_tmp" ] || bad="$bad tmpdir-changed"
+if [ -z "$bad" ]; then
+  pass "65a: '--end' -> exit 0, stdout exactly 'END=1', no file written to cwd or TMPDIR"
+else
+  fail "65a: '--end' -> exit 0, stdout exactly 'END=1', no file written to cwd or TMPDIR" "$bad; code=$CODE out=[$OUT]"
+fi
+
+# --- Case 65b: --end combined with anything -> exit 1, resolve-type: error --
+end_combo() {
+  local label="$1"
+  shift
+  run "$@"
+  local bad=""
+  [ "$CODE" -eq 1 ] || bad="exit=$CODE(want 1)"
+  printf '%s\n' "$ERR" | grep -q '^resolve-type:' || bad="$bad stderr-not-starting-resolve-type:"
+  [ -z "$OUT" ] || bad="$bad stdout-not-empty"
+  if [ -z "$bad" ]; then
+    pass "65b/$label: '$*' -> exit 1, stderr 'resolve-type:' error, empty stdout"
+  else
+    fail "65b/$label: '$*' -> exit 1, stderr 'resolve-type:' error, empty stdout" "$bad; $(ctx)"
+  fi
+}
+end_combo 1 --end feature
+end_combo 2 feature --end
+end_combo 3 --end --ship chat
+end_combo 4 --ship chat --end
+end_combo 5 --end --type map
+
+# --- Case 65c: --e / --en stay unknown or ambiguous flags ------------------
+for f in --e --en; do
+  run "$f"
+  bad=""
+  [ "$CODE" -ne 0 ] || bad="exit=0(want non-zero)"
+  [ -z "$OUT" ] || bad="$bad stdout-not-empty"
+  if [ -z "$bad" ]; then
+    pass "65c: '$f' -> non-zero exit, empty stdout"
+  else
+    fail "65c: '$f' -> non-zero exit, empty stdout" "$bad; $(ctx)"
+  fi
+done
+
 # ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------

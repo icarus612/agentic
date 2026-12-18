@@ -32,6 +32,7 @@ Run installed scripts as `~/.claude/hooks/<script>`, with `~` as written and the
 ## Claude-only facts
 
 - `prose-question-guard.sh` enforces the ask-via-wizard rule mechanically.
-- `~/.claude/settings.json` sets `"includeCoAuthoredBy": false`. That is an explicit, configured preference, not a default.
-- Claude Code's `env` block does NOT deep-merge across scopes: a higher-precedence settings file's `env` block WHOLESALE-REPLACES a lower one, not per key (code.claude.com/docs/en/configuration.md). A plain `${CLAUDE_DOCS_DIR:-...}` Bash read only sees whatever Claude Code itself merged into the process at session start, so a project `env` block, even for unrelated keys, can hide a global-only value. Always resolve via `resolve-config.sh`.
+- `~/.claude/settings.json` sets `"includeCoAuthoredBy": false`. A configured preference, not a default.
+- Claude Code's `env` block does NOT deep-merge across scopes: a higher-precedence settings file's `env` block WHOLESALE-REPLACES a lower one, not per key (code.claude.com/docs/en/configuration.md). A plain `${CLAUDE_DOCS_DIR:-...}` read only sees the merged session env, so a project `env` block can hide a global-only value. Always resolve via `resolve-config.sh`.
+- `dae-run-record.sh`, a PostToolUse `Bash` hook, records the run (main conversation only).
 - `confirm-record.sh` is the PostToolUse hook on `AskUserQuestion` that records the user's confirmation, in the main session only.

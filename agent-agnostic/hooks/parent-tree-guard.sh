@@ -450,6 +450,45 @@ if [ "$tool_name" = "Bash" ] && command -v python3 >/dev/null 2>&1; then
   scan_named_parents
 fi
 
+# scan_run_repo: the session's run record names a main checkout; flag changes made there after the type resolved.
+scan_run_repo() {
+  local sid rec repo type bl rp status line path abs hash base_hash cur_hash
+  local offenders=()
+  sid=$(sfield session_id)
+  [ -n "$sid" ] || return 0
+  rec=$(dae_run_read "$sid") || return 0
+  repo=$(printf '%s\n' "$rec" | dae_run_get REPO) || return 0
+  [ -n "$repo" ] && [ -d "$repo" ] || return 0
+  rp=$(realpath -m -- "$repo" 2>/dev/null) || rp="$repo"
+  [ -z "$cwd_marked" ] || [ "$(realpath -m -- "$cwd_marked" 2>/dev/null)" != "$rp" ] || return 0
+  type=$(printf '%s\n' "$rec" | dae_run_get TYPE) || type="unknown"
+  bl="$(dae_run_path "$sid").baseline"
+  status=$(git -C "$repo" -c core.quotePath=false status --porcelain -uall 2>/dev/null) || return 0
+  [ -n "$status" ] || return 0
+  base_hash=$(grep -E '^gitignore-stripped [0-9a-f]{64}$' "$bl" 2>/dev/null | head -1 | cut -d' ' -f2)
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    path=$(dae_porcelain_path "$line") || continue
+    abs=$(dae_porcelain_abs "$repo" "$line") || continue
+    case "$abs" in "$rp/.artifacts" | "$rp/.artifacts"/*) continue ;; esac
+    hash=$(dae_content_hash "$repo/$path")
+    dae_baseline_has "$bl" "$hash" "$abs" && continue
+    if [ "$path" = ".gitignore" ] && [ -n "$base_hash" ]; then
+      cur_hash=$(dae_gitignore_stripped_hash "$repo")
+      [ "$cur_hash" = "$base_hash" ] && continue
+    fi
+    offenders+=("$abs")
+  done <<< "$status"
+  [ "${#offenders[@]}" -gt 0 ] || return 0
+  denied=1
+  for abs in "${offenders[@]}"; do
+    report_text+="parent-tree-guard: DENIED — file changed in the main checkout during a $type run: $abs"$'\n'
+  done
+  report_text+="parent-tree-guard: the change(s) above landed outside the run's worktree; revert them and build through the run's builders."$'\n'
+}
+
+scan_run_repo
+
 [ "$denied" = 1 ] || exit 0
 printf '%s' "$report_text" >&2
 exit 2

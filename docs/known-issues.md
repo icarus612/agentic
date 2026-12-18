@@ -489,6 +489,51 @@ Plan `parent-tree-guard-baseline-12-17-26`, code review round 2.
 
 **Source.** `agent-agnostic/hooks/resolve-scratch.sh` (`seed_baseline`), `agent-agnostic/hooks/parent-tree-guard.sh` (`baseline_covers`); `project-plans/parent-tree-guard-baseline-12-17-26/code-review.md`.
 
+## Run record: what the type-binding hooks do not cover
+
+Plan `type-binding-12-17-26`. A session that resolves a type through `resolve-type.sh` is held to its mode: look-only runs cannot write outside their report folder or run non-read-only shell commands, and building runs write only inside their worktrees and launch builders only after plan approval (see [`pipeline.md`](pipeline.md#what-each-type-can-change)). These gaps remain:
+
+- **No run, no limits.** A session that never runs `resolve-type.sh` has no record and gets none of the new limits.
+- **Shell writes outside the repo in a building run.** A shell command can write outside the repo, for example a script writing to `/tmp`. Builders must run arbitrary build commands, so command text cannot be checked. Changes inside the repo's main checkout are flagged only after the command ran (audit D3).
+- **The look-only shell list is text-based.** An allowed tool with a write or exec flag the guard does not name can slip through.
+- **The look-only shell list is strict.** Loops (`for`, `while`), `du`, `base64` and `jq` are denied, as are Python and Node even for reading. The way to use them is to switch to a build type.
+- **Abbreviated options are over-blocked.** Any long option that is a prefix of a blocked name is denied, so `git diff --text` and `git grep --text` (a prefix of `--textconv`) are refused. `date -Iseconds` is also denied by the rule that blocks `date -s`.
+- **Published look-only runs are wide.** They allow any `git` and `gh` command and any installed dae script.
+- **A marked root can hide the main-checkout scan.** `parent-tree-guard.sh` skips the main-checkout scan when the working folder's marked root is the record's own repo.
+- **Subagent coverage depends on an unproven fact (A1).** The hooks assume a subagent's payload carries its parent session's id. It was seen on Claude Code 2.1.352 but is not documented.
+- **The recorder depends on an unproven payload shape (A5).** It reads `tool_response.stdout` of a Bash call. No live payload was captured; a miss shows as a `dae-run-record: no stdout` hook error and no record.
+- **Antigravity gets no run record.** Its subagents carry their own conversation id (`agy-hook-adapter.sh` reads `rootConversationId`), so a session record would not reach them. The shared hooks keep its tests green, and the approved-plan check in `builder-launch-guard.sh` does run there. See also [`antigravity-known-items.md`](antigravity-known-items.md).
+- **Building runs can drop their own record.** `resolve-type.sh --end` clears a building record once its worktree exists. If a session forgets, the main checkout stays write-limited for that session until 12 idle hours pass.
+- **A reboot drops every record.** `XDG_RUNTIME_DIR` is cleared, and a missing record fails open to "no record".
+- **Your own edits can be flagged.** If you edit the main checkout yourself during a building run, your new edits are flagged in that session.
+- **The chat scratch marker can stay armed after a crash,** and `workflow-diff-check.sh` arms on it and assumes `main` (audit M1, M2). This plan did not change them.
+
+**Post-landing checks** (after merge and `sync-install.sh`; none has run yet):
+- In a new session run `/dae --type map` on a small question. Confirm a record appears under `$XDG_RUNTIME_DIR/dae-run/` with the `TYPE=` and `PIPELINE=` lines (proves A5), that `python3 -c` and a Write to the session scratchpad are refused, and that switching with `resolve-type.sh --type feature` refuses a Write to the main checkout without flagging setup's `.gitignore` append.
+- In the same session start one `Explore` subagent and confirm its shell call is judged under the same record (proves A1).
+- Run one normal session with no `/dae` and confirm no new hook message.
+- Run one published `analyze` run to its PR and confirm no step is refused.
+
+**Status.** No plan. A failed check is a new ask with priority.
+
+Saved from: type-binding-12-17-26 S14
+
+## Type-binding: asks dropped at the plan gate
+
+Four specs of plan `type-binding-12-17-26` were cut when the user narrowed the ask to "no building outside the build workflow". They are not built:
+
+- **Middle-file read lock.** Until a session had read the middle file its pipeline names, it could not write, spawn agents or run commands outside a read-only list.
+- **Pending state after a typed `/dae`.** Only reads and `resolve-type.sh` would be allowed until a type resolved.
+- **Crashed chat run release (audit M1).** A chat scratch marker left by a crash should stop restricting the main checkout after the idle limit, and ending a chat run should release it mechanically.
+- **`workflow-diff-check.sh` base (audit M2).** It should stay inert on a chat scratch marker alone and take its base from the run, not a hard-coded `main`.
+
+**Status.** No plan. The user said a run sticking to its type was never the ask, and asked for a separate audit of dae after this lands.
+
+Saved from: type-binding-12-17-26 S2
+Saved from: type-binding-12-17-26 S8
+Saved from: type-binding-12-17-26 S10
+Saved from: type-binding-12-17-26 S11
+
 ## `lane-artifact-shell-guard.sh`: a trusted script can run an unscanned helper
 
 **Limitation.** A script run by path is not scanned when it is unchanged from the merge-base with the base branch. That trust covers only the named script's bytes. If a trusted test runs or sources another tracked file, a lane could first change that helper to write the progress log and then run the trusted test; the helper body is never scanned.

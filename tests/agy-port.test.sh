@@ -306,6 +306,8 @@ WT_BLG="$TMP/blg-wt"
 git -C "$MAIN_REPO" worktree add -q -b feature/blg "$WT_BLG"
 mkdir -p "$WT_BLG/.artifacts"
 : > "$WT_BLG/.artifacts/progress-log.md"
+mkdir -p "$WT_BLG/project-plans/blg-plan"
+: > "$WT_BLG/project-plans/blg-plan/plan.md"
 res_blg_deny=$(XDG_CACHE_HOME="$TMP/cache" "$ADAPTER" "$COMMON_HOOKS/builder-launch-guard.sh" <<EOF
 {"hookEventName":"PreToolUse","conversationId":"orch-main","cwd":"$WT_BLG","toolCall":{"name":"invoke_subagent","args":{"TypeName":"builder","Prompt":"implement stuff without lane metadata"}}}
 EOF

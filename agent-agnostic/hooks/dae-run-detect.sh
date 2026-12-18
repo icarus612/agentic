@@ -171,3 +171,129 @@ dae_main_marker() {
   gcd=$(git -C "$dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
   [ -n "$gd" ] && [ "$gd" = "$gcd" ]
 }
+
+DAE_RUN_IDLE_MIN=720
+
+dae_run_store() {
+  local base="${XDG_RUNTIME_DIR:-/tmp}"
+  printf '%s/dae-run' "${base%/}"
+}
+
+# dae_run_path <session_id>: the record file for a valid id, else fail.
+dae_run_path() {
+  [[ "${1:-}" =~ ^[A-Za-z0-9_-]{1,128}$ ]] || return 1
+  printf '%s/%s' "$(dae_run_store)" "$1"
+}
+
+# dae_run_read <session_id>: record on stdout; an idle-expired record is removed with its baseline.
+dae_run_read() {
+  local p
+  p=$(dae_run_path "${1:-}") || return 1
+  [ -f "$p" ] && [ ! -L "$p" ] || return 1
+  if [ -n "$(find "$p" -maxdepth 0 -mmin "+$DAE_RUN_IDLE_MIN" 2>/dev/null)" ]; then
+    rm -f -- "$p" "$p.baseline" 2>/dev/null
+    return 1
+  fi
+  cat -- "$p" 2>/dev/null
+}
+
+# dae_run_write <session_id>: record from stdin, atomic via a temp file in the store folder.
+dae_run_write() {
+  local p store tmp
+  p=$(dae_run_path "${1:-}") || return 1
+  store=$(dae_run_store)
+  mkdir -p -- "$store" 2>/dev/null || return 1
+  chmod 700 -- "$store" 2>/dev/null || return 1
+  tmp=$(mktemp "$store/.tmp.XXXXXX" 2>/dev/null) || return 1
+  if cat >"$tmp" 2>/dev/null && chmod 600 -- "$tmp" 2>/dev/null && mv -f -- "$tmp" "$p" 2>/dev/null; then
+    return 0
+  fi
+  rm -f -- "$tmp" 2>/dev/null
+  return 1
+}
+
+# dae_run_get <key>: value of the first KEY=value line on stdin with that key.
+dae_run_get() {
+  local key="${1:-}" line
+  [ -n "$key" ] || return 1
+  while IFS= read -r line || [ -n "$line" ]; do
+    case "$line" in
+      "$key"=*) printf '%s\n' "${line#*=}"; return 0 ;;
+    esac
+  done
+  return 1
+}
+
+dae_run_touch() {
+  local p
+  p=$(dae_run_path "${1:-}") || return 1
+  [ -f "$p" ] && [ ! -L "$p" ] || return 1
+  touch -- "$p" 2>/dev/null
+}
+
+dae_run_clear() {
+  local p
+  p=$(dae_run_path "${1:-}") || return 1
+  rm -f -- "$p" "$p.baseline" 2>/dev/null
+  return 0
+}
+
+# dae_run_mode <pipeline>: look-only for report and proof, else building.
+dae_run_mode() {
+  case "${1:-}" in
+    report | proof) printf '%s\n' "look-only" ;;
+    *) printf '%s\n' "building" ;;
+  esac
+}
+
+# dae_seed_baseline <repo-root> <baseline-file>: one "<content-hash> <abs-path>" line per dirty path.
+dae_seed_baseline() {
+  local root="$1" out="$2" status line abs path hash
+  status=$(git -C "$root" -c core.quotePath=false status --porcelain -uall 2>/dev/null) || return 1
+  mkdir -p "$(dirname "$out")" || return 1
+  rm -f "$out" || return 1
+  : > "$out" || return 1
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    path=$(dae_porcelain_path "$line") || continue
+    abs=$(dae_porcelain_abs "$root" "$line") || continue
+    hash=$(dae_content_hash "$root/$path")
+    case "$hash" in "" | absent) continue ;; esac
+    printf '%s %s\n' "$hash" "$abs" >> "$out"
+  done <<< "$status"
+}
+
+# dae_baseline_has <baseline-file> <hash> <abs-path>: the exact line is present.
+dae_baseline_has() {
+  [ -f "${1:-}" ] || return 1
+  grep -qxF -e "${2:-} ${3:-}" -- "$1" 2>/dev/null
+}
+
+# dae_gitignore_stripped_hash <repo-root>: sha256 of .gitignore minus blanks and the dae setup lines.
+dae_gitignore_stripped_hash() {
+  local root="${1:-}" f wf rel
+  f="$root/.gitignore"
+  wf=$(dae_workflows_dir "$root")
+  case "$wf" in "${root%/}"/*) rel="${wf#"${root%/}"/}" ;; *) rel=".workflows" ;; esac
+  rel="${rel%/}/"
+  {
+    [ -f "$f" ] && grep -v -x -F \
+      -e '# dae-pipeline worktrees (workflow-setup.sh)' \
+      -e '# dae-pipeline run dirs, inside each worktree (workflow-setup.sh)' \
+      -e '.artifacts/' \
+      -e "$rel" -- "$f" 2>/dev/null | grep -v '^[[:space:]]*$'
+  } | sha256sum | cut -d' ' -f1
+}
+
+# dae_run_seed_record_baseline <repo-root> <session_id>: baseline file beside the session's record.
+dae_run_seed_record_baseline() {
+  local p store out hash
+  p=$(dae_run_path "${2:-}") || return 1
+  store=$(dae_run_store)
+  mkdir -p -- "$store" 2>/dev/null || return 1
+  chmod 700 -- "$store" 2>/dev/null || return 1
+  out="$p.baseline"
+  dae_seed_baseline "$1" "$out" || { rm -f -- "$out" 2>/dev/null; return 1; }
+  hash=$(dae_gitignore_stripped_hash "$1")
+  printf 'gitignore-stripped %s\n' "$hash" >>"$out" || return 1
+}

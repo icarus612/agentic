@@ -150,6 +150,32 @@ defaults to chat, `analyze` defaults to publish — and either can be pushed to
 the other mode with `--ship`. `bugfix` vs `diagnose`: known cause
 → bugfix; unknown cause → diagnose.
 
+## What each type can change
+
+A session that resolves a type through `resolve-type.sh` gets a per-session run record (written only by the `dae-run-record.sh` hook, never by an agent). Hooks then judge the session by its mode, which comes from the pipeline: `report` and `proof` are look-only, every other pipeline is building. No rule keys off a type name. A session with no record sees no change.
+
+- **Look-only, chat:** file writes only into the run's scratch folder (from `resolve-scratch.sh --slug`) and the harness memory folder; shell commands only from a read-only list (`look-only-shell-guard.sh`, checked before the command runs; if the guard fails, the command is blocked).
+- **Look-only, published:** writes only inside its own run worktree, where the existing role rules decide, and the memory folder; the shell list also allows any `git`, any `gh` and the installed dae scripts.
+- **Building:** writes only inside the run's worktrees, the harness temp folder and the memory folder. A shell command that changes the repo's main checkout is flagged right after it runs (`parent-tree-guard.sh`), except files that were already dirty when the type resolved and the lines `workflow-setup.sh` adds to `.gitignore`. A builder can be launched only after the plan is promoted out of `proposals/` (`builder-launch-guard.sh`).
+- **Switching:** a look-only run becomes a building run by running `resolve-type.sh` with a build type and following that workflow. A building run ends its record with `resolve-type.sh --end` once its worktree exists; a look-only record ends only by switching or after 12 idle hours.
+
+| Type | Mode | Can change files | Where | What stops it elsewhere |
+|---|---|---|---|---|
+| `feature` | building | yes | builders in lane worktrees, after plan approval | write hook, main-checkout check, approved-plan check |
+| `bugfix` | building | yes | same as `feature` | same as `feature` |
+| `hotfix` | building | yes | same as `feature` | same as `feature` |
+| `migration` | building | yes | same as `feature` | same as `feature` |
+| `rework` | building | yes | same as `feature` | same as `feature` |
+| `live` | building | yes | lane worktrees, one lane per ask | same as `feature` |
+| `diagnose` | building | yes | builders, after the pick gate approves the plan | same as `feature` |
+| `sync` | building | yes | planner and documenter in the run worktree | same as `feature` |
+| `document` | building | docs only | documenter in the run worktree, docs root | same as `feature` |
+| `map` | look-only | its report only | scratch folder at chat; its run worktree when published | write hook and read-only shell list, before the call |
+| `analyze` | look-only | its report only | scratch folder at chat; documenter writes `reports/` when published | as `map`; a published run also by the PR gate's "only `reports/` changed" rule |
+| `prove` (alias `disprove`) | look-only | its proof only | scratch folder at chat; documenter writes `proofs/` when published | as `analyze`, with `proofs/` |
+
+The gaps that remain are listed in [`known-issues.md`](known-issues.md#run-record-what-the-type-binding-hooks-do-not-cover). `dae-run-matrix.test.sh` runs every row of `workflows.yaml` through the real `resolve-type.sh`, the recorder and the hooks, so a new type is covered without a test edit.
+
 ## The three tiers
 
 | Tier | Who | Context |
@@ -337,6 +363,12 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   turn the write guards off, and an ordinary linked worktree outside the
   workflows dir still gets no opinion. `scope-writes.sh`, `parent-tree-guard.sh`
   and `workflow-diff-check.sh` source it.
+  It also holds the `dae_run_*` helpers for the per-session run record
+  (`${XDG_RUNTIME_DIR:-/tmp}/dae-run/<session_id>`, mode 700, read as absent
+  after 12 idle hours) and the dirty-file snapshot (`dae_seed_baseline`) that
+  `resolve-scratch.sh` also uses. `dae-run-record.sh` (Claude-only, `PostToolUse`
+  on Bash) is the only writer of a record. `look-only-shell-guard.sh` (wired,
+  `PreToolUse` on Bash, `onFailure: block`) judges look-only sessions.
 - Agent identity: the acting role comes from the hook payload's
   harness-supplied `agent_type` (`planner`, `builder`, `coder`,
   `contract-tester`, `documenter`, `committee`); no recognized `agent_type` in a

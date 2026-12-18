@@ -12,6 +12,9 @@ Things to know when running `agentic` on Antigravity, plus the one boundary clea
 - **How it works instead**: `agent-specific/antigravity/rules/antigravity-runtime.md` instructs the orchestrator to call `~/.gemini/config/hooks/agy-agent-register.sh --run-dir <abs> --id <conversationId> --type <role> [--lane l<n>]` right after `invoke_subagent` returns. The script also saves the role in a cache file named by the conversation id. `agy-hook-adapter.sh` looks the worker up there first, so the role no longer depends on the folder the worker's session sits in. It injects `agent_type` and `agent_id` for registered subagents only (leaving both omitted for the main orchestrator so `builder-launch-guard.sh` still enforces orchestrator launches).
 - **Caveat**: Enforcement depends on the orchestrator running `agy-agent-register.sh` rather than a `PostToolUse` hook.
 
+### No per-session run record
+- The type-binding hooks (`dae-run-record.sh`, `look-only-shell-guard.sh`, and the record checks in `scope-writes.sh` and `parent-tree-guard.sh`) are not wired on Antigravity, and its `hooks.json` is unchanged. Subagents there carry their own conversation id, so a session record would not reach them. The shared hooks still pass their Antigravity tests, and the approved-plan check in `builder-launch-guard.sh` does apply. Details in [`known-issues.md`](known-issues.md#run-record-what-the-type-binding-hooks-do-not-cover).
+
 ### `git worktree remove` still prompts on lane cleanup
 - `agy-permissions.sh` returns `{"decision": "ask"}` for `git worktree remove*`.
 - Even though `allow-workflow-cleanup.sh` is wired on `run_command`, a later `"allow"` does not override an `"ask"` from `agy-permissions.sh`, so removing a lane-child worktree (`-l<n>`) still prompts once. This fails safe (prompts rather than bypassing).

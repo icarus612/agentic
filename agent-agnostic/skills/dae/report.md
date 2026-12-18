@@ -44,6 +44,6 @@ Mechanics, kept minimal and stated here because no other file owns them: `git wo
 
 ## Notes
 
-- If answering the question turns out to require CHANGING code, stop and bring it to the user — recommend a build or diagnose run; a report run never writes source (mirrors `document.md`'s note).
+- If answering the question turns out to require CHANGING code, stop and bring it to the user — recommend a build or diagnose run. The switch is `resolve-type.sh` with a build type, then that type's full workflow; a report run never writes source (mirrors `document.md`'s note).
 - Read-only in both ship modes: the only files a report run writes are its own report, the explore map, and the committee artifacts.
 - The chat run's interruption story is deliberately weaker than a worktree run's — acceptable because a re-run is cheap and leaves nothing on any branch; the scratch dir existing on disk (stage 1) is what keeps a crashed run's claims recoverable.
