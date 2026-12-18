@@ -397,10 +397,16 @@ case_workflow_setup() {
     fail "14b: WORKTREE stored" "record=[$(cat "$f" 2>&1)]"
   fi
   run_hook "$(payload "workflow-setup.sh --x" "$(resp 'WORKTREE: /w/y')" "$sid" "$REPO")"
-  if has_line "$f" "WORKTREE=/w/x"; then
-    pass "14c: output without RUNDIR line leaves WORKTREE unchanged"
+  if has_line "$f" "WORKTREE=/w/y" && ! has_line "$f" "WORKTREE=/w/x"; then
+    pass "14c: output without RUNDIR line falls back to the WORKTREE line"
   else
-    fail "14c: WORKTREE unchanged" "record=[$(cat "$f" 2>&1)]"
+    fail "14c: WORKTREE fallback" "record=[$(cat "$f" 2>&1)]"
+  fi
+  run_hook "$(payload "workflow-setup.sh --x" "$(resp 'BRANCH: feature/z')" "$sid" "$REPO")"
+  if has_line "$f" "WORKTREE=/w/y" && has_line "$f" "MODE=building"; then
+    pass "14d: output with neither RUNDIR nor WORKTREE line leaves record unchanged"
+  else
+    fail "14d: record unchanged" "record=[$(cat "$f" 2>&1)]"
   fi
 }
 case_workflow_setup
