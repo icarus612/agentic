@@ -242,7 +242,7 @@ def tokens_of(outer):
     return toks
 
 
-def segments(toks, ctx):
+def segments(toks, redirs):
     segs = []
     cur = []
     dbl = False
@@ -261,8 +261,8 @@ def segments(toks, ctx):
             i += 1
             if i >= len(toks) or toks[i] in SEPS or toks[i] in WRITE_OPS or toks[i] in READ_OPS:
                 raise Deny("a redirect has no target")
-            if t in WRITE_OPS and not redirect_ok(toks[i], ctx):
-                raise Deny("it redirects output to '%s', which is not /dev/null or the run's report folder" % toks[i])
+            if t in WRITE_OPS:
+                redirs.append(toks[i])
         else:
             if t == "[[" and not cur:
                 dbl = True
@@ -638,9 +638,18 @@ def judge(text, ctx):
     for body in subs:
         judge(body, ctx)
     toks = tokens_of(outer)
-    if any(t in NAV for t in toks):
-        ctx.navigates = True
-    for seg in segments(toks, ctx):
+    redirs = []
+    segs = segments(toks, redirs)
+    for seg in segs:
+        w = [x for x in seg]
+        while w and (ASSIGN.match(w[0]) or w[0] in ("then", "do", "else", "{", "!")):
+            w.pop(0)
+        if w and w[0] in NAV:
+            ctx.navigates = True
+    for target in redirs:
+        if not redirect_ok(target, ctx):
+            raise Deny("it redirects output to '%s', which is not /dev/null or the run's report folder" % target)
+    for seg in segs:
         judge_segment(seg, ctx)
 
 
