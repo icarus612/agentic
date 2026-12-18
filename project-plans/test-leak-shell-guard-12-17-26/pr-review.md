@@ -26,3 +26,28 @@ Spec: S1-S11 each have matching diff and test evidence; the `met` rows hold.
 
 ### Open questions
 - Live Antigravity payloads carry `cwd`? Already recorded in docs/known-issues.md as a post-landing check; no verdict impact.
+
+## Round 2 — 12-17-26
+
+```
+verdict: ready
+next: proceed
+blocking: 0
+non-blocking: 1
+base: c78dc429c7cec6b04b335ee3695653f931b67474
+head: fd6c17a5abce308b5db66eb785125d752f55e225
+```
+
+Severity profile: none applied.
+Tests: reused, nothing run. fd6c17a changes only docs and plan files over b8a0d68 (spec.md, docs/changelog, docs/pipeline.md, this report), so the round 1 cited records still stand. run-isolated.test.sh skipped (known issue).
+Round 1 fixes verified in the diff: spec.md:5 no longer carries a local path; docs/changelog has one `## 12-17-26` heading; changelog and docs/pipeline.md now say `bash -n`/`sh -n` of any script, matching the code. Spec S5 naming three scripts is a subset of what the code allows and was accepted by the caller as deliberate.
+Public-repo scan of the added lines: no local path, user id, session id or other repo's PR number outside the round 1 section of this report.
+
+### Findings
+- [non-blocking] Round 1 of this report quotes the scratch path it flagged. Rounds are never overwritten, and the file is removed at finalize (only plan.md and spec.md are archived), so the squash tree will not carry it; it stays only in branch history.
+
+### Unfinished items
+- none
+
+### Open questions
+- none
