@@ -488,3 +488,35 @@ Plan `parent-tree-guard-baseline-12-17-26`, code review round 2.
 - **Another session can still be blocked (D1, deferred at the plan gate).** While a scratch marker is live, any session that is not the scratch run and changes files in the main checkout is judged as the scratch role and can be denied. Telling sessions apart needs a session identity that works on both Claude and Antigravity.
 
 **Source.** `agent-agnostic/hooks/resolve-scratch.sh` (`seed_baseline`), `agent-agnostic/hooks/parent-tree-guard.sh` (`baseline_covers`); `project-plans/parent-tree-guard-baseline-12-17-26/code-review.md`.
+
+## `lane-artifact-shell-guard.sh`: a trusted script can run an unscanned helper
+
+**Limitation.** A script run by path is not scanned when it is unchanged from the merge-base with the base branch. That trust covers only the named script's bytes. If a trusted test runs or sources another tracked file, a lane could first change that helper to write the progress log and then run the trusted test; the helper body is never scanned.
+
+**Source.** `agent-agnostic/hooks/lane-artifact-shell-guard.sh`.
+
+**Status.** No plan. Accepted cost of the "trust only scripts unchanged from the base merge-base" decision (12-17-26, plan `test-leak-shell-guard-12-17-26`).
+
+## `lane-artifact-shell-guard.sh`: `git --output` and `rg --pre` are not write-proof
+
+**Limitation.** The read-only word lists accept `git log`, `git diff` and `git show` with `--output=<file>`, and `rg --pre <command>`. Either can write a file or run a command. The gap predates `test-leak-shell-guard-12-17-26`, which makes it reachable in more command shapes.
+
+**Source.** `agent-agnostic/hooks/lane-artifact-shell-guard.sh` (`RO_WORDS`, `RO_GIT`).
+
+**Status.** No plan. Candidate follow-up.
+
+## `agy-hook-adapter.sh` needs a payload `cwd`
+
+**Limitation.** The adapter no longer falls back to its own process cwd to find the run folder and agent identity. A payload with no `cwd` and no `workspacePaths` gets no run folder and no role. This is intended, but it assumes real Antigravity payloads always carry `cwd`; that is not confirmed against a live session.
+
+**Source.** `agent-specific/antigravity/hooks/agy-hook-adapter.sh`.
+
+**Status.** No plan. Post-landing: confirm in a live Antigravity session that hook payloads carry `cwd`.
+
+## `tests/run-isolated.test.sh` cannot run inside the sealed runner
+
+**Limitation.** The runner's own test fails inside `tests/run-isolated.sh`, also on unchanged `main`, because the runner starts a nested box. Run it plainly, outside the box.
+
+**Source.** `tests/run-isolated.test.sh`.
+
+**Status.** No plan. Seen in `test-leak-shell-guard-12-17-26`; not caused by that change.

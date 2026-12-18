@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Denies non-read-only commands naming the confirmation record, shell writes to lane artifacts and to a run's .artifacts/progress-log.md (every caller), and subagent lane-bind.sh calls, and lane agents (builder/coder/contract-tester) writing into a linked parent worktree outside its .artifacts/; python/perl/node/ruby/bash/sh -c/-e text, heredoc bodies and script files are scanned for those artifact paths.
+# Denies non-read-only commands (read-only allows cd, bash -n, redirects to /dev/null) naming the confirmation record, shell writes to lane artifacts and to a run's .artifacts/progress-log.md (every caller), and subagent lane-bind.sh calls, and lane agents (builder/coder/contract-tester) writing into a linked parent worktree outside its .artifacts/; python/perl/node/ruby/bash/sh -c/-e text, heredoc bodies and script files are scanned for those artifact paths (bash -n syntax checks and scripts identical to their merge-base with origin/HEAD are not).
 set -uo pipefail
 
 payload=$(cat 2>/dev/null || true)
 [ -n "$payload" ] || exit 0
 
 printf '%s' "$payload" | python3 -c '
-import json, os, posixpath, pwd, re, shlex, subprocess, sys
+import json, os, posixpath, pwd, re, shlex, subprocess, sys, time
 
 try:
     d = json.load(sys.stdin)
@@ -29,6 +29,49 @@ RO_WORDS = {"cat", "head", "tail", "less", "wc", "ls", "stat", "file", "grep", "
 RO_GIT = {"add", "commit", "diff", "log", "show", "status", "blame", "grep", "ls-files", "rev-parse"}
 RO_REDIRECTS = {">", ">>", ">|", "&>", "&>>", ">&"}
 RO_SEPARATORS = {"&&", "||", ";", "|", "&", "(", ")", ";;", "|&"}
+RO_GIT_DENY = ("-c", "--config-env", "--exec-path")
+trust_deadline = time.monotonic() + 10
+trust_dead = False
+
+def shell_walk(args):
+    n = odd = unplaced = False
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--":
+            i += 1
+            break
+        if re.match(r"^[-+][A-Za-z]+$", a):
+            consume = 0
+            for ch in a[1:]:
+                if ch == "n":
+                    n = a[0] == "-"
+                elif ch in "oO":
+                    odd = True
+                    consume += 1
+                elif ch in "cs":
+                    return None, n, True, unplaced
+            i += 1 + consume
+            continue
+        if a in ("--rcfile", "--init-file"):
+            odd = True
+            i += 2
+            continue
+        if a.startswith("--"):
+            odd = True
+            i += 1
+            continue
+        if a != "-" and a[:1] in "-+":
+            unplaced = True
+            i += 1
+            continue
+        break
+    script = args[i] if i < len(args) else None
+    return script, n, odd, unplaced
+
+def syntax_check(walk):
+    script, n, odd, unplaced = walk
+    return script is not None and n and not odd and not unplaced
 
 def read_only(text):
     if re.search(r"\$\(|`|\beval\b", text):
@@ -37,11 +80,28 @@ def read_only(text):
         lx = shlex.shlex(text.replace("\n", " ; "), posix=True, punctuation_chars=True)
         lx.whitespace_split = True
         lx.commenters = ""
-        toks = list(lx)
+        raw = list(lx)
     except Exception:
         return False
-    if any(t in RO_REDIRECTS or t == "-c" for t in toks):
-        return False
+    toks, i = [], 0
+    while i < len(raw):
+        t = raw[i]
+        if t not in RO_REDIRECTS:
+            toks.append(t)
+            i += 1
+            continue
+        nxt = raw[i + 1] if i + 1 < len(raw) else ""
+        if t in (">", ">>", "&>"):
+            ok = nxt == "/dev/null"
+        elif t == ">&":
+            ok = re.fullmatch(r"[0-9]|-", nxt) is not None
+        else:
+            ok = False
+        if not ok:
+            return False
+        if toks and toks[-1].isdigit():
+            toks.pop()
+        i += 2
     seg = []
     for t in toks + [";"]:
         if t not in RO_SEPARATORS:
@@ -56,7 +116,17 @@ def read_only(text):
         name = os.path.basename(words[0])
         if name in RO_WORDS:
             continue
+        if "-c" in words:
+            return False
+        if name in ("cd", "pushd", "popd"):
+            continue
+        if name in ("bash", "sh"):
+            if syntax_check(shell_walk(words[1:])):
+                continue
+            return False
         if name != "git":
+            return False
+        if any(w in RO_GIT_DENY or w.startswith(("--config-env=", "--exec-path=")) for w in words):
             return False
         rest, i = words[1:], 0
         while i < len(rest) and rest[i].startswith("-"):
@@ -72,14 +142,75 @@ MOVE_LIMIT = 4096
 READ_LIMIT = 100000
 mv_paths = None
 
-def git_out(folder, *args):
+def git_out(folder, *args, strict=False, limit=3):
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
     env["GIT_CONFIG_GLOBAL"] = "/dev/null"
     env["GIT_CONFIG_NOSYSTEM"] = "1"
-    r = subprocess.run(["git", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
-                        "-C", folder, *args],
-                       capture_output=True, text=True, timeout=3, env=env)
+    base = ["git"]
+    if strict:
+        base.append("--no-replace-objects")
+        env["GIT_NO_REPLACE_OBJECTS"] = "1"
+    r = subprocess.run(base + ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+                               "-C", folder, *args],
+                       capture_output=True, text=True, timeout=limit, env=env)
     return r.stdout.strip() if r.returncode == 0 else None
+
+def trust_git(folder, *args, soft=False):
+    global trust_dead
+    left = trust_deadline - time.monotonic()
+    if trust_dead or left <= 0:
+        trust_dead = True
+        return None
+    try:
+        out = git_out(folder, *args, strict=True, limit=min(3, left))
+    except Exception:
+        trust_dead = True
+        return None
+    if out is None and not soft:
+        trust_dead = True
+    return out
+
+def common_dir(folder):
+    out = trust_git(folder, "rev-parse", "--git-common-dir")
+    return None if out is None else os.path.realpath(os.path.join(folder, out))
+
+def trusted(script):
+    try:
+        path = os.path.expanduser(script)
+        if not os.path.isabs(path):
+            if vcwd is None:
+                return False
+            path = vcwd + "/" + path
+        path = posixpath.normpath(path)
+        if os.path.realpath(path) != path or not os.path.isfile(path):
+            return False
+        if ".artifacts" in path.split("/") or not isinstance(payload_cwd, str) or not payload_cwd:
+            return False
+        sdir = posixpath.dirname(path)
+        top = trust_git(sdir, "rev-parse", "--show-toplevel")
+        orig = trust_git(payload_cwd, "rev-parse", "--show-toplevel")
+        if top is None or orig is None:
+            return False
+        top, orig = os.path.realpath(top), os.path.realpath(orig)
+        if top != orig or not path.startswith(top.rstrip("/") + "/"):
+            return False
+        common = common_dir(sdir)
+        if common is None or common != common_dir(payload_cwd):
+            return False
+        anchor = trust_git(top, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD", soft=True)
+        if anchor is None:
+            anchor = "refs/remotes/origin/main"
+            if trust_git(top, "rev-parse", "--verify", "--quiet", anchor, soft=True) is None:
+                return False
+        base = trust_git(top, "merge-base", "HEAD", anchor)
+        if base is None:
+            return False
+        rel = path[len(top.rstrip("/")) + 1:]
+        have = trust_git(top, "hash-object", "--no-filters", "--", rel)
+        want = trust_git(top, "rev-parse", "--verify", base + ":" + rel, soft=True)
+        return have is not None and have == want
+    except Exception:
+        return False
 
 def move_within(path, root):
     return path == root or path.startswith(root.rstrip("/") + "/")
@@ -130,8 +261,9 @@ if re.search(r"\bconfirmations\b|confirm-record", cmd) and not move_allowed(cmd)
         "A confirmation record is created only by AskUserQuestion, through the PostToolUse recorder; "
         "no agent writes or runs it from the shell.\n"
         "Only read-only commands may mention it: cat head tail less wc ls stat file grep egrep fgrep rg "
-        "ugrep diff cmp sha256sum, and git add/commit/diff/log/show/status/blame/grep/ls-files/rev-parse "
-        "(no redirects, no $(...), backticks, eval or -c).\n")
+        "ugrep diff cmp sha256sum, cd/pushd/popd, bash -n / sh -n syntax checks, and git "
+        "add/commit/diff/log/show/status/blame/grep/ls-files/rev-parse "
+        "(redirects only to /dev/null or fd dups like 2>&1, no $(...), backticks, eval, or git -c/--config-env/--exec-path).\n")
     sys.exit(2)
 
 INTERPRETERS = {"python", "python3", "perl", "node", "ruby", "bash", "sh"}
@@ -225,20 +357,56 @@ def read_script(path):
     except OSError:
         return None
 
+def python_scripts(args):
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a in ("-W", "-X", "-Q"):
+            i += 2
+            continue
+        if a in ("-m", "-c"):
+            return []
+        if a.startswith("-") and a != "-":
+            i += 1
+            continue
+        return [a]
+    return []
+
 def check_interpreter(name, words):
     args = words[1:]
     for n, a in enumerate(args):
         if a in ("-c", "-e", "-E") and n + 1 < len(args):
             check_text(args[n + 1], "inline " + name + " code")
-    if name in INTERPRETERS:
-        script = next((a for a in args if not a.startswith("-")), None)
+    trusting = False
+    if name in ("bash", "sh"):
+        walk = shell_walk(args)
+        if syntax_check(walk):
+            return
+        if walk[3] or walk[0] is None:
+            scripts = [a for a in args if not a.startswith(("-", "+"))]
+        else:
+            scripts = [walk[0]]
+        for n, a in enumerate(args):
+            if a in ("--rcfile", "--init-file") and n + 1 < len(args):
+                scripts.append(args[n + 1])
+            elif a.startswith(("--rcfile=", "--init-file=")):
+                scripts.append(a.split("=", 1)[1])
+        trusting = True
+    elif name in ("python", "python3"):
+        scripts = python_scripts(args)
+    elif name in INTERPRETERS:
+        scripts = [a for a in args if not a.startswith("-")]
     elif words[0].startswith("./"):
-        script = words[0]
+        scripts = [words[0]]
+        trusting = True
     else:
         return
-    body = read_script(script)
-    if body is not None:
-        check_text(body, script)
+    for script in scripts:
+        if trusting and trusted(script):
+            continue
+        body = read_script(script)
+        if body is not None:
+            check_text(body, script)
 
 def git_dir(root, flag):
     try:
