@@ -153,7 +153,9 @@ at all — self-configured from a parent-worktree marker —
 `.artifacts/progress-log.md` — with no env var), `parent-tree-guard.sh`
 (`PostToolUse` on `Bash` and on `Stop` — the Bash-side backstop, checking the
 worktree's actual git state via `git status --porcelain` since a `PreToolUse`
-hook can't see inside a Bash command), `allow-workflow-cleanup.sh`
+hook can't see inside a Bash command), `look-only-shell-guard.sh`
+(`PreToolUse` on `Bash`; in a look-only run, denies any command that is not
+read-only, and blocks if the check itself fails), `allow-workflow-cleanup.sh`
 (`PreToolUse` on `Bash(git branch:*)` and `Bash(git worktree remove:*)` —
 auto-allows `-d` deletes of workflow-namespace branches tied to the
 project's workflows dir and plain removals of lane-child worktrees
@@ -193,7 +195,7 @@ both tools belongs here.
 **Helpers** — invoked explicitly, never wired: `workflow-setup.sh` (worktrees:
 `--type feature|bug|hotfix|docs|sync`, `--parent` for builder child worktrees,
 `--reuse` for crash-resume), `resolve-config.sh` (`CLAUDE_*` settings chain),
-`dae-run-detect.sh` (sourced helper: detects a dae run by workflows-dir path), `resolve-type.sh` (the only reader of the type table `workflows.yaml`; prints
+`dae-run-detect.sh` (sourced helper: detects a dae run by workflows-dir path, and keeps the per-session run record through the `dae_run_*` helpers: `dae_run_path`, `dae_run_read`, `dae_run_write`, `dae_run_get`, `dae_run_touch`, `dae_run_clear`, `dae_run_mode`, plus `dae_seed_baseline`, `dae_baseline_has` and `dae_gitignore_stripped_hash`), `resolve-type.sh` (the only reader of the type table `workflows.yaml`; prints
 resolved axes as `KEY=value`, including `PATIENCE` on runs with a `code` phase;
 a row's `ship` cell is a `|`-separated allowed-value list, first = default),
 `resolve-anchor.sh` (per-item `--against` anchor resolution to typed pointers;

@@ -24,5 +24,5 @@ For a stated claim that needs an answer with teeth: this pipeline fixes the clai
 
 ## Notes
 
-- A proof run never writes source; if establishing the claim would require changing code, stop and recommend a build or diagnose run (mirrors `report.md` and `document.md`'s equivalent note).
+- A proof run never writes source; if establishing the claim would require changing code, stop and recommend a build or diagnose run. The switch is `resolve-type.sh` with a build type, then that type's full workflow (mirrors `report.md` and `document.md`'s equivalent note).
 - Read-only in both ship modes: the only files a proof run writes are its own proof document, the explore map, and the committee artifacts.

@@ -35,6 +35,7 @@ ${PRE_BASH}${T}${W} ${H}/art-approval-guard.sh${T}120
 ${PRE_BASH}${T}${W} ${H}/allow-workflow-cleanup.sh${T}30
 ${PRE_BASH}${T}${W} ${H}/branch-squash-guard.sh${T}30
 ${PRE_BASH}${T}${W} ${H}/lane-artifact-shell-guard.sh${T}30
+${PRE_BASH}${T}${W} ${H}/look-only-shell-guard.sh${T}30
 ${PRE_BASH}${T}${W} ${H}/pgrep-loop-guard.sh${T}30
 ${PRE_MONITOR}${T}${W} ${H}/pgrep-loop-guard.sh${T}30
 ${PRE_WRITE}${T}${W} ${H}/branch-squash-guard.sh${T}30
@@ -48,6 +49,7 @@ ${POST_WRITE}${T}${H}/claude-install-drift.sh${T}30
 ${POST_WRITE}${T}${H}/parent-tree-guard.sh${T}60
 ${POST_WRITE}${T}${H}/guard-audit.sh${T}30
 ${POST_BASH}${T}${H}/parent-tree-guard.sh${T}60
+${POST_BASH}${T}${H}/dae-run-record.sh${T}30
 ${POST_BASH}${T}${H}/guard-audit.sh${T}30
 ${POST_AGENT}${T}${H}/lane-bind-on-launch.sh${T}30
 ${POST_AGENT}${T}${H}/guard-audit.sh${T}30
@@ -61,13 +63,13 @@ ${STOP}${T}${H}/guard-audit.sh${T}30"
 
 # group<TAB>expected handler count
 COUNTS="\
-${PRE_BASH}${T}8
+${PRE_BASH}${T}9
 ${PRE_MONITOR}${T}1
 ${PRE_WRITE}${T}3
 ${PRE_AGENT}${T}1
 ${PRE_ASK}${T}1
 ${POST_WRITE}${T}5
-${POST_BASH}${T}2
+${POST_BASH}${T}3
 ${POST_AGENT}${T}2
 ${POST_ASK}${T}2
 ${STOP}${T}5"
@@ -159,6 +161,7 @@ unscoped PreToolUse Bash "$W $H/pr-ready-hygiene-guard.sh"
 unscoped PreToolUse Bash "$W $H/art-approval-guard.sh"
 unscoped PreToolUse Bash "$W $H/branch-squash-guard.sh"
 unscoped PreToolUse Bash "$W $H/lane-artifact-shell-guard.sh"
+unscoped PreToolUse Bash "$W $H/look-only-shell-guard.sh"
 unscoped PreToolUse Bash "$W $H/pgrep-loop-guard.sh"
 unscoped PreToolUse Monitor "$W $H/pgrep-loop-guard.sh"
 unscoped PreToolUse "Write|Edit|MultiEdit|NotebookEdit" "$W $H/scope-writes.sh"
@@ -170,6 +173,7 @@ unscoped PostToolUse "Write|Edit|MultiEdit" "$H/claude-install-drift.sh"
 unscoped PostToolUse "Write|Edit|MultiEdit" "$H/parent-tree-guard.sh"
 unscoped PostToolUse "Write|Edit|MultiEdit" "$H/guard-audit.sh"
 unscoped PostToolUse Bash "$H/parent-tree-guard.sh"
+unscoped PostToolUse Bash "$H/dae-run-record.sh"
 unscoped PostToolUse Bash "$H/guard-audit.sh"
 unscoped Stop - "$H/parent-tree-guard.sh"
 unscoped Stop - "$H/prose-question-guard.sh"
@@ -180,6 +184,11 @@ unscoped PreToolUse Agent "$W $H/builder-launch-guard.sh"
 unscoped PreToolUse AskUserQuestion "$H/plan-gate-warning.sh"
 unscoped PostToolUse AskUserQuestion "$H/confirm-record.sh"
 unscoped PostToolUse AskUserQuestion "$H/art-approval-record.sh"
+
+onfail=$(jq -r '.hooks.PreToolUse[] | select(.matcher=="Bash") | .hooks[] | select(.command | endswith("look-only-shell-guard.sh")) | .onFailure' "$SETTINGS")
+check "5 look-only-shell-guard blocks on failure" "$onfail" "block"
+onfail_other=$(jq -r '[.hooks[][]?.hooks[]? | select(has("onFailure")) | .command | select(endswith("look-only-shell-guard.sh") | not)] | length' "$SETTINGS")
+check "5 no other handler sets onFailure" "$onfail_other" "0"
 
 # --- 6: allow-workflow-cleanup keeps exactly its two if values ---------------
 cleanup_rows=$(sel PreToolUse Bash "$W $H/allow-workflow-cleanup.sh")

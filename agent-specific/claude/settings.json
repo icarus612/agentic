@@ -177,6 +177,12 @@
           },
           {
             "type": "command",
+            "command": "~/.claude/hooks/guard-run.sh ~/.claude/hooks/look-only-shell-guard.sh",
+            "timeout": 30,
+            "onFailure": "block"
+          },
+          {
+            "type": "command",
             "command": "~/.claude/hooks/guard-run.sh ~/.claude/hooks/pgrep-loop-guard.sh",
             "timeout": 30
           }
@@ -271,6 +277,11 @@
             "type": "command",
             "command": "~/.claude/hooks/parent-tree-guard.sh",
             "timeout": 60
+          },
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/dae-run-record.sh",
+            "timeout": 30
           },
           {
             "type": "command",
