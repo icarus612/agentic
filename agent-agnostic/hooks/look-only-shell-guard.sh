@@ -637,7 +637,10 @@ def judge(text, ctx):
     outer, subs = scan(text)
     for body in subs:
         judge(body, ctx)
-    for seg in segments(tokens_of(outer), ctx):
+    toks = tokens_of(outer)
+    if any(t in NAV for t in toks):
+        ctx.navigates = True
+    for seg in segments(toks, ctx):
         judge_segment(seg, ctx)
 
 
