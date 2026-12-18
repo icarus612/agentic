@@ -550,7 +550,7 @@ def main():
             judge(cmd, ctx)
         except Deny as e:
             sys.stderr.write(
-                "look-only-shell-guard: DENIED - %s. This run only looks (run type '%s'). "
+                "look-only-shell-guard: DENIED - %s (run type '%s'); this run only looks. "
                 "Its report goes in the folder from `resolve-scratch.sh --slug <slug>`. "
                 "To build, start a build type through `resolve-type.sh` and follow its workflow.\n" % (e, rtype))
             return 2

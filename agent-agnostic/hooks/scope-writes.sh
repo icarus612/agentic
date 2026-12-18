@@ -201,7 +201,7 @@ else
         exit 0
       fi
     fi
-    echo "scope-writes: DENIED — $tool to '$path' is outside this look-only run's write scope (run type '${run_type:-unknown}'). This run only looks. To write its report, get the report folder from 'resolve-scratch.sh --slug <slug>' first. To change other files, start a build type through resolve-type.sh and follow its workflow." >&2
+    echo "scope-writes: DENIED — $tool to '$path' is outside this look-only run's write scope (run type '${run_type:-unknown}'); this run only looks. To write its report, get the report folder from 'resolve-scratch.sh --slug <slug>' first. To change other files, start a build type through resolve-type.sh and follow its workflow." >&2
     exit 2
   fi
   harness_tmp=$(realpath -m -- "${TMPDIR:-/tmp}/claude-$(id -u)" 2>/dev/null || printf '%s' "${TMPDIR:-/tmp}/claude-$(id -u)")
