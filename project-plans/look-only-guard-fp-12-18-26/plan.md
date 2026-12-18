@@ -20,13 +20,13 @@
 ## Phase syllabus
 
 - [ ] Phase 1: Failing regression tests
-  - [ ] 1.1: Published look-only false blocks, plus controls that must stay denied
+  - [x] 1.1: Published look-only false blocks, plus controls that must stay denied
 - [ ] Phase 2: Fix
-  - [ ] 2.1: Published allowances in the look-only shell guard        (after: 1.1)
+  - [x] 2.1: Published allowances in the look-only shell guard        (after: 1.1)
 - [ ] Phase 3: Verify
-  - [ ] 3.1: Affected-only test run                                   (after: 2.1)
+  - [x] 3.1: Affected-only test run                                   (after: 2.1)
 - [ ] Phase 4: Record
-  - [ ] 4.1: Pipeline page, known issues and changelog                (after: 3.1)
+  - [x] 4.1: Pipeline page, known issues and changelog                (after: 3.1)
 
 ## Goal & scope
 

@@ -44,3 +44,24 @@ non-blocking: 2
 
 ### Open questions
 - None blocking.
+
+## Round 3 — 12-18-26
+
+```
+verdict: tentative
+next: proceed
+blocking: 0
+non-blocking: 1
+```
+
+### Findings
+
+- [non-blocking] Round 1's `.artifacts/` breadth note stands; `.artifacts/` is still writable wholesale in published runs. No new findings.
+
+### Verified
+- Round 2's quote-split note closed: `judge()` now splits segments first, sets `ctx.navigates` from a segment's command word (after `VAR=`, `then`, `do`, `else`, `{`, `!`) and from `judge_segment` when the parsed name is in `NAV`, then checks collected redirect targets, then judges segments. `c""d`, `'c'd` and `p""ushd` followed by a relative redirect target are in `PUBWT_NAV_DENIED`; `echo c""d > .artifacts/f` (no real cd) stays allowed.
+- Refactor sound: `segments()` only collects write-redirect targets (malformed-target Deny kept); `redirect_ok` runs after navigation is known; sub-bodies are judged first with the shared ctx. The old raw-text regex remains at main (line 684) as a conservative backstop (`if cd src; then ...` shapes stay denied). Chat gating untouched.
+- Re-ran at head 5df7930: `look-only-shell-guard.test.sh` 429/0, `dae-run-matrix.test.sh` 103/0 (matches the cited record). hook-registrations 148/0 cited, not re-run. No full suite run; nothing committed.
+
+### Open questions
+- None blocking.
