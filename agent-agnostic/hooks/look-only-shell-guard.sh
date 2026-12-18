@@ -76,6 +76,7 @@ class Ctx:
         self.scratch = os.path.realpath(scratch) if scratch else ""
         self.snapshot = snapshot
         self.cwd = cwd
+        self.navigates = False
         self.artifacts = os.path.realpath(posixpath.join(worktree, ".artifacts")) if published and worktree else ""
         self.plans = os.path.realpath(plans) if published and plans else ""
 
@@ -198,6 +199,8 @@ def inside(path, root):
 
 def write_target_ok(target, ctx, is_dir):
     if "$" in target or SUB in target or any(ch in target for ch in "*?[{~`"):
+        return False
+    if ctx.navigates and not target.startswith("/"):
         return False
     path = target if target.startswith("/") else posixpath.join(ctx.cwd or "/", target)
     real = os.path.realpath(path)
@@ -665,6 +668,7 @@ def main():
         published = ship == "publish"
         ctx = Ctx(published, scratch, (not published) and rigor_up, cwd,
                   os.environ.get("LO_WORKTREE", ""), os.environ.get("LO_PLANS", ""))
+        ctx.navigates = bool(re.search(r"\b(cd|pushd|popd)\b", cmd))
         where = ("Its writes go to the run's own folder instead. " if published
                  else "Its report goes in the folder from `resolve-scratch.sh --slug <slug>`. ")
         try:
