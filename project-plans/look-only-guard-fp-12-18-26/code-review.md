@@ -22,3 +22,25 @@ non-blocking: 2
 
 ### Open questions
 - Should `.artifacts/` writes be limited to the subfolders the pipeline uses (committees, notes, reports)?
+
+## Round 2 — 12-18-26
+
+```
+verdict: tentative
+next: proceed
+blocking: 0
+non-blocking: 2
+```
+
+### Findings
+
+- [non-blocking] `agent-agnostic/hooks/look-only-shell-guard.sh` main (`ctx.navigates = re.search(r"\b(cd|pushd|popd)\b", cmd)`): the check reads the raw command text, so a quote-split name slips past it while the parser still treats the word as `cd`. Reproduced under the published look-only record: `c""d src && echo x > .artifacts/f` exits 0 (writes under `<wt>/src/.artifacts/f`). Plain, backslash, `builtin`, variable and `eval` forms are denied. This is deliberate evasion, not an accident, so non-blocking. Simple fix: also set `ctx.navigates` where the parsed command name is in `NAV` (line ~576), or test the parsed words.
+- [non-blocking] Round 1's `.artifacts/` breadth note stands unchanged; `.artifacts/` is still writable wholesale in published runs.
+
+### Verified
+- Round 1 blocking finding closed: `write_target_ok` now denies any relative target when the command contains `cd`/`pushd`/`popd`. Seven new denial cases (`cd src && echo x > .artifacts/f`, `mkdir`, heredoc `cat >>`, `tee`, `pushd`, `popd`, `mkdir -p`) and five allowed controls (relative target with no cd; absolute target after cd) are in `tests/look-only-shell-guard.test.sh`, run with cwd = worktree root.
+- No regression: re-ran `tests/look-only-shell-guard.test.sh` 425/0 and `tests/dae-run-matrix.test.sh` 103/0 at head 4d362c0 (matches the cited green record; hook-registrations 148/0 cited, not re-run). The rework commit changes only 4 lines in the hook; chat gating is untouched (`navigates` only tightens `write_target_ok`).
+- No full suite run; nothing committed.
+
+### Open questions
+- None blocking.
