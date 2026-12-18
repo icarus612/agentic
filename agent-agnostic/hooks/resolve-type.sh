@@ -5,6 +5,7 @@
 #   resolve-type.sh [<type>] [--t[ype] <t>] [--exp[lore] <v>] [--rig[or] <spec>]
 #                   [--ag[ainst] <a>[,<a>...]]... [--sh[ip] <v>] [--pl[an] <path>]
 #                   [--pat[ience] <n>] [--yaml <path>]
+#   resolve-type.sh --end        (alone: prints END=1, exits 0, writes nothing)
 #
 # DESCRIPTION
 #   Every dae type is a preset over five axes (pipeline, explore, rigor,
@@ -185,6 +186,13 @@ set_type() { # set_type <value>
   fi
   type_name="$1"
 }
+
+for tok in "$@"; do
+  [ "$tok" = "--end" ] || continue
+  [ $# -eq 1 ] || err "--end stands alone: it takes no type and combines with no other flag — drop the other arguments?"
+  echo "END=1"
+  exit 0
+done
 
 while [ $# -gt 0 ]; do
   tok="$1"

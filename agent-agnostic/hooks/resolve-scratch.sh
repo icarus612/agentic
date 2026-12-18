@@ -101,23 +101,6 @@ release_scratch() {
 
 source "$(dirname "${BASH_SOURCE[0]}")/dae-run-detect.sh"
 
-# seed_baseline <repo-root> <baseline-file>: one "<content-hash> <abs-path>" line per dirty path.
-seed_baseline() {
-  local root="$1" out="$2" status line abs path hash
-  status=$(git -C "$root" -c core.quotePath=false status --porcelain -uall 2>/dev/null) || return 1
-  mkdir -p "$(dirname "$out")" || return 1
-  rm -f "$out" || return 1
-  : > "$out" || return 1
-  while IFS= read -r line; do
-    [ -n "$line" ] || continue
-    path=$(dae_porcelain_path "$line") || continue
-    abs=$(dae_porcelain_abs "$root" "$line") || continue
-    hash=$(dae_content_hash "$root/$path")
-    case "$hash" in "" | absent) continue ;; esac
-    printf '%s %s\n' "$hash" "$abs" >> "$out"
-  done <<< "$status"
-}
-
 if [ "$have_release" = 1 ]; then
   release_scratch "$release_dir"
   exit 0
@@ -198,7 +181,7 @@ if [ "$in_repo" = 1 ]; then
   marker_dir="$repo_root/.artifacts"
   marker_log="$marker_dir/progress-log.md"
   if [ ! -e "$marker_log" ]; then
-    seed_baseline "$repo_root" "$marker_dir/scratch-baseline" || true
+    dae_seed_baseline "$repo_root" "$marker_dir/scratch-baseline" || true
     marker_lines=("# Chat/report scratch marker" "" "(not a dae run; see .artifacts/reports/)")
     if [ -f "$marker_dir/scratch-baseline" ] && [ ! -L "$marker_dir/scratch-baseline" ]; then
       marker_lines+=("baseline-sha256: $(sha256sum <"$marker_dir/scratch-baseline" | cut -d' ' -f1)")
