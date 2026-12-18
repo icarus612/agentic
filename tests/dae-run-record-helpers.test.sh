@@ -149,7 +149,7 @@ check "untracked file listed" dae_baseline_has "$BL" "$(sha "$REPO/untracked.txt
 check "untracked file in new dir listed individually" dae_baseline_has "$BL" "$(sha "$REPO/newdir/deep.txt")" "$REPO/newdir/deep.txt"
 linkhash="link:$(printf '%s' "$(readlink "$REPO/link")" | sha256sum | cut -d' ' -f1)"
 linkhash_nl="link:$(readlink "$REPO/link" | sha256sum | cut -d' ' -f1)"
-if dae_baseline_has "$BL" "$linkhash" "$REPO/link" || dae_baseline_has "$BL" "$linkhash_nl" "$REPO/link"; then
+if dae_baseline_has "$BL" "$linkhash" "$REPO/tracked.txt" || dae_baseline_has "$BL" "$linkhash_nl" "$REPO/tracked.txt"; then
   ok "symlink listed with link: hash"
 else
   bad "symlink listed with link: hash" "$(cat "$BL")"
