@@ -65,12 +65,13 @@ expect() {
 }
 
 check_row() {
-  local type="$1" ship="$2" pipeline="$3" sid out scratch mode label
+  local type="$1" ship="$2" pipeline="$3" against="$4" sid out scratch mode label anchor=()
   label="$type/$ship"
   sid="m-$type-$ship"
-  out=$(bash "$RT" --type "$type" --ship "$ship" 2>/dev/null)
+  [ "$against" = require ] && anchor=(--against "$REPO")
+  out=$(bash "$RT" --type "$type" --ship "$ship" ${anchor[@]+"${anchor[@]}"} 2>/dev/null)
   if [ -z "$out" ]; then fail "$label resolves" "resolve-type.sh printed nothing"; return; fi
-  record "resolve-type.sh --type $type --ship $ship" "$out" "$sid"
+  record "resolve-type.sh --type $type --ship $ship ${anchor[*]}" "$out" "$sid"
   case "$pipeline" in report|proof) mode=look-only ;; *) mode=building ;; esac
 
   local rec
@@ -96,18 +97,19 @@ check_row() {
 }
 
 COUNT=0
-while IFS=$'\t' read -r type pipeline ships; do
+while IFS=$'\t' read -r type pipeline against ships; do
   IFS='|' read -ra alts <<<"$ships"
   for ship in "${alts[@]}"; do
-    check_row "$type" "$ship" "$pipeline"
+    check_row "$type" "$ship" "$pipeline" "$against"
     COUNT=$((COUNT + 1))
   done
 done < <(awk '
   /^  [a-z][a-z0-9-]*:[ \t]*\{/ {
     name = $1; sub(/:$/, "", name)
     p = $0; sub(/.*pipeline:[ \t]*/, "", p); sub(/[,}].*/, "", p)
+    a = $0; sub(/.*against:[ \t]*/, "", a); sub(/[ \t]*[,}].*/, "", a)
     s = $0; sub(/.*ship:[ \t]*/, "", s); sub(/[ \t]*[,}].*/, "", s)
-    printf "%s\t%s\t%s\n", name, p, s
+    printf "%s\t%s\t%s\t%s\n", name, p, a, s
   }' "$YAML")
 
 if [ "$COUNT" -ge 1 ]; then pass "positive control: $COUNT type/ship rows found"; else fail "positive control" "no rows read from workflows.yaml"; fi
