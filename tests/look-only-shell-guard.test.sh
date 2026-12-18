@@ -1,13 +1,6 @@
 #!/usr/bin/env bash
-# look-only-shell-guard.test.sh
-#
-# SYNOPSIS
-#   bash tests/look-only-shell-guard.test.sh
-#
-# DESCRIPTION
-#   Contract test for agent-agnostic/hooks/look-only-shell-guard.sh. Each case
-#   is a command string judged under one run state: no record, look-only chat,
-#   look-only chat at a higher rigor, look-only published, building.
+# Usage: bash tests/look-only-shell-guard.test.sh
+# Each case is a command judged under one run state: none, look-only chat (two rigors), published, building.
 
 set -uo pipefail
 

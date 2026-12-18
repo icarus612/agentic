@@ -1,14 +1,6 @@
 #!/usr/bin/env bash
-# scope-writes-run-record.test.sh
-#
-# SYNOPSIS
-#   bash tests/scope-writes-run-record.test.sh
-#
-# DESCRIPTION
-#   Contract test for the run-record check in agent-agnostic/hooks/scope-writes.sh.
-#   Fixtures: a temp repo with dirty files and no worktree, a real parent
-#   worktree and lane child from workflow-setup.sh, and a fake harness temp
-#   folder outside any repo.
+# Usage: bash tests/scope-writes-run-record.test.sh
+# Fixtures: a dirty temp repo with no worktree, a parent worktree and lane child from workflow-setup.sh, a fake harness temp folder.
 
 set -uo pipefail
 
