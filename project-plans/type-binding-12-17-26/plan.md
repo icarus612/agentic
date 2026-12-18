@@ -28,19 +28,19 @@
 ## Phase syllabus
 
 - [ ] Phase 1: The run record
-  - [ ] 1.1: Run-record helpers                                       (lane 1)
-  - [ ] 1.2: `resolve-type.sh --end`                                   (lane 1)
-  - [ ] 1.3: Recorder hook                                            (lane 1, after: 1.1, 1.2)
+  - [x] 1.1: Run-record helpers                                       (lane 1)
+  - [x] 1.2: `resolve-type.sh --end`                                   (lane 1)
+  - [x] 1.3: Recorder hook                                            (lane 1, after: 1.1, 1.2)
 - [ ] Phase 2: Look-only runs cannot build
-  - [ ] 2.1: File writes limited to the run's own folders             (lane 2, after: 1.1)
-  - [ ] 2.2: Read-only shell list for look-only runs                  (lane 2, after: 1.1)
+  - [x] 2.1: File writes limited to the run's own folders             (lane 2, after: 1.1)
+  - [x] 2.2: Read-only shell list for look-only runs                  (lane 2, after: 1.1)
 - [ ] Phase 3: Building only through the build workflow
-  - [ ] 3.1: Flag shell changes to the main checkout                  (lane 3, after: 1.1)
-  - [ ] 3.2: No builders before plan approval                         (lane 3)
+  - [x] 3.1: Flag shell changes to the main checkout                  (lane 3, after: 1.1)
+  - [x] 3.2: No builders before plan approval                         (lane 3)
 - [ ] Phase 4: Integration
-  - [ ] 4.1: Wire the hooks in `settings.json`                        (after: 1.3, 2.1, 2.2, 3.1, 3.2)
-  - [ ] 4.2: Every-type test                                          (after: 4.1)
-  - [ ] 4.3: Workflow wording and the hooks index                     (after: 4.1)
+  - [x] 4.1: Wire the hooks in `settings.json`                        (after: 1.3, 2.1, 2.2, 3.1, 3.2)
+  - [x] 4.2: Every-type test                                          (after: 4.1)
+  - [x] 4.3: Workflow wording and the hooks index                     (after: 4.1)
 
 ## Goal & scope
 

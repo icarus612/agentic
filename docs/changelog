@@ -2,6 +2,15 @@
 
 ## 12-17-26
 
+Plan `type-binding-12-17-26`. All ten subphases shipped as planned; specs S1, S3-S7, S9 and S12-S16 are met (S2, S8, S10 and S11 were dropped at the plan gate). Code review round 1 was reworked once (abbreviated long options); round 2 was ready.
+
+- A session that resolves a type now gets a per-session run record: look-only for the `report` and `proof` pipelines, building for the rest. A look-only run can write only into its report folder and run only read-only shell commands; a building run writes only inside its worktrees, and builders launch only after the plan is approved. A session with no record sees no change.
+- `dae-run-detect.sh`: `dae_run_*` record helpers; the dirty-file snapshot helper moved here from `resolve-scratch.sh`. `resolve-type.sh`: new `--end` flag. New `dae-run-record.sh` (the only writer of a record) and `look-only-shell-guard.sh`, both wired in `settings.json`.
+- `scope-writes.sh`: denies writes outside the run's own folders once a record exists, and always denies writes to the record store. `parent-tree-guard.sh`: flags shell changes to the main checkout in a building run, except files dirty before the run and setup's own `.gitignore` lines. `builder-launch-guard.sh`: refuses a builder until the plan is promoted.
+- Tests: new record, helper, shell-guard, scope, parent-tree and every-type matrix tests; `hook-registrations.test.sh` extended.
+- Docs: `docs/pipeline.md` (per-type table), `docs/known-issues.md`, `docs/antigravity-known-items.md`.
+- Antigravity is left out and recorded as a known issue.
+
 Plan `parent-tree-guard-baseline-12-17-26`. All four subphases shipped; specs S1-S5 are met. Review round 1 was reworked in a second pass.
 
 - `resolve-scratch.sh`: creating the scratch marker first writes `.artifacts/scratch-baseline` (hash and path of each file already dirty) and records `baseline-sha256:` in the marker. `--release` removes the baseline with the marker.

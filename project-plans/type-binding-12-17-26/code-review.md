@@ -30,3 +30,29 @@ non-blocking: 5
 ### Open questions
 
 - A1 (subagent payloads carry the parent session_id) and A5 (Bash `tool_response.stdout` shape) stay unproven until the post-landing check; no live payload exists to verify them here.
+
+## Round 2 — 12-17-26
+
+```
+verdict: ready
+next: proceed
+blocking: 0
+non-blocking: 2
+```
+
+### Findings
+
+- [non-blocking] agent-agnostic/hooks/look-only-shell-guard.sh `long_opt_hits`: prefix match is a safe over-block. `git diff --text` and `git grep --text` (real `-a` aliases) are denied because `--text` prefixes `--textconv`. Read-only loss only; fail-closed. Not worth special-casing.
+- [non-blocking] look-only-shell-guard.sh date branch (unchanged by fac97fb): `re.match(r"^-[A-Za-z]*s", a)` also denies `date -Iseconds`. Harmless, pre-existing, fail-closed.
+
+### Verified
+
+- `long_opt_hits(a, names)` returns true when the typed option (text before `=`) is a prefix of a blocked name; bare `--` is excluded. This matches GNU/gnulib abbreviation, closing round 1's `sort f --o=out` write.
+- Wired for git (`--output --ext-diff --textconv --open-files-in-pager --exec-path`), sort, less, ugrep, date, file. Option text is checked in any argument position (`sort f --o=out`).
+- No harmless-option false blocks in the focus set: `--oneline`, `--stat`, `--exit-code`, `--exclude`, `--no-ext-diff`, `--no-textconv`, `--output-indicator-new`, `--reverse`, `--rev`, `--line-numbers`, `--file` (ugrep) are not prefixes of any blocked name, so they pass. Only real ambiguous abbreviations (`--o`, `--ex`, `--f` and the like) are denied.
+- New deny cases (`sort --ou`, `--compress=`, `--compress-prog=`, `less --log=`, `date --se=`, `file --comp`) and allow controls (`sort -r/--reverse/--rev`) are in tests/look-only-shell-guard.test.sh.
+- Tests: cited progress-log record for fac97fb (look-only-shell-guard 367/0, dae-run-matrix 93/0). I ran no tests; only that script and its test changed.
+
+### Open questions
+
+- A1 and A5 stay unproven until the post-landing check, as in round 1.
