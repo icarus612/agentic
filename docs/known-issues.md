@@ -496,9 +496,14 @@ Plan `type-binding-12-17-26`. A session that resolves a type through `resolve-ty
 - **No run, no limits.** A session that never runs `resolve-type.sh` has no record and gets none of the new limits.
 - **Shell writes outside the repo in a building run.** A shell command can write outside the repo, for example a script writing to `/tmp`. Builders must run arbitrary build commands, so command text cannot be checked. Changes inside the repo's main checkout are flagged only after the command ran (audit D3).
 - **The look-only shell list is text-based.** An allowed tool with a write or exec flag the guard does not name can slip through.
-- **The look-only shell list is strict.** Loops (`for`, `while`), `du`, `base64` and `jq` are denied, as are Python and Node even for reading. The way to use them is to switch to a build type.
+- **The look-only shell list is strict in chat runs.** Loops (`for`, `while`), `du`, `base64` and `jq` are denied, as are Python and Node even for reading. In published runs `for` loops, `xargs`, `find -exec`, `awk` and `python3` now pass; `while`, `if`, `bash`, `sh`, Node and other interpreters stay denied. The way to use them is to switch to a build type.
 - **Abbreviated options are over-blocked.** Any long option that is a prefix of a blocked name is denied, so `git diff --text` and `git grep --text` (a prefix of `--textconv`) are refused. `date -Iseconds` is also denied by the rule that blocks `date -s`.
 - **Published look-only runs are wide.** They allow any `git` and `gh` command and any installed dae script.
+- **`.artifacts/` is shell-writable as a whole in published look-only runs.** The run files in it stay protected by `lane-artifact-shell-guard.sh`.
+- **`awk` and `python3` can write files in published look-only runs.** The shell list is not a product-file barrier there; the PR gate's scope check is.
+- **`find ... -exec cmd {} \; -print` stays denied in published runs.** The `\;` ends the segment and `-print` is judged as a command. Put `-print` first, or end `-exec` with `+`.
+- **A quote-split `cd` inside a subshell body with a relative redirect in that same body is untested.**
+- **`report-verdict.sh` does not create its own folder.** A gate must `mkdir` the record folder first. Making the script do it is a possible follow-up.
 - **A marked root can hide the main-checkout scan.** `parent-tree-guard.sh` skips the main-checkout scan when the working folder's marked root is the record's own repo.
 - **Subagent coverage depends on an unproven fact (A1).** The hooks assume a subagent's payload carries its parent session's id. It was seen on Claude Code 2.1.352 but is not documented.
 - **The recorder depends on an unproven payload shape (A5).** It reads `tool_response.stdout` of a Bash call. No live payload was captured; a miss shows as a `dae-run-record: no stdout` hook error and no record.
@@ -512,7 +517,7 @@ Plan `type-binding-12-17-26`. A session that resolves a type through `resolve-ty
 - In a new session run `/dae --type map` on a small question. Confirm a record appears under `$XDG_RUNTIME_DIR/dae-run/` with the `TYPE=` and `PIPELINE=` lines (proves A5), that `python3 -c` and a Write to the session scratchpad are refused, and that switching with `resolve-type.sh --type feature` refuses a Write to the main checkout without flagging setup's `.gitignore` append.
 - In the same session start one `Explore` subagent and confirm its shell call is judged under the same record (proves A1).
 - Run one normal session with no `/dae` and confirm no new hook message.
-- Run one published `analyze` run to its PR and confirm no step is refused.
+- Run one published `analyze` run to its PR and confirm no step is refused. The look-only guard fix (plan `look-only-guard-fp-12-18-26`) removed the refusals this check found; re-check it by finishing the parked audit PR after that fix lands.
 
 **Status.** No plan. A failed check is a new ask with priority.
 

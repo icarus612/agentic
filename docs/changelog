@@ -1,5 +1,13 @@
 # Changelog
 
+## 12-18-26
+
+Plan `look-only-guard-fp-12-18-26`. Both build subphases and the test run shipped; specs S1-S10 are met. Code review took three rounds (relative targets after `cd`, quote-split `cd`).
+
+- `look-only-shell-guard.sh`: in published look-only runs the guard now allows `mkdir` and writes inside the run's `.artifacts/` folder, `mkdir` of a record folder directly under the plans dir with `*-review.md` writes there, `for` loops, `xargs` and `find -exec` when the inner command passes, and `awk` and `python3`. Relative write targets are refused once the command runs `cd`, `pushd` or `popd`. Chat runs are unchanged.
+- Tests: `tests/look-only-shell-guard.test.sh` 429/0 and `tests/dae-run-matrix.test.sh` 103/0 (both red before the fix), `tests/hook-registrations.test.sh` 148/0, `tests/neutral-wording.test.sh` 69/0.
+- Docs: `docs/pipeline.md`, `docs/known-issues.md`.
+
 ## 12-17-26
 
 Plan `type-binding-12-17-26`. All ten subphases shipped as planned; specs S1, S3-S7, S9 and S12-S16 are met (S2, S8, S10 and S11 were dropped at the plan gate). Code review round 1 was reworked once (abbreviated long options); round 2 was ready.

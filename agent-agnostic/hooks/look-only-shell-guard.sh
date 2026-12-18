@@ -31,7 +31,15 @@ export LO_MODE="$run_mode" LO_NAMES_STORE="$names_store" LO_RIGOR_UP="$rigor_up"
 LO_TYPE=$(printf '%s\n' "$record" | dae_run_get TYPE) || LO_TYPE=""
 LO_SHIP=$(printf '%s\n' "$record" | dae_run_get SHIP) || LO_SHIP=""
 LO_SCRATCH=$(printf '%s\n' "$record" | dae_run_get SCRATCHDIR) || LO_SCRATCH=""
-export LO_TYPE LO_SHIP LO_SCRATCH
+LO_WORKTREE=$(printf '%s\n' "$record" | dae_run_get WORKTREE) || LO_WORKTREE=""
+LO_PLANS=""
+if [ "$run_mode" = "look-only" ] && [ "$LO_SHIP" = "publish" ] && [ -n "$LO_WORKTREE" ]; then
+  plans_raw=$("$hookdir/resolve-config.sh" CLAUDE_PROJECT_PLANS_DIR --default /project-plans/ --root "$LO_WORKTREE" 2>/dev/null) || plans_raw="/project-plans/"
+  plans_raw=$(printf '%s' "$plans_raw" | sed -E 's/^\.?\///; s/\/+$//')
+  [ -n "$plans_raw" ] || plans_raw="project-plans"
+  LO_PLANS=$(realpath -m -- "$LO_WORKTREE/$plans_raw" 2>/dev/null) || LO_PLANS="$LO_WORKTREE/$plans_raw"
+fi
+export LO_TYPE LO_SHIP LO_SCRATCH LO_WORKTREE LO_PLANS
 
 py=$(cat <<'PYEOF'
 import json, os, posixpath, re, shlex, sys
@@ -46,7 +54,11 @@ READ_OPS = {"<", "<<<", "<<", "<&"}
 RO_WORDS = set("cat head tail less wc ls stat file grep egrep fgrep rg ugrep diff cmp sha256sum sort uniq cut tr basename dirname realpath readlink pwd echo printf true test [ [[ date id which".split())
 NAV = {"cd", "pushd", "popd"}
 DAE_SCRIPTS = {"resolve-type.sh", "resolve-config.sh", "resolve-anchor.sh", "resolve-scratch.sh"}
-INTERP = {"python", "python3", "perl", "node", "ruby", "bash", "sh", "zsh", "env", "xargs", "eval", "exec", "source", "."}
+INTERP = {"python", "python3", "perl", "node", "ruby", "bash", "sh", "zsh", "env", "eval", "exec", "source", "."}
+XARGS_VALUE_SHORT = "adEILnPs"
+XARGS_VALUE_LONG = ("--arg-file", "--delimiter", "--eof", "--replace", "--max-lines", "--max-args", "--max-procs", "--max-chars", "--process-slot-var")
+MKDIR_SHORT = "pv"
+MKDIR_LONG = ("--parents", "--verbose")
 GIT_RO = {"log", "show", "diff", "status", "rev-parse", "ls-files", "grep", "blame", "merge-base", "cat-file", "for-each-ref"}
 FIND_BAD = {"-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprint", "-fprint0", "-fprintf", "-fls"}
 BIN_DIRS = ("/usr/bin/", "/bin/", "/usr/local/bin/")
@@ -59,11 +71,14 @@ class Deny(Exception):
 
 
 class Ctx:
-    def __init__(self, published, scratch, snapshot, cwd):
+    def __init__(self, published, scratch, snapshot, cwd, worktree="", plans=""):
         self.published = published
         self.scratch = os.path.realpath(scratch) if scratch else ""
         self.snapshot = snapshot
         self.cwd = cwd
+        self.navigates = False
+        self.artifacts = os.path.realpath(posixpath.join(worktree, ".artifacts")) if published and worktree else ""
+        self.plans = os.path.realpath(plans) if published and plans else ""
 
 
 def balanced(text, start):
@@ -182,11 +197,29 @@ def inside(path, root):
     return bool(root) and (path == root or path.startswith(root.rstrip("/") + "/"))
 
 
+def write_target_ok(target, ctx, is_dir):
+    if "$" in target or SUB in target or any(ch in target for ch in "*?[{~`"):
+        return False
+    if ctx.navigates and not target.startswith("/"):
+        return False
+    path = target if target.startswith("/") else posixpath.join(ctx.cwd or "/", target)
+    real = os.path.realpath(path)
+    if inside(real, ctx.scratch) or inside(real, ctx.artifacts):
+        return True
+    if not ctx.plans:
+        return False
+    if is_dir:
+        return real != ctx.plans and posixpath.dirname(real) == ctx.plans
+    return real.endswith("-review.md") and posixpath.dirname(posixpath.dirname(real)) == ctx.plans
+
+
 def redirect_ok(target, ctx):
     if re.fullmatch(r"[0-9]+|-", target):
         return True
     if target in ("/dev/null", "/dev/stdout", "/dev/stderr"):
         return True
+    if ctx.published:
+        return write_target_ok(target, ctx, False)
     if not target.startswith("/") or "$" in target or SUB in target or any(ch in target for ch in "*?[{~"):
         return False
     return inside(os.path.realpath(target), ctx.scratch)
@@ -209,7 +242,7 @@ def tokens_of(outer):
     return toks
 
 
-def segments(toks, ctx):
+def segments(toks, redirs):
     segs = []
     cur = []
     dbl = False
@@ -228,8 +261,8 @@ def segments(toks, ctx):
             i += 1
             if i >= len(toks) or toks[i] in SEPS or toks[i] in WRITE_OPS or toks[i] in READ_OPS:
                 raise Deny("a redirect has no target")
-            if t in WRITE_OPS and not redirect_ok(toks[i], ctx):
-                raise Deny("it redirects output to '%s', which is not /dev/null or the run's report folder" % toks[i])
+            if t in WRITE_OPS:
+                redirs.append(toks[i])
         else:
             if t == "[[" and not cur:
                 dbl = True
@@ -429,6 +462,78 @@ def check_git(args, ctx):
     raise Deny("git %s" % sub)
 
 
+def check_mkdir(args, ctx):
+    for a in args:
+        if a.startswith("--") and len(a) > 2:
+            if a not in MKDIR_LONG:
+                raise Deny("mkdir option '%s'" % a)
+        elif a.startswith("-") and len(a) > 1:
+            if any(ch not in MKDIR_SHORT for ch in a[1:]):
+                raise Deny("mkdir option '%s'" % a)
+        elif not write_target_ok(a, ctx, True):
+            raise Deny("mkdir makes '%s', which is outside the run's own folders" % a)
+
+
+def check_xargs(args, ctx):
+    i = 0
+    while i < len(args):
+        a = args[i]
+        if a == "--":
+            i += 1
+            break
+        if not a.startswith("-") or a == "-":
+            break
+        if a.startswith("--"):
+            if long_opt_hits(a, ("--interactive", "--open-tty")):
+                raise Deny("xargs option '%s'" % a)
+            if a.split("=", 1)[0] in XARGS_VALUE_LONG and "=" not in a:
+                i += 1
+        else:
+            for j, ch in enumerate(a[1:], 1):
+                if ch in "po":
+                    raise Deny("xargs option '-%s'" % ch)
+                if ch in XARGS_VALUE_SHORT:
+                    if j == len(a) - 1:
+                        i += 1
+                    break
+        i += 1
+    rest = args[i:]
+    if rest:
+        judge_segment(rest, ctx)
+
+
+def check_find(args, ctx):
+    for i, a in enumerate(args):
+        if ctx.published and a in ("-exec", "-execdir"):
+            inner = args[i + 1:]
+            if "+" in inner:
+                k = inner.index("+")
+                inner, rest = inner[:k], inner[k + 1:]
+            else:
+                rest = []
+            if not inner:
+                raise Deny("find %s with no command" % a)
+            judge_segment(inner, ctx)
+            for b in rest:
+                if b in FIND_BAD:
+                    raise Deny("find %s" % b)
+            return
+        if a in FIND_BAD:
+            raise Deny("find %s" % a)
+
+
+def check_for(name, args, ctx):
+    if name == "for":
+        if len(args) < 2 or args[1] != "in" or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", args[0]):
+            raise Deny("a 'for' loop it cannot read with confidence")
+        return
+    if name == "do":
+        judge_segment(args, ctx)
+        return
+    if args:
+        raise Deny("'done' with extra words")
+
+
 def judge_segment(words, ctx):
     w = list(words)
     while w and ASSIGN.match(w[0]):
@@ -454,9 +559,22 @@ def judge_segment(words, ctx):
             raise Deny("'%s' is not on the read-only list" % cmd)
     if name in DAE_SCRIPTS:
         return
-    if name in INTERP:
+    if ctx.published:
+        if name in ("awk", "python3"):
+            return
+        if name == "xargs":
+            check_xargs(args, ctx)
+            return
+        if name == "mkdir":
+            check_mkdir(args, ctx)
+            return
+        if name in ("for", "do", "done"):
+            check_for(name, args, ctx)
+            return
+    if name == "xargs" or name in INTERP:
         raise Deny("'%s' can run or change anything" % name)
     if name in NAV:
+        ctx.navigates = True
         return
     if name == "git":
         check_git(args, ctx)
@@ -474,9 +592,7 @@ def judge_segment(words, ctx):
         check_sed(args)
         return
     if name == "find":
-        bad = [a for a in args if a in FIND_BAD]
-        if bad:
-            raise Deny("find %s" % bad[0])
+        check_find(args, ctx)
         return
     if name == "sort":
         for a in args:
@@ -521,7 +637,19 @@ def judge(text, ctx):
     outer, subs = scan(text)
     for body in subs:
         judge(body, ctx)
-    for seg in segments(tokens_of(outer), ctx):
+    toks = tokens_of(outer)
+    redirs = []
+    segs = segments(toks, redirs)
+    for seg in segs:
+        w = [x for x in seg]
+        while w and (ASSIGN.match(w[0]) or w[0] in ("then", "do", "else", "{", "!")):
+            w.pop(0)
+        if w and w[0] in NAV:
+            ctx.navigates = True
+    for target in redirs:
+        if not redirect_ok(target, ctx):
+            raise Deny("it redirects output to '%s', which is not /dev/null or the run's report folder" % target)
+    for seg in segs:
         judge_segment(seg, ctx)
 
 
@@ -551,14 +679,17 @@ def main():
             return 2
     if mode == "look-only":
         published = ship == "publish"
-        ctx = Ctx(published, scratch, (not published) and rigor_up, cwd)
+        ctx = Ctx(published, scratch, (not published) and rigor_up, cwd,
+                  os.environ.get("LO_WORKTREE", ""), os.environ.get("LO_PLANS", ""))
+        ctx.navigates = bool(re.search(r"\b(cd|pushd|popd)\b", cmd))
+        where = ("Its writes go to the run's own folder instead. " if published
+                 else "Its report goes in the folder from `resolve-scratch.sh --slug <slug>`. ")
         try:
             judge(cmd, ctx)
         except Deny as e:
             sys.stderr.write(
                 "look-only-shell-guard: DENIED - %s (run type '%s'); this run only looks. "
-                "Its report goes in the folder from `resolve-scratch.sh --slug <slug>`. "
-                "To build, start a build type through `resolve-type.sh` and follow its workflow.\n" % (e, rtype))
+                "%sTo build, start a build type through `resolve-type.sh` and follow its workflow.\n" % (e, rtype, where))
             return 2
     return 0
 

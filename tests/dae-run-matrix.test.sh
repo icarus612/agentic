@@ -85,9 +85,21 @@ check_row() {
     expect "$label denies scratchpad write" 2 "$(write_code "$sid" "$PAD/x.py")"
     expect "$label denies main checkout write" 2 "$(write_code "$sid" "$REPO/untracked.txt")"
     expect "$label allows write in SCRATCHDIR" 0 "$(write_code "$sid" "$scratch/report.md")"
-    expect "$label denies python3" 2 "$(shell_code "$sid" "cd $PAD && python3 -c 'print(1)'")"
     expect "$label denies redirect outside SCRATCHDIR" 2 "$(shell_code "$sid" "echo hi > $PAD/x.md")"
     expect "$label allows grep" 0 "$(shell_code "$sid" "grep -rn tracked $REPO")"
+    if [ "$ship" = publish ]; then
+      PUB_LOOK_ONLY=$((PUB_LOOK_ONLY + 1))
+      local wt="$SCRATCH_ROOT/wt-$type-$ship"
+      mkdir -p "$wt/.artifacts"
+      record "workflow-setup.sh --type $type --name $type-$ship" "WORKTREE: $wt
+RUNDIR: $wt/.artifacts" "$sid"
+      expect "$label allows mkdir in the run dir" 0 "$(shell_code "$sid" "mkdir -p $wt/.artifacts/committees/explore")"
+      expect "$label allows python3" 0 "$(shell_code "$sid" "python3 -c 'print(1)'")"
+      expect "$label denies redirect into the worktree" 2 "$(shell_code "$sid" "echo hi > $wt/f")"
+    else
+      expect "$label denies python3" 2 "$(shell_code "$sid" "cd $PAD && python3 -c 'print(1)'")"
+      expect "$label denies mkdir in SCRATCHDIR" 2 "$(shell_code "$sid" "mkdir -p $scratch/x")"
+    fi
   else
     expect "$label denies main checkout write" 2 "$(write_code "$sid" "$REPO/untracked.txt")"
     expect "$label denies /tmp write" 2 "$(write_code "$sid" "/tmp/dae-matrix-x")"
@@ -97,6 +109,7 @@ check_row() {
 }
 
 COUNT=0
+PUB_LOOK_ONLY=0
 while IFS=$'\t' read -r type pipeline against ships; do
   IFS='|' read -ra alts <<<"$ships"
   for ship in "${alts[@]}"; do
@@ -113,6 +126,7 @@ done < <(awk '
   }' "$YAML")
 
 if [ "$COUNT" -ge 1 ]; then pass "positive control: $COUNT type/ship rows found"; else fail "positive control" "no rows read from workflows.yaml"; fi
+if [ "$PUB_LOOK_ONLY" -ge 1 ]; then pass "published look-only rows found: $PUB_LOOK_ONLY"; else fail "published look-only rows" "none found"; fi
 
 SID="m-switch"
 record "resolve-type.sh --type map --ship chat" "$(bash "$RT" --type map --ship chat 2>/dev/null)" "$SID"
