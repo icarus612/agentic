@@ -2,7 +2,7 @@
 
 ### Ask of record
 
-**12-17-26** — copied verbatim from the ask file `/tmp/claude-1000/s/750759943996/scratchpad/ask-guard-bugs.md`:
+**12-17-26** — copied verbatim from the ask file:
 
 ```text
 ### Ask of record

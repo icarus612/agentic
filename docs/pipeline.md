@@ -556,8 +556,8 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   `confirm-record` (a read-only command may carry a redirect only to
   `/dev/null` or a single-digit or `-` fd duplication, and `-c` on a word in
   the allowlist; `git -c`, `--config-env` and `--exec-path` are never
-  read-only; `bash -n`/`sh -n` of `resolve-scratch.sh`, `parent-tree-guard.sh`
-  or `scope-writes.sh` is skipped per segment, off after `-c`, `-s`, `-O`,
+  read-only; `bash -n`/`sh -n` of any script
+  (it never executes) is skipped per segment, off after `-c`, `-s`, `-O`,
   `-o` or a long option, and `+n` cancels `-n`; a script run by path is
   not scanned when it is a regular file inside the repo toplevel whose
   `git hash-object --no-filters` bytes equal its blob at the merge-base with
