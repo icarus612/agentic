@@ -372,6 +372,7 @@ PUBWT_REL_ALLOWED=(
   "echo x | tee .artifacts/f"
   "cd src && echo x > $WT/.artifacts/f"
   "pushd src; mkdir $WT/.artifacts/x"
+  "echo c\"\"d > .artifacts/f"
 )
 for c in "${PUBWT_REL_ALLOWED[@]}"; do
   ok "published relative target without cd allows" pubwt "$c"
@@ -387,6 +388,9 @@ E"
   "pushd src; echo x > .artifacts/f"
   "popd; mkdir .artifacts/x"
   "cd src; mkdir -p .artifacts/committees/x"
+  "c\"\"d src && echo x > .artifacts/f"
+  "'c'd src && echo x > .artifacts/f"
+  "p\"\"ushd src; echo x > .artifacts/f"
 )
 for c in "${PUBWT_NAV_DENIED[@]}"; do
   no "published relative target after cd denies" pubwt "$c"
