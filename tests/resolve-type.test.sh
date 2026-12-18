@@ -1507,12 +1507,7 @@ run prove -a PROJ-123
 ok_lines "64d: 'prove -a PROJ-123' -> AGAINST_COUNT=1, AGAINST_1=PROJ-123 (against: optional)" \
   'AGAINST_COUNT=1' 'AGAINST_1=PROJ-123'
 
-# ===========================================================================
-# THE --end FLAG
-# ===========================================================================
-
-# --- Case 65a: --end alone -> exactly 'END=1', exit 0, nothing on stderr need
-# be empty is not contractual; stdout is.
+# --- Case 65a: --end alone prints exactly END=1 and writes nothing
 endwd=$(new_scratch)
 endtmp=$(new_scratch)
 before_cwd=$(ls -A "$endwd")

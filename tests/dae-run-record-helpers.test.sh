@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Contract test for the dae run record helpers in agent-agnostic/hooks/dae-run-detect.sh
-# and the scratch-baseline format of agent-agnostic/hooks/resolve-scratch.sh.
 # Usage: bash tests/dae-run-record-helpers.test.sh
 
 set -uo pipefail
