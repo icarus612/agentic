@@ -574,6 +574,7 @@ def judge_segment(words, ctx):
     if name == "xargs" or name in INTERP:
         raise Deny("'%s' can run or change anything" % name)
     if name in NAV:
+        ctx.navigates = True
         return
     if name == "git":
         check_git(args, ctx)
