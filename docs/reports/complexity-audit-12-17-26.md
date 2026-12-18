@@ -4,11 +4,11 @@ Report date: 12-17-26. Read at commit 43a8210 (main, after PR #25).
 
 ## Question as asked
 
-Asked across several turns, all on 12-17-26, quoted as given:
+Asked across several turns, all on 12-17-26, quoted as given except that swear words are replaced with [...]:
 
-1. "I feel like dae and agentic but especially dae is getting way the fuck over complicated"
-2. "both agentic and dae are getting to be way too fucking big and we need to run an audit on them to figure out what the fuck is going on I feel like we have overcomplicated the fuck out of this and over engineered the fuck out of this and I want to see whats up"
-3. "Once it's done, we will do a fucking audit."
+1. "I feel like dae and agentic but especially dae is getting way [...] over complicated"
+2. "both agentic and dae are getting to be way too [...] big and we need to run an audit on them to figure out what [...] is going on I feel like we have overcomplicated [...] out of this and over engineered [...] out of this and I want to see whats up"
+3. "Once it's done, we will do a [...] audit."
 4. "All right, let's do the analysis now" / "As a /dae run"
 
 ## Method
