@@ -553,7 +553,16 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   `contracts/l<n>.md` or `reports/l<n>-exit.md` is still denied, see
   `known-issues.md`); for every caller it also denies any
   command off its read-only allowlist whose text names `confirmations` or
-  `confirm-record`; it also denies shell writes by
+  `confirm-record` (a read-only command may carry a redirect only to
+  `/dev/null` or a single-digit or `-` fd duplication, and `-c` on a word in
+  the allowlist; `git -c`, `--config-env` and `--exec-path` are never
+  read-only; `bash -n`/`sh -n` of `resolve-scratch.sh`, `parent-tree-guard.sh`
+  or `scope-writes.sh` is skipped per segment, off after `-c`, `-s`, `-O`,
+  `-o` or a long option, and `+n` cancels `-n`; a script run by path is
+  not scanned when it is a regular file inside the repo toplevel whose
+  `git hash-object --no-filters` bytes equal its blob at the merge-base with
+  `origin/HEAD` (else `origin/main`), checked under one 10 second budget that
+  falls back to scanning); it also denies shell writes by
   `builder`, `coder` and `contract-tester` agents into a marked linked
   parent worktree), `parent-tree-guard.sh`
   (`PostToolUse` on `Bash`, on `Stop` and, in credit-only mode, on

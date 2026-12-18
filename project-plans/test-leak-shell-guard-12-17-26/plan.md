@@ -15,15 +15,15 @@
 ## Phase syllabus
 
 - [ ] Phase 1: Failing regression tests
-  - [ ] 1.1: Adapter leak regression in the agy tests                      (lane 1)
-  - [ ] 1.2: Guard false-positive regressions plus positive controls       (lane 2)
+  - [x] 1.1: Adapter leak regression in the agy tests                      (lane 1)
+  - [x] 1.2: Guard false-positive regressions plus positive controls       (lane 2)
 - [ ] Phase 2: Fixes
-  - [ ] 2.1: Adapter resolves relative paths against the payload cwd       (lane 1, after: 1.1)
-  - [ ] 2.2: Guard narrows its mention gates without losing write denials  (lane 2, after: 1.2)
+  - [x] 2.1: Adapter resolves relative paths against the payload cwd       (lane 1, after: 1.1)
+  - [x] 2.2: Guard narrows its mention gates without losing write denials  (lane 2, after: 1.2)
 - [ ] Phase 3: Verify
-  - [ ] 3.1: Affected-only verification of the run                         (after: 2.1, 2.2)
+  - [x] 3.1: Affected-only verification of the run                         (after: 2.1, 2.2)
 - [ ] Phase 4: Record
-  - [ ] 4.1: Docs-root pages and changelog                                 (after: 3.1)
+  - [x] 4.1: Docs-root pages and changelog                                 (after: 3.1)
 
 ## Goal & scope
 
