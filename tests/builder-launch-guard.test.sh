@@ -134,6 +134,39 @@ expect_silent "G13: main checkout with a chat-run marker passes"
 run_hook "$(payload builder "$(plan_prompt "$WT")" "$WT")"
 expect_deny "G13 control: same prompt moved to the linked worktree is denied" "lane-id"
 
+PLANS_BASE=$(mktemp -d)
+git -C "$REPO" worktree add -q "$PLANS_BASE/wt2" -b plans-lane 2>/dev/null
+mkdir -p "$PLANS_BASE/wt2/.artifacts"
+echo x >"$PLANS_BASE/wt2/.artifacts/progress-log.md"
+P="$PLANS_BASE/wt2"
+launch() { run_hook "$(payload builder "$(printf 'lane-id: l1\nrun-dir: %s/.artifacts\nbuild it' "$P")" "$P")"; }
+
+launch
+expect_deny "G14: run with no plans dir at all is denied" "no approved plan"
+
+mkdir -p "$P/project-plans/proposals"
+echo plan >"$P/project-plans/proposals/x-01-01-26.md"
+launch
+expect_deny "G15: run with only a proposal is denied" "no approved plan"
+if printf '%s' "$ERR" | grep -qF -- "plan-lifecycle.sh promote"; then
+  pass "G15b: the refusal names plan-lifecycle.sh promote"
+else
+  fail "G15b: the refusal names plan-lifecycle.sh promote" "err=[$ERR]"
+fi
+
+mkdir -p "$P/project-plans/completed"
+echo plan >"$P/project-plans/completed/x-01-01-26.md"
+echo plan >"$P/project-plans/completed/plan.md"
+launch
+expect_deny "G16: run with only a completed plan is denied" "no approved plan"
+
+mkdir -p "$P/project-plans/x-01-01-26"
+echo plan >"$P/project-plans/x-01-01-26/plan.md"
+launch
+expect_silent "G17: run with a promoted plan passes"
+
+rm -rf "$PLANS_BASE"
+
 echo "$TOTAL_PASS passed, $TOTAL_FAIL failed"
 [ "$TOTAL_FAIL" -eq 0 ] || exit 1
 exit 0

@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# PreToolUse on Agent: denies a builder launch inside a dae build run unless its prompt carries lane-id and run-dir lines.
+# PreToolUse on Agent: denies a builder launch inside a dae build run unless its prompt carries lane-id and run-dir lines and the run holds an approved plan.
 set -uo pipefail
+
+hookdir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 payload=$(cat 2>/dev/null || true)
 [ -n "$payload" ] || exit 0
@@ -59,9 +61,33 @@ if not run:
     problems.append("run-dir is missing or not an absolute path")
 elif not os.path.isfile(os.path.join(run.group(1), "progress-log.md")):
     problems.append("run-dir has no progress-log.md")
+
+def plans_dir(parent):
+    raw = "/project-plans/"
+    try:
+        r = subprocess.run(
+            [sys.argv[1] + "/resolve-config.sh", "CLAUDE_PROJECT_PLANS_DIR", "--default", raw, "--root", parent],
+            capture_output=True, text=True, timeout=10)
+        if r.returncode == 0 and r.stdout.strip():
+            raw = r.stdout.strip()
+    except Exception:
+        pass
+    raw = re.sub(r"^\.?/", "", raw).rstrip("/")
+    return os.path.join(parent, raw)
+
+def has_approved_plan(parent):
+    root = plans_dir(parent)
+    try:
+        names = os.listdir(root)
+    except OSError:
+        return False
+    return any(n not in ("proposals", "completed") and os.path.isfile(os.path.join(root, n, "plan.md")) for n in names)
+
+if run and not has_approved_plan(os.path.dirname(os.path.normpath(run.group(1)))):
+    problems.append("no approved plan in this run: approve the plan first (`plan-lifecycle.sh promote`)")
 if problems:
     print("; ".join(problems))
-' 2>/dev/null) || exit 0
+' "$hookdir" 2>/dev/null) || exit 0
 [ -n "$msg" ] || exit 0
 
 {
