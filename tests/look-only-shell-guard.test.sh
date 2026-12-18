@@ -50,7 +50,7 @@ ERR=""
 CODE=0
 run_cmd() {
   local sid="$1" cmd="$2" body err_f
-  body=$(python3 -I -c 'import json,sys;print(json.dumps({"tool_name":"Bash","session_id":sys.argv[1],"cwd":sys.argv[2],"tool_input":{"command":sys.argv[3]}}))' "$sid" "$REPO" "$cmd")
+  body=$(python3 -I -c 'import json,sys;print(json.dumps({"tool_name":"Bash","session_id":sys.argv[1],"cwd":sys.argv[2],"tool_input":{"command":sys.argv[3]}}))' "$sid" "${RUN_CWD:-$REPO}" "$cmd")
   err_f=$(mktemp -p "$SCRATCH_ROOT")
   printf '%s' "$body" | "$SCRIPT" >/dev/null 2>"$err_f"
   CODE=$?
@@ -364,6 +364,34 @@ PUBWT_DENIED=(
 for c in "${PUBWT_DENIED[@]}"; do
   no "published run with a worktree denies" pubwt "$c"
 done
+
+RUN_CWD="$WT"
+PUBWT_REL_ALLOWED=(
+  "echo x > .artifacts/f"
+  "mkdir .artifacts/x"
+  "echo x | tee .artifacts/f"
+  "cd src && echo x > $WT/.artifacts/f"
+  "pushd src; mkdir $WT/.artifacts/x"
+)
+for c in "${PUBWT_REL_ALLOWED[@]}"; do
+  ok "published relative target without cd allows" pubwt "$c"
+done
+
+PUBWT_NAV_DENIED=(
+  "cd src && echo x > .artifacts/f"
+  "cd src && mkdir .artifacts/x"
+  "cd src && cat >> .artifacts/x <<'E'
+body
+E"
+  "cd src && echo x | tee .artifacts/f"
+  "pushd src; echo x > .artifacts/f"
+  "popd; mkdir .artifacts/x"
+  "cd src; mkdir -p .artifacts/committees/x"
+)
+for c in "${PUBWT_NAV_DENIED[@]}"; do
+  no "published relative target after cd denies" pubwt "$c"
+done
+unset RUN_CWD
 
 CHAT_CONTROLS=(
   "mkdir -p $SCRATCHDIR/x"
