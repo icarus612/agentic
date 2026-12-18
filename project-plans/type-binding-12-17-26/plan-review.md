@@ -18,13 +18,13 @@ Verified against code and docs: `resolve-type.sh` purity header and output block
 - [non-blocking] The recorder's one load-bearing input, `tool_response.stdout` of a Bash PostToolUse, is not in the assumptions list (A1-A4). The docs type `tool_response` as `unknown`; no existing hook here reads a Bash response (`lane-bind-on-launch.sh` reads an Agent response). If the field is named differently, nothing ever binds and the feature is silently inert. 1.3's tests feed hand-made payloads, so they pass either way.
 - [non-blocking] 2.2's read-only list omits `cd` (and `pushd`, `[`/`[[`, `export`). The reported failure began with `cd <dir> && python3 ...`; `cd <repo> && git log` would be denied in every chat run and before every middle read.
 - [non-blocking] Listed tools still have write or exec flags the list does not name: `git diff --output=<file>`, `git log --output`, `rg --pre <cmd>`, GNU `sed` `e` command and `s///e`. The plan already records the lexical list as a known issue; these are cheap to close in 2.2.
-- [non-blocking] Public-repo hygiene: `spec.md` keeps a personal-name token verbatim ("A Jannik"; the relaying session's guess is "Agentic") and describes another project's art workflow (211 sprites, palette, gold rule). The plan body is clean (no project name, PR number or transcript id); A3 carries a local uid path `/tmp/claude-1000/`. Ask of record is append-only and verbatim, so redaction needs the user's call.
+- [non-blocking] Public-repo hygiene: `spec.md` keeps a misheard name token verbatim (`<Agentic>`) and describes another project's workflow (`<other project's work>`). The plan body is clean (no project name, PR number or transcript id); A3 carries a local uid path (`<uid>`). Ask of record is append-only and verbatim, so redaction needs the user's call.
 - [non-blocking] If the router reads the middle file with `cat` through Bash (allowed) instead of the Read tool, `MIDDLE_READ` never flips and the session stays locked. `SKILL.md` does not name the tool; 4.2 should say "Read tool", and the denial message should name it.
 
 ### Open questions
 
 - Q1: What does a Bash `PostToolUse` payload's `tool_response` contain on 2.1.352 (the field holding stdout)? Suggest 1.3 captures one real payload with a throwaway debug hook, builds its fixture from it, and the plan lists it as A5.
-- Q2: Redact "A Jannik" and the other-project workflow details from the public `spec.md`, or keep them verbatim per `spec-format`? User decision.
+- Q2: Redact the misheard name token and the other-project workflow details from the public `spec.md`, or keep them verbatim per `spec-format`? User decision.
 - Q3: Does a `ship: publish` run always read the middle file before Setup (`workflow-setup.sh`), so `MIDDLE_READ=0` never blocks it? `SKILL.md` Seam loading implies yes but states no ordering rule.
 
 ## Round 2 — 12-17-26
