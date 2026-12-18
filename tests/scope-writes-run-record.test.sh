@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Usage: bash tests/scope-writes-run-record.test.sh
 # Fixtures: a dirty temp repo with no worktree, a parent worktree and lane child from workflow-setup.sh, a fake harness temp folder.
 
 set -uo pipefail

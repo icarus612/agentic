@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Usage: bash tests/look-only-shell-guard.test.sh
 # Each case is a command judged under one run state: none, look-only chat (two rigors), published, building.
 
 set -uo pipefail
