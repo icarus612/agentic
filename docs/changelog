@@ -11,6 +11,14 @@ Plan `type-binding-12-17-26`. All ten subphases shipped as planned; specs S1, S3
 - Docs: `docs/pipeline.md` (per-type table), `docs/known-issues.md`, `docs/antigravity-known-items.md`.
 - Antigravity is left out and recorded as a known issue.
 
+Plan `test-leak-shell-guard-12-17-26`. Both bugs fixed; specs S1-S11 are met. The sealed runner passed `tests/agy-port.test.sh` (747/0), `tests/lane-artifact-shell-guard.test.sh` (421/0), `tests/lane-artifact-shell-guard-repo-work.test.sh` (145/0) and `tests/hook-registrations.test.sh` (138/0). `tests/run-isolated.test.sh` fails in the box on unchanged `main` too and was not run there.
+
+- `agy-hook-adapter.sh`: a relative tool-input file path is resolved against the payload `cwd`, not the hook process's cwd, so the agy-port test no longer writes `.agy-session.json` into a real run's `confirmations/` folder. New regression cases and a sentinel in `tests/agy-port.test.sh`.
+- `lane-artifact-shell-guard.sh`: commands that only mention the confirmation folder are allowed when read-only (`cd <dir> &&` prefix, `2>/dev/null` and single-digit fd dups, `grep -c`); `bash -n` / `sh -n` of any script is allowed (it never executes it); a script run by path is allowed when it is unchanged from the merge-base with `origin/HEAD` (else `origin/main`). Every shell write denial stays, and `confirm-record.sh` still cannot be run from the shell.
+- `lane-artifact-shell-guard.sh`: closed older holes: the script operand after `-O x`, `-o x`, `+O x`, `--rcfile x` and similar options is now found and scanned; `+n` cancels `-n`; `git --config-env=` and `--exec-path=` are not read-only; the new git calls share one budget, and running out means scan, never allow.
+- Tests: `tests/lane-artifact-shell-guard.test.sh` (red-first cases and positive controls).
+- Docs: `docs/antigravity-port.md`, `docs/pipeline.md`, `docs/known-issues.md`.
+
 Plan `parent-tree-guard-baseline-12-17-26`. All four subphases shipped; specs S1-S5 are met. Review round 1 was reworked in a second pass.
 
 - `resolve-scratch.sh`: creating the scratch marker first writes `.artifacts/scratch-baseline` (hash and path of each file already dirty) and records `baseline-sha256:` in the marker. `--release` removes the baseline with the marker.

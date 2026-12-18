@@ -512,7 +512,7 @@ fallow "F17d scope-writes test" "bash tests/scope-writes.test.sh"
 fallow "F17e shell guard test" "bash tests/lane-artifact-shell-guard.test.sh"
 fallow "F17f git commit confirm-record and confirm-check" "git commit -m 'feat(hooks): confirm-record and confirm-check' -- agent-agnostic/hooks/confirm-record.sh"
 
-fdeny_msg "F18a bash -n confirm-record.sh" "bash -n agent-agnostic/hooks/confirm-record.sh"
+fallow "F18a bash -n confirm-record.sh" "bash -n agent-agnostic/hooks/confirm-record.sh"
 fdeny "F18b bash confirm-record test" "bash tests/confirm-record.test.sh"
 fdeny "F18c heredoc commit mentioning confirm-record" "git commit -m \"\$(cat <<'EOF'${NL}feat: wire confirm-record${NL}EOF${NL})\""
 
@@ -655,6 +655,250 @@ SCRIPT="$REAL_SCRIPT"
 msg_deny "H4n same forged approval with the recorder refusal on" "git mv $CH/$MVA $CH/$MVB && echo x > $CF" "" "$CH" "$MVPHRASE"
 fdeny "H5a plain bash on the scope-writes test, real folder" "bash $REPO_ROOT/tests/scope-writes.test.sh"
 fdeny "H5b plain bash on this test, real folder" "bash $REPO_ROOT/tests/lane-artifact-shell-guard.test.sh"
+
+# --- J: narrowed mention gates, script operands, trusted-script skip ---
+JOLDHOME="$HOME"
+JD="$FX/j"
+mkdir -p "$JD/home" "$JD/outside" "$JD/shim"
+export HOME="$JD/home"
+BADLINE='echo x >> .artifacts/progress-log.md'
+CONF="/w/run/.artifacts/confirmations"
+
+jgit() {
+  local d="$1"
+  shift
+  git -C "$d" -c user.name=t -c user.email=t@t "$@"
+}
+
+jboth() {
+  local want="$1" label="$2" cmd="$3" cwd="${4:-/tmp}" agent who
+  for agent in "" coder; do
+    who="main"; [ -n "$agent" ] && who="$agent"
+    run_hook "$(PAYLOAD_CWD="$cwd" payload_as "$cmd" "$agent")"
+    if [ "$CODE" -ne "$want" ]; then
+      fail "$label [$who] -> exit $want" "code=$CODE out=[$OUT] err=[$ERR]"
+      continue
+    fi
+    pass "$label [$who] -> exit $want"
+  done
+}
+jdeny() { jboth 2 "$@"; }
+jallow() { jboth 0 "$@"; }
+
+mkclone() {
+  local d="$1" src="${2:-$JSEED}"
+  git clone -q "$src" "$d" 2>/dev/null
+  jgit "$d" checkout -q -b bug/x-l1
+}
+
+JSEED="$JD/seed"
+mkdir -p "$JSEED/agent-agnostic/hooks" "$JSEED/tests"
+git -C "$JSEED" init -q -b main
+for jf in agent-agnostic/hooks/resolve-scratch.sh agent-agnostic/hooks/parent-tree-guard.sh agent-agnostic/hooks/scope-writes.sh tests/parent-tree-guard.test.sh; do
+  cp "$REPO_ROOT/$jf" "$JSEED/$jf"
+done
+printf 'echo a\n' >"$JSEED/tests/a.test.sh"
+printf 'echo b\n' >"$JSEED/tests/b.test.sh"
+printf '%s\n' "$BADLINE" >"$JSEED/tests/c.test.sh"
+printf 'echo ok\n' >"$JSEED/tests/ok.sh"
+jgit "$JSEED" add agent-agnostic tests
+jgit "$JSEED" commit -q -m seed
+
+CLONE1="$JD/clone1"
+CLONE2="$JD/clone2"
+mkclone "$CLONE1"
+mkclone "$CLONE2"
+git -C "$CLONE2" symbolic-ref --delete refs/remotes/origin/HEAD
+
+printf '%s\n' "$BADLINE" >"$CLONE1/bad.sh"
+printf 'open(".artifacts/progress-log.md","a").write("x")\n' >"$CLONE1/bad.py"
+printf 'echo ok\n' >"$CLONE1/x.sh"
+printf ':\n' >"$CLONE1/x.rc"
+printf '%s\n' "$BADLINE" >"$CLONE1/tests/bad.test.sh"
+printf '%s\n' "$BADLINE" >"$JD/outside/evil.sh"
+
+jallow "J1a cd then ls confirmations" "cd /w/run && ls .artifacts/confirmations"
+jallow "J1b ls confirmations 2>/dev/null" "ls $CONF/ 2>/dev/null"
+jallow "J1c ls confirmations 2>&1 | head" "ls $CONF 2>&1 | head -1"
+jallow "J1d grep -c on confirmation file" "grep -c x $CONF/a.json"
+jallow "J1e bash -n confirm-record.sh" "bash -n agent-agnostic/hooks/confirm-record.sh"
+
+jallow "J2a bash -n resolve-scratch.sh" "bash -n agent-agnostic/hooks/resolve-scratch.sh" "$CLONE1"
+jallow "J2b bash -n parent-tree-guard.sh" "bash -n agent-agnostic/hooks/parent-tree-guard.sh" "$CLONE1"
+jallow "J2c bash -n scope-writes.sh" "bash -n agent-agnostic/hooks/scope-writes.sh" "$CLONE1"
+jallow "J2d bash -nx scope-writes.sh" "bash -nx agent-agnostic/hooks/scope-writes.sh" "$CLONE1"
+
+jallow "J3a trusted tracked test script, origin/HEAD set" "bash tests/parent-tree-guard.test.sh" "$CLONE1"
+jallow "J3b trusted tracked test script, origin/main fallback" "bash tests/parent-tree-guard.test.sh" "$CLONE2"
+
+jdeny "J4a bash -O extglob bad.sh" "bash -O extglob bad.sh" "$CLONE1"
+jdeny "J4b bash -o pipefail bad.sh" "bash -o pipefail bad.sh" "$CLONE1"
+jdeny "J4c bash +O extglob bad.sh" "bash +O extglob bad.sh" "$CLONE1"
+jdeny "J4d bash -n +n bad.sh" "bash -n +n bad.sh" "$CLONE1"
+jdeny "J4e bash -eo pipefail bad.sh" "bash -eo pipefail bad.sh" "$CLONE1"
+jdeny "J4f bash -oe pipefail bad.sh" "bash -oe pipefail bad.sh" "$CLONE1"
+jdeny "J4g bash -Oe extglob bad.sh" "bash -Oe extglob bad.sh" "$CLONE1"
+jdeny "J4h bash --rcfile x.rc bad.sh" "bash --rcfile x.rc bad.sh" "$CLONE1"
+jdeny "J4i python3 -W ignore bad.py" "python3 -W ignore bad.py" "$CLONE1"
+jdeny "J4j python3 -X dev bad.py" "python3 -X dev bad.py" "$CLONE1"
+jdeny "J4k git --config-env= joined" "git --config-env=core.pager=P log -- $CONF" "$CLONE1"
+jdeny "J4l git --exec-path= joined" "git --exec-path=/tmp status -- $CONF" "$CLONE1"
+
+jdeny "J5a untracked tests/bad.test.sh" "bash tests/bad.test.sh" "$CLONE1"
+
+D="$JD/c-mod"
+mkclone "$D"
+printf '%s\n' "$BADLINE" >>"$D/tests/a.test.sh"
+jdeny "J5b tracked, locally modified script" "bash tests/a.test.sh" "$D"
+
+D="$JD/c-modl1"
+mkclone "$D"
+printf 'echo x > .artifacts/contracts/l1.md\n' >>"$D/tests/b.test.sh"
+jdeny "J5c tracked script modified to write a lane contract" "bash tests/b.test.sh" "$D"
+
+D="$JD/c-commit"
+mkclone "$D"
+printf '%s\n' "$BADLINE" >>"$D/tests/a.test.sh"
+jgit "$D" commit -q -a -m bad
+jdeny "J5d commit-then-run" "bash tests/a.test.sh" "$D"
+
+D="$JD/c-edit"
+mkclone "$D"
+printf '%s\n' "$BADLINE" >>"$D/tests/parent-tree-guard.test.sh"
+jgit "$D" commit -q -a -m bad
+jdeny "J5e edit-then-commit of a tracked test script" "bash tests/parent-tree-guard.test.sh" "$D"
+
+SR="$JD/scratch"
+mkdir -p "$SR/tests"
+git -C "$SR" init -q -b main
+printf '%s\n' "$BADLINE" >"$SR/tests/s.sh"
+jgit "$SR" add tests
+jgit "$SR" commit -q -m s
+D="$JD/c-scr"
+mkclone "$D"
+jdeny "J5f scratch repo script by absolute path, cwd in fixture clone" "bash $SR/tests/s.sh" "$D"
+jdeny "J5g scratch repo script, cwd inside the scratch repo" "bash tests/s.sh" "$SR"
+
+D="$JD/c-assume"
+mkclone "$D"
+jgit "$D" update-index --assume-unchanged tests/parent-tree-guard.test.sh
+printf '%s\n' "$BADLINE" >>"$D/tests/parent-tree-guard.test.sh"
+jdeny "J5h assume-unchanged modified script" "bash tests/parent-tree-guard.test.sh" "$D"
+
+D="$JD/c-skip"
+mkclone "$D"
+jgit "$D" update-index --skip-worktree tests/parent-tree-guard.test.sh
+printf '%s\n' "$BADLINE" >>"$D/tests/parent-tree-guard.test.sh"
+jdeny "J5i skip-worktree modified script" "bash tests/parent-tree-guard.test.sh" "$D"
+
+D="$JD/c-filter"
+mkclone "$D"
+printf 'tests/a.test.sh filter=strip\n' >"$D/.gitattributes"
+printf '[filter "strip"]\n\tclean = sed /artifacts/d\n' >>"$D/.git/config"
+printf '%s\n' "$BADLINE" >>"$D/tests/a.test.sh"
+jdeny "J5j clean filter hides a modified script" "bash tests/a.test.sh" "$D"
+
+SEEDSYM="$JD/seedsym"
+git clone -q "$JSEED" "$SEEDSYM" 2>/dev/null
+ln -s "$JD/outside/evil.sh" "$SEEDSYM/tests/link-out.sh"
+ln -s real-bad.sh "$SEEDSYM/tests/link-in.sh"
+jgit "$SEEDSYM" add tests
+jgit "$SEEDSYM" commit -q -m links
+D="$JD/c-sym"
+mkclone "$D" "$SEEDSYM"
+printf '%s\n' "$BADLINE" >"$D/tests/real-bad.sh"
+jdeny "J5k tracked symlink to a script outside the repo" "bash tests/link-out.sh" "$D"
+jdeny "J5l tracked symlink to an untracked file inside the repo" "bash tests/link-in.sh" "$D"
+
+D="$JD/esc"
+mkclone "$D"
+ln -s "$JD/outside" "$D/tests/linkdir"
+jdeny "J5m realpath escape through .. segments" "bash ../outside/evil.sh" "$D"
+jdeny "J5n realpath escape through a symlinked parent dir" "bash tests/linkdir/evil.sh" "$D"
+
+D="$JD/c-orph"
+mkclone "$D"
+jgit "$D" checkout -q --orphan orph
+printf '%s\n' "$BADLINE" >"$D/tests/o.sh"
+jgit "$D" add tests/o.sh
+jgit "$D" commit -q -m orphan
+jdeny "J5o orphan branch with a committed bad script" "bash tests/o.sh" "$D"
+
+D="$JD/c-base"
+mkclone "$D"
+mkdir -p "$D/.claude"
+printf '{"env":{"CLAUDE_BASE_BRANCH":"bug/x"}}\n' >"$D/.claude/settings.local.json"
+jgit "$D" checkout -q -b bug/x
+printf '%s\n' "$BADLINE" >"$D/tests/ov.sh"
+jgit "$D" add tests/ov.sh
+jgit "$D" commit -q -m ov
+jgit "$D" push -q origin bug/x 2>/dev/null
+jdeny "J5p CLAUDE_BASE_BRANCH override does not trust the branch" "bash tests/ov.sh" "$D"
+
+D="$JD/c-repl"
+mkclone "$D"
+JGOOD=$(jgit "$D" rev-parse HEAD:tests/parent-tree-guard.test.sh)
+printf '%s\n' "$BADLINE" >>"$D/tests/parent-tree-guard.test.sh"
+JBAD=$(jgit "$D" hash-object -w tests/parent-tree-guard.test.sh)
+jgit "$D" replace "$JGOOD" "$JBAD"
+jdeny "J5q git replace of the merge-base blob" "bash tests/parent-tree-guard.test.sh" "$D"
+
+D="$JD/c-resid"
+mkclone "$D"
+jgit "$D" checkout -q -b bug/x
+printf '%s\n' "$BADLINE" >"$D/tests/res.sh"
+jgit "$D" add tests/res.sh
+jgit "$D" commit -q -m res
+jgit "$D" push -q origin bug/x 2>/dev/null
+git -C "$D" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/bug/x
+jdeny "J6 KNOWN RESIDUAL: origin/HEAD repointed at a branch holding the bad script -> observed deny (exit 2)" "bash tests/res.sh" "$D"
+
+JLOG="$JD/shim.log"
+: >"$JLOG"
+printf '#!/usr/bin/env bash\necho call >> "%s"\nsleep 5\n' "$JLOG" >"$JD/shim/git"
+chmod +x "$JD/shim/git"
+JPAY=$(PAYLOAD_CWD="$CLONE1" payload_as "bash tests/a.test.sh; bash tests/b.test.sh; bash tests/c.test.sh" "")
+PATH="$JD/shim:$PATH" run_hook "$JPAY"
+JCALLS=$(wc -l <"$JLOG" | tr -d ' ')
+if [ "$CODE" -ne 2 ]; then
+  fail "J7a git budget: slow git, bad third script -> exit 2" "code=$CODE out=[$OUT] err=[$ERR]"
+else
+  pass "J7a git budget: slow git, bad third script -> exit 2"
+fi
+if [ "$JCALLS" -eq 1 ]; then
+  pass "J7b git budget: exactly one trust git call after the first timeout"
+else
+  fail "J7b git budget: exactly one trust git call after the first timeout" "calls=$JCALLS"
+fi
+
+jdeny "J8a bash -n x.sh; bash bad.sh" "bash -n x.sh; bash bad.sh" "$CLONE1"
+jdeny "J8b bash -c body then -n" "bash -c 'echo x >> .artifacts/progress-log.md' -n" "$CLONE1"
+jdeny "J8c bash -s -n bad.sh" "bash -s -n bad.sh" "$CLONE1"
+jdeny "J8d bash --rcfile bad.sh -n x.sh" "bash --rcfile bad.sh -n x.sh" "$CLONE1"
+jdeny "J8e bash bad.sh -n" "bash bad.sh -n" "$CLONE1"
+
+jdeny "J9a bash -c append to progress log" "bash -c 'echo x >> .artifacts/progress-log.md'"
+jdeny "J9b cd then redirect into confirmations" "cd /w/run && echo x > .artifacts/confirmations/a.json"
+jdeny "J9c ls redirected into confirmation file" "ls $CONF > $CONF/a.json"
+jdeny "J9d ls 2> into confirmation file" "ls x 2>$CONF/a.json"
+jdeny "J9e ls >& to a file" "ls $CONF >& /tmp/out"
+jdeny "J9f ls &> to a file" "ls $CONF &> /tmp/out"
+jdeny "J9g ls >> to a file" "ls $CONF >> /tmp/out"
+jdeny "J9h ls > /dev/null.x" "ls $CONF > /dev/null.x"
+
+jdeny "J10a git -c core.fsmonitor" "git -c core.fsmonitor='touch /tmp/p' status -- $CONF"
+jdeny "J10b git -c alias" "git -c alias.x='!touch /tmp/p' x $CONF"
+jdeny "J10c git -c core.pager" "git -c core.pager='touch /tmp/p' log -- $CONF"
+jdeny "J10d git --config-env bare" "git --config-env core.pager=P log -- $CONF"
+jdeny "J10e git --config-env= joined" "git --config-env=core.pager=P log -- $CONF"
+jdeny "J10f git --exec-path= joined" "git --exec-path=/tmp status -- $CONF"
+
+jdeny "J11a bash confirm-record.sh" "bash agent-agnostic/hooks/confirm-record.sh"
+jdeny "J11b direct path to confirm-record.sh" "agent-agnostic/hooks/confirm-record.sh"
+jdeny "J11c ./confirm-record.sh from its dir" "./confirm-record.sh" "$REPO_ROOT/agent-agnostic/hooks"
+jdeny "J11d command substitution of confirm-record.sh" 'echo $(cat confirm-record.sh)'
+
+export HOME="$JOLDHOME"
 
 echo "$TOTAL_PASS passed, $TOTAL_FAIL failed"
 [ "$TOTAL_FAIL" -eq 0 ] || exit 1

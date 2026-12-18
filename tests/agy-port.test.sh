@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
+INVOKE_PWD="$PWD"
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 AGY_DIR="$REPO_ROOT/agent-specific/antigravity"
 AGY_HOOKS="$AGY_DIR/hooks"
@@ -27,6 +28,19 @@ cp "$REPO_ROOT"/agent-agnostic/hooks/*.sh "$AGY_HOOKS"/*.sh "$TMP/flat/"
 REGISTER="$TMP/flat/agy-agent-register.sh"
 
 echo "antigravity port contract"
+
+SENT_DIR="$INVOKE_PWD"
+while [ -n "$SENT_DIR" ] && [ ! -d "$SENT_DIR/.artifacts" ]; do
+  [ "$SENT_DIR" = "/" ] && SENT_DIR="" && break
+  SENT_DIR=$(dirname "$SENT_DIR")
+done
+SENT_FILE="$SENT_DIR/.artifacts/confirmations/.agy-session.json"
+SENT_BEFORE_EXISTS=no; SENT_BEFORE_SUM=""
+if [ -n "$SENT_DIR" ]; then
+  if [ -f "$SENT_FILE" ]; then SENT_BEFORE_EXISTS=yes; SENT_BEFORE_SUM=$(sha256sum "$SENT_FILE" | cut -d' ' -f1); fi
+else
+  ok "no enclosing run dir; sentinel idle"
+fi
 
 [ ! -e "$COMMON_HOOKS/agy-hook-adapter.sh" ] && ok "agy-hook-adapter.sh removed from agent-agnostic/hooks" || bad "agy-hook-adapter.sh removed from agent-agnostic/hooks" "still present"
 [ ! -e "$COMMON_HOOKS/agy-permissions.sh" ] && ok "agy-permissions.sh removed from agent-agnostic/hooks" || bad "agy-permissions.sh removed from agent-agnostic/hooks" "still present"
@@ -1079,6 +1093,34 @@ check_eq "git subtree pull still allowed" "$(pd "git subtree pull --prefix=a ori
 check_eq "xargs git subtree push asks" "$(pd "xargs git subtree push --prefix=a")" "ask"
 check_eq "find -exec git lfs push asks" "$(pd "find . -exec git lfs push origin main ;")" "ask"
 check_eq "fd -x git subtree push --force is denied" "$(pd "fd -x git subtree push --force")" "deny"
+
+echo "adapter leaves no session file in the hook's own cwd run dir"
+FAKE="$TMP/fakerun"
+mkdir -p "$FAKE/.artifacts" "$FAKE/sub"
+jq -c --arg d "$FG_WORK" \
+  '.conversationId="conv-leak-a" | .rootConversationId="conv-leak-a" | .cwd=$d | .workspacePaths=[$d] | .toolCall.name="read_file" | .toolCall.args={Path:"SKILL.md"}' "$FG_FIXTURE" \
+  | (cd "$FAKE/sub" && "$ADAPTER" "$FG" >/dev/null 2>&1)
+[ ! -e "$FAKE/.artifacts/confirmations/.agy-session.json" ] \
+  && ok "payload pointing elsewhere writes no .agy-session.json to cwd ancestor run dir" \
+  || bad "payload pointing elsewhere writes no .agy-session.json to cwd ancestor run dir" "found $FAKE/.artifacts/confirmations/.agy-session.json"
+
+rm -rf "$FAKE/.artifacts"; mkdir -p "$FAKE/.artifacts"
+jq -c '.conversationId="conv-leak-b" | .rootConversationId="conv-leak-b" | del(.cwd,.workspacePaths) | .toolCall.name="read_file" | .toolCall.args={Path:"SKILL.md"}' "$FG_FIXTURE" \
+  | (cd "$FAKE/sub" && "$ADAPTER" "$FG" >/dev/null 2>&1)
+leaked=$(find "$FAKE/.artifacts" -mindepth 1 | head -5)
+[ -z "$leaked" ] \
+  && ok "payload without cwd writes nothing under cwd ancestor run dir" \
+  || bad "payload without cwd writes nothing under cwd ancestor run dir" "found: $leaked"
+
+if [ -n "$SENT_DIR" ]; then
+  sent_exists=no; sent_sum=""
+  if [ -f "$SENT_FILE" ]; then sent_exists=yes; sent_sum=$(sha256sum "$SENT_FILE" | cut -d' ' -f1); fi
+  if [ "$sent_exists" = "$SENT_BEFORE_EXISTS" ] && [ "$sent_sum" = "$SENT_BEFORE_SUM" ]; then
+    ok "sentinel: enclosing run dir session file untouched by whole test"
+  else
+    bad "sentinel: enclosing run dir session file untouched by whole test" "$SENT_FILE existed=$SENT_BEFORE_EXISTS->$sent_exists"
+  fi
+fi
 
 echo
 echo "$PASS passed, $FAIL failed"
