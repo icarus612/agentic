@@ -42,6 +42,10 @@ mk_record chatmed map look-only chat med
 mk_record pub analyze look-only publish med
 mk_record bld feature building publish low
 
+WT="$SCRATCH_ROOT/wt"
+mkdir -p "$WT"
+printf 'TYPE=analyze\nPIPELINE=x\nMODE=look-only\nSHIP=publish\nRIGOR_EXPLORE=med\nWORKTREE=%s\n' "$WT" | dae_run_write pubwt
+
 ERR=""
 CODE=0
 run_cmd() {
@@ -96,12 +100,12 @@ E"
 )
 for sid in chat chatmed pub; do
   for c in "${REPORTED[@]}"; do
-    case "$sid:$c" in pub:"git commit -m x") continue ;; esac
+    case "$sid:$c" in pub:"git commit -m x") continue ;; pub:*python3*) continue ;; esac
     no "look-only $sid denies reported shape" "$sid" "$c" "this run only looks"
   done
 done
 no "chat deny names its type" chat "python3 -c 1" "'map'"
-no "published deny names its type" pub "python3 -c 1" "'analyze'"
+no "published deny names its type" pub "bash -c ls" "'analyze'"
 no "deny message names the next step" chat "python3 -c 1" "resolve-scratch.sh --slug"
 no "deny message names how to build" chat "python3 -c 1" "resolve-type.sh"
 
@@ -193,7 +197,6 @@ for c in "sed -i 's/a/b/' f" "git commit -m x" "echo x > f"; do
   no "look-only chat at higher rigor denies" chatmed "$c"
 done
 PUB_DENIED=(
-  "python3 -c 1"
   "bash -c ls"
   "sed -i 's/a/b/' f"
   "echo x > f"
@@ -298,6 +301,81 @@ ok "published allows the project .claude copy" pub "$REPO/.claude/hooks/progress
 no "published denies a script outside the install dirs" pub "$PAD/run.sh"
 no "published denies a script under .claude elsewhere than hooks or scripts" pub "$HOME/.claude/settings.json"
 no "chat denies an installed hook script off the list" chat "$HOME/.claude/hooks/progress-log.sh --help"
+
+PW_PLAN="$WT/project-plans/audit-12-18-26"
+PUBWT_ALLOWED=(
+  "mkdir -p $WT/.artifacts/committees/explore"
+  "mkdir $WT/.artifacts/x"
+  "mkdir -p $PW_PLAN"
+  "echo x > $WT/.artifacts/notes.md"
+  "echo x | tee -a $WT/.artifacts/notes.md"
+  "cat >> $PW_PLAN/pr-review.md <<'E'
+body
+E"
+  "for f in a b; do wc -l \"\$f\"; done"
+  "for f in a b; do cat \"\$f\" | wc -l; done"
+  "ls | xargs wc -l"
+  "ls | xargs -n 1 grep -l x"
+  "ls | xargs"
+  "find . -name '*.sh' -exec grep -l x {} \\;"
+  "find . -type f -exec wc -l {} +"
+  "find . -execdir cat {} \\;"
+  "awk '{print \$1}' f"
+  "python3 -c 'print(1)'"
+  "python3 - <<'E'
+print(1)
+E"
+  "$HOME/.claude/hooks/report-verdict.sh $PW_PLAN/pr-review.md ready proceed 0 2"
+)
+for c in "${PUBWT_ALLOWED[@]}"; do
+  ok "published run with a worktree allows" pubwt "$c"
+done
+
+PUBWT_DENIED=(
+  "mkdir $WT/src"
+  "mkdir $PAD/x"
+  "mkdir -p $WT/project-plans/a/b"
+  "mkdir $WT/project-plans"
+  "echo x > $WT/f"
+  "echo x > $PW_PLAN/plan.md"
+  "tee $WT/f"
+  "for f in a; do rm \"\$f\"; done"
+  "while true; do ls; done"
+  "if true; then ls; fi"
+  "ls | xargs rm"
+  "ls | xargs sh -c x"
+  "find . -exec rm {} \\;"
+  "find . -delete"
+  "find . -ok cat {} \\;"
+  "find . -fprint out"
+  "find . -exec cat {} \\; -delete"
+  "find . -exec cat {} + -delete"
+  "find . -exec cat {} \\; -print"
+  "bash -c ls"
+  "cat f | sh"
+  "env git log"
+  "rm -rf x"
+  "cp f g"
+  "mv f g"
+  "touch x"
+  "sed -i 's/a/b/' f"
+  "pnpm install"
+)
+for c in "${PUBWT_DENIED[@]}"; do
+  no "published run with a worktree denies" pubwt "$c"
+done
+
+CHAT_CONTROLS=(
+  "mkdir -p $SCRATCHDIR/x"
+  "for f in a; do ls; done"
+  "ls | xargs wc -l"
+  "find . -exec cat {} \\;"
+  "awk '{print}' f"
+  "python3 -c 1"
+)
+for c in "${CHAT_CONTROLS[@]}"; do
+  no "look-only chat control denies" chat "$c"
+done
 
 ok "chat allows cd then git" chat "cd $REPO && git log --oneline -5"
 no "chat denies cd then python" chat "cd $REPO && python3 x.py"
