@@ -378,6 +378,13 @@ def check_sed(args):
         sed_script_ok(s)
 
 
+def long_opt_hits(a, names):
+    if not a.startswith("--") or a == "--":
+        return False
+    opt = a.split("=", 1)[0]
+    return any(n.startswith(opt) for n in names)
+
+
 def check_git(args, ctx):
     if ctx.published:
         return
@@ -394,8 +401,7 @@ def check_git(args, ctx):
         raise Deny("git with no subcommand")
     sub, rest = args[i], args[i + 1:]
     for a in rest:
-        if a.startswith("--output") or a in ("--ext-diff", "--textconv", "--open-files-in-pager") \
-                or a.startswith("--open-files-in-pager=") or a.startswith("--exec-path"):
+        if long_opt_hits(a, ("--output", "--ext-diff", "--textconv", "--open-files-in-pager", "--exec-path")):
             raise Deny("git option '%s'" % a)
         if sub == "grep" and re.match(r"^-[A-Za-z0-9]*O", a):
             raise Deny("git grep -O")
@@ -474,7 +480,7 @@ def judge_segment(words, ctx):
         return
     if name == "sort":
         for a in args:
-            if a.startswith(("--output", "--compress-program")) or re.match(r"^-[A-Za-z0-9]*o", a):
+            if long_opt_hits(a, ("--output", "--compress-program")) or re.match(r"^-[A-Za-z0-9]*o", a):
                 raise Deny("sort option '%s'" % a)
         return
     if name == "uniq":
@@ -483,7 +489,7 @@ def judge_segment(words, ctx):
         return
     if name == "less":
         for a in args:
-            if re.match(r"^-[oO]", a) or a.startswith(("--log-file", "--LOG-FILE", "--lesskey")):
+            if re.match(r"^-[oO]", a) or long_opt_hits(a, ("--log-file", "--LOG-FILE", "--lesskey-file", "--lesskey-src", "--lesskey-content-file")):
                 raise Deny("less option '%s'" % a)
         return
     if name == "rg":
@@ -493,17 +499,17 @@ def judge_segment(words, ctx):
         return
     if name == "ugrep":
         for a in args:
-            if a.startswith(("--filter", "--pager")):
+            if long_opt_hits(a, ("--filter", "--pager")):
                 raise Deny("ugrep option '%s'" % a)
         return
     if name == "date":
         for a in args:
-            if a == "--set" or a.startswith("--set=") or re.match(r"^-[A-Za-z]*s", a):
+            if long_opt_hits(a, ("--set",)) or re.match(r"^-[A-Za-z]*s", a):
                 raise Deny("date -s")
         return
     if name == "file":
         for a in args:
-            if a in ("-C", "--compile"):
+            if a == "-C" or long_opt_hits(a, ("--compile",)):
                 raise Deny("file -C")
         return
     if name in RO_WORDS:
