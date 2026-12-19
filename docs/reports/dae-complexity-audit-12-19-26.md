@@ -25,7 +25,7 @@ This section is free-organised: the headings and order are my own choice for thi
 
 ### A. Where the size really is
 
-The size is in hook shell code and its tests, not in prose. There are 62 hook files with 16,366 lines. The tests are 33,847 lines, about 2.07 times the hooks. Skills, rules and agents together are about 2,552 lines and 56,620 words. dae's own skill folder is only 609 lines but 17,863 words. Since 07-16, hook lines have grown 6.1 times (from 13 to 58 scripts), skills 2.1 times and rules 2.4 times. (Evidence: E1, E2, E3, E4, E5.) Ratings: experience high, scope medium, security low.
+The size is in hook shell code and its tests, not in prose. There are 58 tracked files in the three hook folders (55 are shell scripts) with 16,366 lines. The tests are 33,847 lines, about 2.07 times the hooks. Skills, rules and agents together are about 2,552 lines and 56,620 words. dae's own skill folder is only 609 lines but 17,863 words. Since 07-16, hook lines have grown 6.1 times (from 13 to 58 scripts), skills 2.1 times and rules 2.4 times. (Evidence: E1, E2, E3, E4, E5.) Ratings: experience high, scope medium, security low.
 
 ### B. One idea, several overlapping guards
 
@@ -59,7 +59,7 @@ Caveat: analyze defaults to a committee at explore, and the user's map/analyze u
 
 ### G. Prose bloat
 
-`dae/SKILL.md` is the largest prose file: 6,182 words at about 38 words per line. Single bullets of 250 to 450 words pack many conditions (lines 130, 132, 139, 140 and 159). About 1,300 words at lines 31-43 explain why past decisions were made, not what to do.
+`dae/SKILL.md` is the largest prose file: 6,182 words at about 38 words per line. Single bullets of about 207 to 400 words pack many conditions (lines 130, 132, 139, 140 and 159; lines 140 and 159 were counted: 382 and 207 words). About 1,300 words at lines 31-43 explain why past decisions were made, not what to do.
 
 14 ideas are each restated in 3 to 6 files: the write allow-list, the confirmation cadence, "rigor low never loads committee", the type table in two places, the hook inventory in four places, and so on. Three always-on rules (`run-artifacts`, `plan-format`, `artifact-locations`) are 4,668 words loaded in every session.
 
@@ -141,7 +141,7 @@ Sizes (finding A):
 - E2. All skills, rules and agents with vendored files excluded: about 2,552 lines / 56,620 words. Next largest skills: push-pr 197/3,645, review-pr 74/2,441, build-dispatch 73/2,227, explore 114/2,018, document-local 72/2,001, review-plan 62/1,925, report.md 49/1,782, review-code 58/1,581, cleanup-merged 48/1,445, build.md 28/1,398, prove.md 28/1,181.
 - E3. 18 always-on rules = 569 lines / 9,241 words. Biggest: run-artifacts 48/1,868, plan-format 70/1,618, artifact-locations 36/1,182 (4,668 words together).
 - E4. Agents: builder 64/2,369, committee 75/1,831, planner 41/1,342, plan-reconcile 31/1,207. Indexes: `agent-agnostic/AGENTS.md` 306/3,592, root `AGENTS.md` 112/925.
-- E5. 62 hook files in three hook dirs = 16,366 lines. Largest: smart-lint 1,117, plan-lifecycle 1,034, branch-squash-guard 1,023, smart-test 952, agy-permissions 768, art-approval-guard 758, look-only-shell-guard 709, resolve-type 612, lane-artifact-shell-guard 580, pr-ready-hygiene-guard 528, parent-tree-guard 494, base-race-check 448, agy-hook-adapter 445, sync-install 360, scope-writes 317, dae-run-detect 299. Tests: 93 `.sh` files, 33,847 lines, about 2.07 times the hook code. The Antigravity port is 6 hooks of about 1,650 to 1,870 lines, and its test `agy-port.test.sh` is 1,127 lines. 18 hooks are helper scripts that run only when called by name.
+- E5. 58 tracked files in the three hook dirs (55 shell scripts; the other three are README.md, claude-hooks-ignore and statusline.py; checked with `git ls-files`) = 16,366 lines. Largest: smart-lint 1,117, plan-lifecycle 1,034, branch-squash-guard 1,023, smart-test 952, agy-permissions 768, art-approval-guard 758, look-only-shell-guard 709, resolve-type 612, lane-artifact-shell-guard 580, pr-ready-hygiene-guard 528, parent-tree-guard 494, base-race-check 448, agy-hook-adapter 445, sync-install 360, scope-writes 317, dae-run-detect 299. Tests: 93 `.sh` files, 33,847 lines, about 2.07 times the hook code. The Antigravity port is 6 hooks of about 1,650 to 1,870 lines, and its test `agy-port.test.sh` is 1,127 lines. 18 hooks are helper scripts that run only when called by name.
 
 Overlapping guards and shared state (findings B, J):
 
@@ -167,7 +167,7 @@ Nested logic (finding E):
 
 Prose bloat and duplication (finding G):
 
-- E19. Dense single bullets: `SKILL.md:130` (proposal gate, about 400 words), `:132` (Ship, about 350), `:140` (PR gate, about 450, with 5 to 7 variants by type), `:139` (base sync, about 250), `:159` (write allow-list, about 230 to 290).
+- E19. Dense single bullets: `SKILL.md:130` (proposal gate, about 400 words), `:132` (Ship, about 350), `:140` (PR gate, 382 words measured, with 5 to 7 variants by pipeline), `:139` (base sync, about 250), `:159` (write allow-list, 207 words measured). Lines 74 and 140 read side by side: line 74 says no control flow keys off a type name; line 140 picks the spec of record per middle file (diagnose, sync, document, report, prove) and names the `analyze` and `prove` types in passing. So the branching is by pipeline, with type names used as labels. That wording sits badly next to line 74, but it is not a real contradiction in behaviour.
 - E20. `SKILL.md:31-43` is 13 bullets of decision history, about 1,300 words (an estimate): `:31` "settled … not to be re-litigated", `:33` `--ref` retired, `:35-38` "Why `--rig` not `--r`", "Why `--pl`", "Why `--pat`", `:39` cites commit 5108f1d as a "short-lived reversal", `:41` "briefly both called `rework`", `:67` "alias flips are breaking and intentional", `:70` "plan DP-3", `:73` "behavior change on two shipped rows". Lines with history words: `dae/SKILL.md` 10 to 12, `agent-agnostic/AGENTS.md` 3 to 9, run-artifacts 3 to 5, artifact-locations 2, build-dispatch 2, committee 2. `agent-agnostic/AGENTS.md` carries a "Considered and rejected" list. `SKILL.md:159` ends with "no script change is implied or needed here", which is review commentary.
 - E21. Stale cross-references: `SKILL.md:159` cites `verify-run-scope.sh:106` as the plans-dir allowance, but line 106 is the base-branch existence check. `report.md:16` cites `dae/SKILL.md:111` for the `RUNDIR:` contract, but line 111 is the planner seam row.
 - E22. Restated ideas, with locations: write allow-list (`SKILL.md:159`, `agent-agnostic/AGENTS.md` scope-writes bullet, `run-artifacts.md:30,34,35`, `build-dispatch.md:9`, `documenter.md:9`); confirmation cadence (`SKILL.md:131,132,143`, push-policy "Permissions", AGENTS.md push-pr row, run-artifacts confirmations bullet); rigor-low-no-committee (`SKILL.md:12,113,119,151`, `explore/SKILL.md:66-72`, run-artifacts committees bullet, `committee.md`); type table (`SKILL.md:51-64`, `workflows.yaml:25-36`, AGENTS.md entry-points row); hook inventory (settings.json, `agent-agnostic/AGENTS.md` hooks section, `hooks/README.md` 246 lines, root `AGENTS.md` twice); no-attribution trailers (the rule at 441 words, AGENTS.md, builder.md, `no-attribution-guard.sh`, `strip-agent-trailers.sh`); ship:chat skip list (`SKILL.md:119,126`, `report.md:16`, `prove.md:8`, the AGENTS.md diagram; `SKILL.md:126` says "reference them, never restate them" and then restates them); run dir dies with worktree (artifact-locations, run-artifacts, `SKILL.md:132,157`, push-pr, cleanup-merged); syllabus unticked until Record (`SKILL.md:155,157`, `run-artifacts:30`, plan-format); plan lifecycle (plan-format, artifact-locations, run-artifacts, `SKILL.md:132,155`); docs root local (artifact-locations, doc-format, AGENTS.md, `SKILL.md:125`); seam rule (`SKILL.md:100,119`, `report.md:16`, AGENTS.md); roles from harness `agent_type` (`SKILL.md:129`, `documenter.md:9`, `build-dispatch.md:9`, AGENTS.md); workflow-diff-check self-scoping (`SKILL.md:163`, AGENTS.md); pointers not payloads (`SKILL.md:160`, `report.md:33`, `orchestrate/SKILL.md:38`, run-artifacts); "holds whether or not a dispatch repeats it" closes `ask-via-wizard:25`, `minimal-code-comments:30`, `optional-inputs:24`. "squash" appears in 16 files and `progress-log.sh` in 10.
@@ -199,9 +199,9 @@ Claims left unverified at consolidation (carried from `accepted.md`):
 - Which libraries the remaining `source` lines load, and what hook bodies beyond the ones quoted do. Bodies of most hooks, build.md, build-dispatch.md, push-pr, review-*, builder.md and committee.md were sized but not read in full.
 - Whether each name-matched test really pins prose rather than behaviour.
 - Whether the four small planner modules are distinct enough to keep.
-- Whether the `SKILL.md:74` ("no control flow keys off a type name") versus `:140` (branches by type) contradiction is real. The lines were not re-read side by side.
 - Whether `settings.json` deny entries (`:82-104`) duplicate the auto-mode deny list; not re-read.
 - Whether the `workflows.yaml:7` pointer to `resolve-config.sh:21` is accurate.
 - The word counts of the history blocks are estimates.
+- The committee's consolidated map said 62 hook files; a direct count gives 58.
 
 The next step is not part of this report. Any change needs its own build run.
