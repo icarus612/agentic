@@ -102,3 +102,51 @@ Disclosed, not a defect: the `DA/` cache anchors cannot be opened (:407, :475; A
 ### Unfinished items
 
 - none. Every Ask-of-record deliverable is present; the plan is a separate later run by the user's standing note.
+
+## Round 3 — 12-20-26
+
+```
+verdict: tentative
+next: proceed
+blocking: 0
+non-blocking: 13
+base: 2d14f38be03b645777f94add0ae520a61af5b68e
+head: e70b0578f609e6f1c3b35e2e9a58b12dce645084
+```
+
+Severity profile: none applied. Rigor high: five-member committee, consolidated in `.artifacts/committees/review-pr/accepted.md` (V1 to V14). Each finding below was judged on its own; severities are mine. Scope: the diff against `origin/main` lists only the report, the six evidence files and this record. The three older reports are untouched. Tests: docs-only, none run. Unfinished items check: see below.
+
+Round 2 blocking claim (polling "cut off near 181 s"): gone from the report. `:33`, `:152` and `:315` now say p90 is 181 s for all five patterns, max 262 s, `sleep N;` median 2 s, matching the recheck table `:172-178`. Round 2 non-blocking items 1 to 20 are fixed, except the R-ID residue in finding 2.
+
+### Findings
+
+Item 1 call (the "ceiling near 181 s" sentence at `run-speed-recheck.md:247`): **non-blocking**. It is the same wrong sentence that blocked round 2, but this copy is in an evidence file kept byte-identical to its source by design. The report rejects it at `:152` and nothing in the report rests on it. The harm is only that a reader of the evidence file meets it with no Errata warning, and the README's own promise is "read the Errata before using any figure". That is a gap in the Errata, fixed by listing the line, not by editing the copy.
+
+- [non-blocking] `EV/README.md:21-22`: the recheck Errata omit `run-speed-recheck.md:247` ("ceiling near 181 s per call") and `:246` ("174 s without them"). Add both. (V1)
+- [non-blocking] `dae-combined-analysis-12-19-26.md:529`: bare "(R30)" collides with R1 to R4 defined at `:16`. File-qualify it as `:523-525` already are.
+- [non-blocking] Errata gaps for `explore-accepted.md` statements the report contradicts: `:194` ("3+2 locator copies"), `:196` and `:199-201` (276 denials, 79%, "~700 agent-minutes", 83 s), `:170` (C11 "267 min", "546"), `:99`/`:216` and `explore-reverify.md:36` (double counting "unlikely"/"real"; report `:126` says double counting), `:102` and `explore-reverify.md:15` (27.8 h; report `:133` says raw wall only), `:171` (C12 265 forks). The README Precedence section covers them only in general. (V2 to V4)
+- [non-blocking] `model-time.md:168`, `:171`, `:172` (16.8% + 1.3%, 3.6%) are corrected to 19.0% and 2.7% by `model-time-check.md:172,177` and report `:209`, `:212`, `:415`, but `EV/README.md:43` does not list them. (V5)
+- [non-blocking] `run-speed-recheck.md:20` "reviews and push agree" is contradicted by report `:134` (code-review +29%); Errata cover only `:149`. (V7)
+- [non-blocking] `EV/README.md:27` calls recheck line 405 "the stage table"; it is the `stage_of` mapping code in the appendix. The fact stated is true. (V6)
+- [non-blocking] Report `:30`: "(Findings 2)" for "keeps run state in three places"; that sentence is at `:65`, in Findings 1. Cite "Findings 1 and 2". (V9)
+- [non-blocking] Report `:31`: "build is 45.4% of machine time (3,370 min)". 3,370 min is total machine time; build is 1,528.3 min (`:106`). I confirmed the sentence as written. (V10)
+- [non-blocking] Report `:37`: says each of the 25 missed findings is tagged; the table at `:305-331` groups them and cites none of C5, C16, C18, C19, C23, C24. (V8)
+- [non-blocking] Report `:136`: "p90s agree for four rows" but three agreeing p90s are shown; the fourth (contract to first packet, 14 / 14 s) is at `run-speed-recheck.md:156`. (V11)
+- [non-blocking] Report `:514`: the CONFIRMED range still includes A5.14 (83 s / 396 s), which the recheck overrides (80 s / 430 s, `:383`). Name A5.14 in the parenthetical. (V12)
+- [non-blocking] Report `:131`, `:376`: the cache's "about 5%" is said to match the recheck's 4.0%. Loose wording, cosmetic. (V13)
+- [non-blocking] Report `:491`: cites `agents/builder.md:38` for the no-polling rule; the rule is at `agent-agnostic/agents/builder.md:39`. (V14)
+
+Verified clean: evidence copies byte-identical to sources (`cmp` on all five pairs); existing Errata line references and arithmetic hold; stage-table, polling, denial and builder-gap sums re-done; commit counts 189 and 193; source anchors (`find_parent_worktree`, `onFailure`, scope-writes lines, guard line counts) hold; working tree clean.
+
+### Open questions
+
+- The recheck and model-time-check appendix code was not re-run (needs the raw transcripts); figures were checked against their own tables only.
+- `model-time-check.md` gap table: "limit 1.1 h" remains after 6 gaps over 1 h are excluded, but only 5 limit gaps exist. Reconciles only under an assumed split. The report copies the source.
+- Report `:100` "40 vs 36 min, 289 vs 273 min": which side is R2 and which is the recheck is not stated in the recheck.
+- Report `:154` "No dae text says how the orchestrator should wait": checked by grep of two files only.
+- The R2-cache-only figures (Stop-window split, guard timing, 3.4 h lane set-up) cannot be opened. The report discloses this.
+- Look-only shell refusals (`sed -n`, `for` with `{`) were hit by three members and not worked around.
+
+### Unfinished items
+
+- none. Every Ask-of-record deliverable is present; the plan is a separate later run by the user's standing note.
