@@ -1,6 +1,6 @@
 # dae combined analysis: structure, run steps, time, spec flow
 
-This one report replaces four earlier reports (rundown, run speed, spec flow, complexity audit). It also adds a measurement of where agent model time goes, and it corrects the earlier reports where a five-reader re-check found them wrong.
+This report re-checks and summarises four earlier reports: the rundown, run speed, spec flow and the complexity audit. Three of them (`docs/reports/dae-rundown-12-19-26.md`, `docs/reports/run-speed-12-19-26.md`, `docs/reports/spec-flow-12-19-26.md`) remain in `docs/reports/` as written. This report corrects them where they differ, and Findings 9 names each old report next to its correction. The fourth, the complexity audit (PR #28), was closed unmerged and is not in `docs/reports/`. The report also adds a measurement of where agent model time goes. A five-reader re-check of the source and a recomputation of the run-speed numbers from raw transcripts found the earlier reports wrong in places.
 
 ## Question as asked
 
@@ -10,15 +10,15 @@ The text below is the progress log's "Ask of record" section, copied verbatim.
 
 ## Method
 
-- Run type: analyze. Explore depth: deep. Rigor: high, ship: publish. Base `main` at 88d24e9.
+- Run type: analyze. Explore depth: deep. Rigor: high, ship: publish. Base `main` at 88d24e9. Code counts below are at 88d24e9; the branch later merged `main` at 2d14f38, which changed only `docs/reports/` (so the code counts hold), and the commit count at the branch tip is 192.
 - Depth deep means the docs are distrusted as ground truth and the code is trusted. On any conflict between a doc, a report and the source, this report defers to the source (hook scripts, skills, `agent-specific/claude/settings.json`). For measured run data it defers to the cached outputs and the raw transcripts.
-- Rigor high means a committee. Five cold `explore` members re-checked the four earlier reports against the source. Disputed and minority claims were re-read (30 re-verifications, 4 left open). The consolidated record is `committees/explore/accepted.md` in this run's `.artifacts/` dir (121 entries: 83 checked claims, 13 cross-report contradictions, 25 findings missed by all four reports, plus overlap tags). Its trace is `committees/explore/reverify.md`. All source evidence in this report comes from `accepted.md`, not from any one member's claims file.
-- The four earlier reports are called R1 (rundown), R2 (run speed), R3 (spec flow), R4 (complexity audit). Their claims count here only as far as `accepted.md` confirmed them. Where this report cites an R1 step or an R4 proposal that the committee did not re-trace, it says so.
+- Rigor high means a committee. Five cold `explore` members re-checked the four earlier reports against the source. Disputed and minority claims were re-read (30 re-verifications, 4 left open). The consolidated record is [`explore-accepted.md`](dae-combined-analysis-12-19-26-evidence/explore-accepted.md) in the evidence folder (121 entries: 83 checked claims, 13 cross-report contradictions, 25 findings missed by all four reports, plus overlap tags). Its trace is [`explore-reverify.md`](dae-combined-analysis-12-19-26-evidence/explore-reverify.md). All source evidence in this report comes from `explore-accepted.md` (called `accepted.md` below), not from any one member's claims file.
+- The four earlier reports are called R1 (rundown, `dae-rundown-12-19-26.md`), R2 (run speed, `run-speed-12-19-26.md`), R3 (spec flow, `spec-flow-12-19-26.md`), R4 (complexity audit, PR #28, closed unmerged). Their claims count here only as far as `accepted.md` confirmed them. Where this report cites an R1 step or an R4 proposal that the committee did not re-trace, it says so.
 - Model-time measurement: one agent measured it from the raw transcripts of the same 28 build runs (11 sessions). A second, cold agent recomputed it from scratch with new code. Where the two differ, the recomputation wins. This report states both numbers and says that the check corrected the first.
-- Speed numbers in R2 were checked against R2's own cached outputs, not re-extracted from transcripts. The run data is one week (12-13 to 12-19), two projects (18 daedalus-games runs, 10 agentic runs), 28 runs.
-- Excluded on purpose: time when the user was away or the run was waiting on the user (named only to explain a number); the Antigravity port bodies; the full bodies of branch-squash-guard, smart-lint, smart-test, plan-lifecycle, base-race-check and resolve-type.
+- Speed numbers in R2 were checked in two ways. The committee checked them against R2's own cached outputs. A cold agent then recomputed the main ones from the raw transcripts with new code, after the original scripts and caches were removed ([`run-speed-recheck.md`](dae-combined-analysis-12-19-26-evidence/run-speed-recheck.md), called "the recheck" below; its code is in its appendix). It marks each item AGREE or DIFFER against R2. Where it DIFFERs, this report states both values, says which it relies on, and gives the recheck's stated cause or "cause not found". Where the recheck and the committee's cache reading disagree, this report relies on the recheck, because it rebuilt the numbers from transcripts. The run data is one week (12-13 to 12-19), 28 runs. By transcript folder that is 18 daedalus-games runs and 10 agentic runs; by working repo it is 18, 9 and 1 (one run in the agentic folder ran in `mythic-made`). R2 wrote 19 and 9, which the recheck did not reproduce.
+- Excluded on purpose: time when the user was away or the run was waiting on the user (named only to explain a number); the bodies of the Antigravity port files (its hook files are still counted in the 58 files / 16,366 lines); the full bodies of branch-squash-guard, smart-lint, smart-test, plan-lifecycle, base-race-check and resolve-type.
 - Marks: MEASURED and ESTIMATED follow the sources. Anything not marked rests on the cited source line.
-- Section 3 (Findings) is free-organised. Its subheadings were chosen for this question. Only the five titled sections of the frame are fixed. Every finding points to section 4 by an anchor ID in square brackets.
+- The Findings section is free-organised, in subsections 1 to 9. Its subheadings were chosen for this question. Only the five titled sections of the frame are fixed. Every finding points to the Evidence section by an anchor ID in square brackets. Prose references written "Findings N" mean subsection N of Findings.
 
 ## Findings
 
@@ -32,7 +32,7 @@ The text below is the progress log's "Ask of record" section, copied verbatim.
 - `skills/dae/SKILL.md`: 163 lines, 6,182 words. The `dae/` skill dir: 609 lines, 17,863 words. [A6.3]
 - Settings wiring: 34 hook entries over 26 distinct scripts. Post-edit timeout budget 1,080 s (300+660+30+60+30). That figure is a ceiling, not a run time. [A3.3]
 - `project-plans/completed/`: 58 files (42 plans and 16 specs), 21,341 lines (plus or minus one). [A6.8]
-- 189 commits at HEAD. 4 of the last 5 commits are hook fixes (one is typed `feat`). [A6.7, A6.12]
+- 189 commits at 88d24e9 (192 at the branch tip after the later merge of `main`). 4 of the last 5 commits are hook fixes (one is typed `feat`). [A6.7, A6.12]
 - Six `tool-based/` dirs hold only `AGENTS.md` and a `.gitkeep`. [A6.9]
 - 12 types in `workflows.yaml`. The 5 build rows differ only in `against`, planner module and branch prefix. [A6.5]
 - The write-scope idea (who may write which file) spans scope-writes, lane-artifact-shell-guard, parent-tree-guard, look-only-shell-guard, builder-launch-guard and the lane-bind pair: about 2,200 lines, about 2,313 with the bind pair. [A6.6]
@@ -46,7 +46,7 @@ The text below is the progress log's "Ask of record" section, copied verbatim.
 - Each wrapped call starts jq (three times), mktemp (twice), find and basename, and runs `find -delete` on the audit dir. [A3.5]
 - Hooks run in parallel, so trimming a hook that is not the slowest saves CPU, not wall time. [A5.13, C4]
 
-**Run state is kept in three places** and no hook reads a phase. The places are the `.artifacts/progress-log.md` marker walk, a per-session `/tmp` run record, and the output of `resolve-type`. [A1.9] Role and run detection (`find_parent_worktree`) is copied three times in bash plus two python copies of the run test. [A1.4]
+**Run state is kept in three places** and no hook reads a phase. The places are the `.artifacts/progress-log.md` marker walk, a per-session `/tmp` run record, and the output of `resolve-type`. [A1.9] Role and run detection has three bash definitions of `find_parent_worktree` (`scope-writes.sh:33`, `parent-tree-guard.sh:68`, `workflow-diff-check.sh:38`), plus the same run-folder walk written separately in python in `builder-launch-guard.sh` and `lane-bind-on-launch.sh`. [A1.4]
 
 ### 2. What one run does
 
@@ -79,45 +79,74 @@ This is the structure of the 36-step `feature` trace in R1. The committee did no
 
 ### 3. Where time goes
 
-Machine time only (user-away time is excluded throughout). MEASURED from R2's cache (`results.json`, `agg.out`) unless marked. [A5.1]
+Machine time only. The run's user-away time (144.5 h of the 200.7 h wall, 72.0%, recheck) is excluded throughout and is not discussed again. Figures are MEASURED. They come from the recheck (`run-speed-recheck.md`) where it has them, and otherwise from R2's cache (`results.json`, `agg.out`), whose scripts and caches were removed after that run's PR merged. The recheck rebuilt the run selection too. [A5.1]
 
-**Stage table** (28 runs, 55.7 h machine time; every row reproduces from the cache). [A5.1]
+**Totals.** Wall, user wait and machine time over the 28 runs: recheck 200.7 h / 144.5 h / 56.2 h (3,370 min); R2 200.6 h / 145.0 h / 55.7 h (3,342 min). AGREE. Machine time per run, median / p90: recheck 78.1 / 237.3 min, R2 78 / 232 min. AGREE. The recheck's maximum per run is 629 min (R2 612). 13 of R2's 15 listed per-run values match to the minute; the two that do not are 40 vs 36 min and 289 vs 273 min, and the recheck did not find the cause of that 0.8%. [A5.1, recheck 0 and 1]
 
-| Stage | Total min | Share |
-|---|---|---|
-| build (builder + coder + contract-tester) | 1512 | 45.3% |
-| orchestrator idle, nothing logged | 605 | 18.1% |
-| planning (planner and explore) | 350 | 10.5% |
-| orchestrator model thinking, alone | 335 | 10.0% |
-| base-sync | 145 | 4.3% |
-| orchestrator tool calls, alone | 133 | 4.0% |
-| code-review | 97 | 2.9% |
-| plan-review | 95 | 2.8% |
-| record (documenter) | 62 | 1.9% |
-| push-pr / finalize / cleanup agents | 46 | 1.4% |
-| pr-review | 21 | 0.6% |
-| setup | 17 | 0.5% |
+**Stage table.** 28 runs, 3,370 min of machine time. The recheck's rows sum to the machine total exactly, because every slice of time is given to one row (highest-priority live stage first; with no agent live: orchestrator tool call running, else a request in flight, else idle). R2's rows summed to 3,418 min against 3,342 min. The report relies on the recheck's rows. Where a row DIFFERs from R2, the old value is shown next to it.
 
-The rows sum to 3,418 min (102.3%) against 3,342 min. The overshoot is real. R2's cause ("counted in two stages") is doubtful because the sweep gives each slice one category; the true cause is open. [A5.3]
+| Stage | Recheck min | Share | R2 min | Verdict |
+|---|---|---|---|---|
+| build (builder + coder + contract-tester) | 1528.3 | 45.4% | 1512 | AGREE |
+| orchestrator idle | 827.1 | 24.5% | 605 | DIFFER |
+| planning (planner and explore) | 293.3 | 8.7% | 350 | DIFFER |
+| orchestrator tool calls, alone | 137.6 | 4.1% | 133 | AGREE |
+| orchestrator model (request in flight), alone | 126.8 | 3.8% | 335 | DIFFER |
+| base-sync | 121.8 | 3.6% | 145 | DIFFER |
+| plan-review | 97.0 | 2.9% | 95 | AGREE |
+| code-review | 86.7 | 2.6% | 97 | DIFFER |
+| record (documenter) | 62.2 | 1.8% | 62 | AGREE |
+| push-pr / finalize / cleanup agents | 53.6 | 1.6% | 46 | DIFFER |
+| pr-review | 20.5 | 0.6% | 21 | AGREE |
+| setup | 13.9 | 0.4% | 17 | DIFFER |
+| other (4 unclassified agents) | 1.1 | 0.0% | not listed | |
+| Sum | 3369.9 | 100.0% | 3,418 | |
 
-**Build is serial because of plan shape, not dispatch.** Dispatch is event-driven with a default cap of 5 builders. One agent is live for 79% of agent-active time (R2 wrote 44%), two for 11% (R2 wrote 39%), three for 5%, four or more about 5%. Builder union time: 111.8 h summed collapses to 79.0 h, a 29% saving (R2 wrote 25%); 27.8 h had two or more builders. The lane count per plan is not recorded anywhere. The lever is the planner prompt (more lanes, fewer `after:` edges). [A5.5, A5.6, C10]
+- **What holds.** Build is 45% of machine time. Plan-review, record, pr-review, orchestrator tools and build agree within 5%. Orchestrator-alone time in total agrees: 1,105 min in the recheck (model + tools + idle + setup) against 1,090 in R2's table. [recheck 2.1]
+- **Orchestrator model, alone: 335 min (R2) against 127 min (recheck).** R2's row was a main-thread gap, not request time. The recheck counts model time only while an API request is in flight and no agent is live. Classing a whole main-thread gap as "model" when it ends in assistant output gives 410 min (ESTIMATED reading of R2's rule), which is closer to R2's figure. The independent model-time check (Findings 4) found 4.92 h of main-thread request time in all, against R2's "main-thread model gaps 38.4 h". That points the same way. The report relies on 127 min. [recheck 2.2]
+- **Orchestrator idle: 605 min (R2) against 827 min (recheck).** The time that left the "model" row is waiting, so it moved into idle. The report relies on 827 min. [recheck 2.2]
+- **Planning, code-review, push, base-sync and setup differ by 10 to 20%.** They depend on the liveness rule (when an agent counts as live) and on which builders count as base-sync. The recheck says neither of R2's rules is recoverable. This report relies on the recheck's values and does not explain the differences further. [recheck 2.2]
+- **Build share.** R2 printed 45.3%; 1,512 / 3,342 is 45.2%. The recheck gets 45.4% (1,528.3 / 3,369.9). The report uses 45.4% and calls it 45%.
+- **The old overshoot.** R2's rows summed to 3,418 min (102.3%) against 3,342 min, 76 min over. The recheck's rows sum to the total exactly, so the old overshoot was double counting and not real time. R2's own cause ("counted in two stages") is not supported by the committee's reading of the sweep code, which gives each slice one category. Of four candidate double counts the recheck measured, the closest to 76 min is agent time counted once per live stage instead of once per slice (83.3 min). The other three are 13.8, 22.4 and 157.4 min. R2's per-row values do not line up with the recheck's non-exclusive per-stage values, so this is a likely cause and not a proven one. **Cause not confirmed.** [A5.3, recheck 2.3]
+- **The idle bucket: 605 or 552.** R2's table says 605 and its prose says 552 min "over 54 slices of more than 2 min". The recheck shows these are one bucket at two cut-offs: all idle time (605) and the part in slices over 2 min (552), with the 53 min between them in shorter slices. Its own data has the same shape: 827 min in all, 743 min in 97 slices over 2 min, 84.5 min in the 1,977 shorter slices. The 605 figure is the one that belongs in a table whose rows must sum to machine time. The report relies on 827 min, with 743 min in slices over 2 min. Longest slice 38.0 min; R2's 72 min slice at a run end does not appear. [recheck 3]
+- **What preceded the 97 long idle slices** (last tool call by any agent in the 5 minutes before): Bash 58 slices (448 min), Monitor 24 (141 min), hand-back 4 (72 min), none 6 (58 min). R2's "267 min after Monitor in 37 slices" is not reproduced (141 min in 24). Whether idle after Monitor hides real test time filed as idle is not known: R29 is still open. [recheck 3]
 
-**Single-agent waits** (orchestrator waiting on exactly one agent, nothing else running): 411.8 min, 12.3% (R2 wrote 381 min, 11.3%; the difference is base-sync 6.4 min and review rows of 157.7, not 156). [A5.4]
+**Build is serial because of plan shape, not dispatch.** Dispatch is event-driven with a default cap of 5 builders. The lane count per plan is not recorded anywhere. The lever is the planner prompt (more lanes, fewer `after:` edges). [C10] The recheck's figures for how serial the build is:
+- **Share of agent-active machine time (2,265 min) by number of live agents:** 1 agent 79.5%, 2 agents 11.4%, 3 agents 5.0%, 4 or more 4.0% (recheck). R2 wrote 44 / 39 / 9 / 8%. The cache reading (committee, A5.5) gave 79 / 11 / 5 / about 5%, which matches the recheck. On raw launch-to-last intervals of all agents the recheck gets 64 / 22 / 8 / 6%. R2's split matches neither. Cause not found. The report relies on the recheck. [A5.5, recheck 4]
+- **Builders, raw wall clock** (first to last event, n = 183, includes user waits and builders that are dormant): summed 113.2 h, union 81.2 h, two or more live 27.3 h, saving 28% (recheck). R2: 111.8 / 79.0 / 27.8 h, saving 25% as written (111.8 to 79.0 h is a 29% saving by arithmetic, A5.6). AGREE on the figures.
+- **But raw wall is not machine time.** With user wait removed, the recheck gets summed 45.8 h, union 39.2 h, two or more live 5.3 h, saving 14%. Counting only live segments with user wait removed, it gets 30.2 h, 26.5 h, 2.7 h and 12%. So "27.8 h with two or more builders overlapping" is true of raw wall only. In machine time two or more builders were live for 2.7 h. The report relies on the machine-time figures. [recheck 4]
+- **Waiting on exactly one agent** (one live agent, orchestrator silent): recheck 1,686 min, 50.0% of machine time. R2 wrote 381 min (11.3%). The committee's reading of R2's cache gave 411.8 min (12.3%, a line labelled "single agent, orchestrator idle"). The recheck could not match 381 under any rule it tried, and the cause of the difference is not found. Per stage the recheck gets build 1,047.4 min (R2 214), planning 244.9 (R2 4), base-sync 120.6, plan-review 88.3 (R2 77), code-review 80.2 (R2 62), record 55.9 (R2 1), push 30.4 (R2 29), pr-review 18.0 (R2 19). The review and push rows roughly agree. Build, planning and record do not, so R2's rule must have had a condition not in its method text. The report relies on the recheck, and the earlier "base-sync 6.4 min" explanation of the 381 vs 411.8 gap no longer stands: the sources do not explain it. [A5.4, recheck 4]
 
-**Per-lane start-up.** Launch to contract write: median 83 s, p90 396 s (worktree, init-workspace, plan read), about 3.4 h over 149 lanes. R2's "builder startup refuted" used time to first tool call only (3.6 s), which is a different quantity. Every lane, even in a one-lane run, pays a child worktree, init-workspace, merge, a `push-pr update` fork and cleanup. `push-pr update` is mechanical git yet runs as a model fork every time (265 forks, about 9.5 per run, 46 min). [A5.14, C12, C13]
+**Per-lane phases** (recheck, 177 non-base-sync builders; medians against R2). Launch to contract write: 80 s (R2 83 s), p90 430 s (R2 396 s), n = 149. Contract write to first packet: 6 s (R2 6 s). Coder/tester wave span: 273 s (R2 273 s), p90 3,829 s (R2 3,442 s). Last child end to first exit-report write: 126 s (R2 129 s), p90 1,021 s (R2 1,021 s). First exit-report write to builder end: 12 s (R2 12 s), p90 941 s (R2 941 s). Lane wall, launch to last event: 701 s (R2 679 s), p90 5,072 s (R2 5,072 s). AGREE. Two details differ. The R2 row "last child end to exit report, 129 s" is reproduced only by keeping 17 negative values (an exit report first written before the last child ended, that is rework after the report). Without them the tail is 174 s median (108 lanes), not 129 s. R2's "exit report to builder end" p90 of 941 s uses the first exit-report write; from the last write it is 396 s. Base-sync lanes: 6 by the recheck's rule, median wall 164 s. R2 says 577 s. The recheck found no rule that gives 577 s, so that figure is open. [recheck 5]
 
-**Polling.** About 700 agent-minutes in 546 calls of `sleep`/`until`/`while kill -0` loops while waiting for background tests (the sum is confirmed; the split between real test time and poll rounding was not re-derived). Builder, coder and tester files already say to use Monitor and never sleep or until loops. Agents break the rule. `pgrep-loop-guard.sh` catches only `pgrep -f` loops. No dae text says how the orchestrator should wait. 267 min of orchestrator idle followed a `Monitor` call. [A5.15, C11]
+**Per-lane start-up.** Launch to contract write: median 83 s, p90 396 s (worktree, init-workspace, plan read), about 3.4 h over 149 lanes (R2's cache; the recheck confirms the median and p90 within 80 s / 430 s but did not recompute the 3.4 h). R2's "builder startup refuted" used time to first tool call only (3.6 s), a different quantity. The recheck confirms the first-tool figures (builder 3.6 s median, coder 12.6 s) and the summed 620 min over 1,665 agents. Every lane, even in a one-lane run, pays a child worktree, init-workspace, merge, a `push-pr update` fork and cleanup. `push-pr update` is mechanical git yet runs as a model fork every time (265 forks, about 9.5 per run, 46 min in R2; the recheck's push row is 53.6 min). [A5.14, C12, C13, recheck 9]
+
+**Polling.** The recheck counted Bash calls with a result (20,849, all selected agents plus the main thread in run windows). Pattern is a regex on the command (ESTIMATED class).
+
+| Pattern | Recheck calls / min | R2 calls / min | Verdict |
+|---|---|---|---|
+| `until …; do sleep` | 159 / 318 | 150 / 304 | AGREE |
+| `while kill -0` / `pgrep` loops | 16 / 33 | 15 / 33 | AGREE |
+| `sleep N; …` at the start | 449 / 403 | 360 / 315 | DIFFER (R2's pattern not recoverable) |
+| `timeout N sh -c 'until …'` | 7 / 21 | 21 / 50 | DIFFER (R2's pattern not recoverable) |
+| any other loop containing `sleep` | 162 / 222 | not listed | |
+
+The first four patterns total 631 calls and 774 min in the recheck against 546 calls and about 702 min in R2. All five total 793 calls and 996 min. R2's "about 700 min" is the right order of size. The report relies on the recheck: 774 min for the four named patterns, 996 min with the fifth. The sum is not the same thing as real test time: the split between test time and poll rounding was not derived. [A5.15, recheck 6]
+
+New in the recheck: every loop pattern tops out at 181 to 182 s per call. The calls are cut off at about 3 minutes and not finishing, so a wait longer than 3 minutes is paid as several calls plus the model turns between them.
+
+Other polling counts in this report use other regexes over other scopes and are not additive with the table above or with each other: 579 builder Bash polling loops (`sleep`, `until`, `while kill -0`; Findings 4, avoidable steps) and 782 builder commands that look like polling loops (15.6 h of builder Bash, ESTIMATED class; Findings 4, builder totals). No source reconciles these with 631 or 793, so the report does not combine them. Builder, coder and tester files already say to use Monitor and never sleep or until loops. Agents break the rule. `pgrep-loop-guard.sh` catches only `pgrep -f` loops. No dae text says how the orchestrator should wait. [A5.15, C11]
 
 **Hooks.**
 - Stop hook 3 is `workflow-diff-check.sh`, now observed (the Stop-hook records name all five hooks in order), not just inferred. [A5.7]
-- Blended: 850 turn ends, median 32.4 s. That is a project effect. daedalus-games: 697 ends, median 36.1 s, 5.35 h. agentic: 149 ends, median 66 ms. Cause in daedalus-games is not proven; the likely path is the pytest branch. [A5.8]
+- Blended: 850 turn ends in run windows, hook 3 median 32.4 s (AGREE: the recheck gets 32.4 s median, 41.4 s p90 on 846 of 850 ends; R2 41.3 s p90). That is a project effect, which R2 did not split and the recheck confirms. daedalus-games: 701 turn ends (hook 3 recorded on 697), median 36.1 s, max 83.1 s, 5.35 h in the cache and 5.36 h in the recheck (R2 wrote about 5.6 h). agentic: 149 ends, median 66 ms, max 0.8 s. Hook 5 (guard-audit) costs about 3 to 4 s per turn end in both projects, 48 min in all. Cause in daedalus-games is not proven; the likely path is the pytest branch. [A5.8, recheck 7]
 - `workflow-diff-check.sh` re-runs tests over the whole branch diff at every orchestrator Stop, with no memory of what it already tested, even after turns that only waited on agents. A failing check blocks the stop (exit 2) and forces an extra orchestrator turn. [C2, C3]
-- Stop windows: 51.6 min with nothing else running and 254.5 min overlapping live agents (R2 wrote 26 and 280). The critical-path lower bound is about 52 min. [A5.9]
+- Stop windows: 51.6 min with nothing else running and 254.5 min overlapping live agents (R2 wrote 26 and 280; read from R2's cache, not recomputed by the recheck). The critical-path lower bound is about 52 min. [A5.9]
 - `guard-audit` (Stop hook 5) runs in parallel in daedalus. In agentic runs it is the longest Stop hook (median 3.6 s). Its Stop path scans every audit file in the session; files are pruned only after a day, so cost grows with session length: 3.1 to 3.6 s median per turn end, 15 s max. [A5.10, C1]
 - Per-call overhead: recorded PostToolUse Edit/Write hook medians are 17 to 97 ms. R2's 0.34 s per Edit/Write is a subtraction against Read, not a hook measurement; its 0.4 s per Bash rests on a 24-call baseline. [A5.11]
 - Direct guard timing (about 0.2 s per Bash call in parallel, 0.98 s serial) is arithmetic-correct but a lower bound: the probe ran outside any repo or run, on the idle path. [A5.12]
 - `SessionStart:compact` hook 2 (`cd ~/repos/agentic && sync-install.sh --check`) runs in every project: 2.9 s on each of 45 compactions, 130 s. [A5.18, C25]
-- 276 guard denials over 28 runs (`lane-artifact-shell-guard` 100, `pr-ready-hygiene-guard` 43, 117 with no parsed guard name). Each costs a model turn. [A5.16, A1.12]
+- **Guard denials.** R2 wrote 276 denials over 28 runs (`lane-artifact-shell-guard` 100, `pr-ready-hygiene-guard` 43, 117 with no parsed guard name). The recheck counts tool results with permission decision `reject` from a hook: 182. By guard, recheck against R2: lane-artifact-shell-guard 97 (100), pr-ready-hygiene-guard 44 (43), scope-writes 19 (1), pgrep-loop-guard 13 (0), art-approval-guard 6 (6), branch-squash-guard, builder-launch-guard and no-attribution-guard 1 each (1 each), parent-tree-guard 0 (3), look-only-shell-guard 0 (3). DIFFER. R2's total included the 117 entries "the parser did not recognise". The recheck's likely make-up of those (ESTIMATED): the 19 scope-writes and 13 pgrep-loop rejections, plus 98 PostToolUse "Test Check" blocking errors from the test hook, which are not guard denials (182 + 98 = 280). Separately, 189 PostToolUse blocking-error attachments exist: parent-tree-guard 87 (on Bash), Test Check 98 (Write 54, Edit 44), other 4. R2's "parent-tree-guard 3" misses those 87. A further 66 rejections came from the permission classifier (source `config`), not from a guard. The report relies on 182 guard rejections, about 6.5 per run (182 / 28, arithmetic). Each rejection costs a model turn. [A5.16, A1.12, recheck 8]
 - Conclusion supported by the checked data: hooks are first a simplicity problem. Per-call hooks are cheap in wall time because they run in parallel. One Stop hook in one project dominates hook wall time. [B4, C4]
 
 ### 4. Model-time measurement
@@ -125,7 +154,7 @@ The rows sum to 3,418 min (102.3%) against 3,342 min. The overshoot is real. R2'
 All figures MEASURED unless marked ESTIMATED. A step is one API call. Data: same 28 runs, 1,665 sub-agents plus the main thread in the run windows, 27,976 steps. A second, independent recomputation confirmed the totals below.
 
 **Headline: time with an API request in flight is 41.1 h.** That is 36.2 h in sub-agents and 4.9 h in the main session. The recomputation got 36.21 h and 4.92 h. Both agree. (Summed across parallel agents, not wall-clock.) [M0, K0b]
-- It splits: waiting for first output 6.8 h (16%), thinking 10.4 h (25%), writing tool-call input 22.9 h (56%), writing plain text 1.1 h (3%). The text share and the thinking/text split inside mixed steps are ESTIMATED. [M3]
+- It splits: waiting for first output 6.8 h (16%, ESTIMATED: the first measurement estimated it for the 16% of steps that start with text, and the check measured 5.84 h on the rest), thinking 10.4 h (25%), writing tool-call input 22.9 h (56%), writing plain text 1.1 h (3%). The text share and the thinking/text split inside mixed steps are ESTIMATED. [M3]
 - By type: builder 11.03 h, planner 7.88, contract-tester 7.53, coder 4.29, general-purpose 4.21, documenter 1.01, Explore 0.25. [K3]
 
 **Correction to "about 80% of agent time is model generation".** The earlier figure measured the gap from the last logged event to the next assistant block (agent 233.7 h, main thread 38.4 h). That gap includes waiting on background children, on background tests and on being resumed. The measurement counts only the span from a request being sent to its last block: 36.2 h for agents and 4.9 h for main. The rest of the earlier figure was gaps. For a builder, Bash run time is 35.7 h (30.2 h with each call capped at 300 s) against 11.0 h of model time, about three times. `accepted.md` entry C23 and the confirming note in A5.17 still repeat the 80% figure. The measurement supersedes both. [M7, K4, C23, A5.17]
@@ -139,7 +168,7 @@ All figures MEASURED unless marked ESTIMATED. A step is one API call. Data: same
 | contract-tester | 487 | 5 / 14 | 8 / 21 | 36 s / 123 s |
 | planner | 34 | 50 / 132 | 72 / 185 | 611 s / 1,843 s |
 | documenter | 31 | 14 / 53 | 20 / 63 | 49 s / 270 s |
-| forked skills (500: review-plan 68, review-code 38, review-pr 37, push-pr 265, init-workspace 90) | 500 | 5 / 13 | 5 / 16 | 12 s / 69 s |
+| forked skills (500: review-plan 68, review-code 38, review-pr 37, push-pr 265, init-workspace 90; these named parts sum to 498, and the source map leaves 2 forks unnamed) | 500 | 5 / 13 | 5 / 16 | 12 s / 69 s |
 | main session (per run window) | 28 | 100 / 253 (recomputed 99.5 / 253) | 125 / 300 | 452 s / 1,241 s |
 
 79% of builder steps carry exactly one tool call. [M1]
@@ -177,7 +206,7 @@ All figures MEASURED unless marked ESTIMATED. A step is one API call. Data: same
 
 **Cache behaviour.** [M5, K9]
 - 99.9% of steps pay some cache creation; the median is 1.3K tokens. Of 4,101M context tokens, 94.5% was cache read and 5.5% (226M) cache creation (recomputed 5.51%).
-- Of creation tokens: first steps (cold starts) 39.7%; steps after more than 5 minutes idle 26.2% (336 steps) in the first measurement, 27.1% (657 steps) in the recomputation, which counts every step after idle, not only misses. The token shares agree. The step-count difference is almost all main-session steps, which use the 1-hour lifetime.
+- Of creation tokens: first steps (cold starts) 39.7%; steps after more than 5 minutes idle 26.2% (336 steps) in the first measurement, 27.1% (657 steps) in the recomputation, which counts every step after idle, not only misses. The token shares agree. The step-count difference is almost all main-session steps, which use the 1-hour lifetime. The two files' own tables show it: the recheck counts 336 main-session steps and 321 sub-agent steps after more than 5 minutes idle; the first file's by-agent table has 20 main-session misses and 314 sub-agent misses (builder 124, coder 34, contract-tester 47, planner 100, documenter 7, forked skills 2), which is 334 of its 336 (two are not listed by agent). So the gap is the main-session steps (336 against 20), and the sub-agent counts agree to within a few steps (321 against 314 listed). This is read from the two files' tables, not recomputed.
 - A sub-agent's first step reads only 14K to 19K tokens from cache and creates 46K to 61K. Sibling coders launched by one builder never share more than about 15K. The only message-level cache marker sits after the task prompt. That this is why siblings cannot share is an inference, not a measurement.
 - All sub-agent cache creation uses the 5-minute lifetime (213.3M tokens). Only the main session uses the 1-hour lifetime (12.8M).
 - Idle misses cost about 5 minutes of extra wait in all (ESTIMATE). The largest group is the planner resumed after a handback (96 steps, 22.6M tokens).
@@ -214,14 +243,14 @@ All figures MEASURED unless marked ESTIMATED. A step is one API call. Data: same
 - Of the completed specs, only `dae-run-gaps-12-12-26.spec.md` has open rows (S1, S11). 16 spec files: 209 met, 6 dropped, 2 open. Whether it was archived by `--force-incomplete` is unknown. [A4.8]
 - `Not planned:` appears in 8 of the completed plan files (R3 said 7 of 16). Only 4 name an undelivered spec. 42 plans in all. [A4.9]
 - Bulk Rounds rows (one row for 15, 10 or 5 specs) are the Record instruction working as written ("one row for this Record pass"). [A4.10]
-- The live `dae-cleanup` plan still cites dropped S2, S3, S4 (lines 137, 197, 226, 256) while its spec has since grown to S1 to S17. It is an untracked proposal and a moving target. [A4.11]
+- A `dae-cleanup` proposal seen during the run still cited dropped S2, S3, S4 in four places while its spec had grown to S1 to S17. It was an untracked proposal and a moving target, later withdrawn without being committed. [A4.11]
 - Spec integrity: nothing stops the planner or documenter from editing `spec.md` status cells directly (path checks only). Append-only of the Ask of record is also unenforced. [A1.8]
 
 **The ask file has no legal home.** `build.md` and `SKILL.md` say the ask goes to the planner as a path but define none. `live.md:21` tells the router to write `<run-dir>/asks/<n>.md`, which the orchestrator allow-list denies. In a build run the main session has no legal Write location for an ask file at all: inside the worktree the orchestrator list has no `asks/`, outside it a building run record allows only `~/.claude/projects/*/memory/*` and `$TMPDIR/claude-<uid>`. `~/.cache/dae/asks` holds 9 files by earlier convention. A shell-redirect route to `asks/` was not executed. The shell guard does not list `asks/`. [A1.2, A1.3, A4.12]
 
 **The ask is stored twice** (progress log and spec) in practice; whether real logs do this could not be verified. [A4.13]
 
-**Runs without a plan.** `map` and `analyze` use report section 1 verbatim as the spec; `document` uses the explore map and the code; `prove` uses the claim; `diagnose`'s report is the plan; `sync` uses spec + plan + sync report. Verbatim fidelity of "Question as asked" is prose-only (R3; not re-checked by the committee).
+**Runs without a plan.** `map` and `analyze` use the report's "Question as asked" section verbatim as the spec; `document` uses the explore map and the code; `prove` uses the claim; `diagnose`'s report is the plan; `sync` uses spec + plan + sync report. Verbatim fidelity of "Question as asked" is prose-only (R3; not re-checked by the committee).
 
 ### 6. Missed by all four reports
 
@@ -232,9 +261,9 @@ All figures MEASURED unless marked ESTIMATED. A step is one API call. Data: same
 3. **A failing `workflow-diff-check` blocks the stop** and forces an extra orchestrator turn. Not counted by R2. [C3]
 4. **Hooks run in parallel**, so hook-count trimming is a simplicity lever, not a speed lever. [C4]
 5. **No agent declares `tools:`, `disallowedTools:` or `hooks:`.** Agent-scoped hooks are supported per `agent-agnostic/AGENTS.md` but not used, so every global hook fires for every agent. [C5]
-6. **Most guards fail open** (missing run record, resolve-config error, python error, timeout). Only look-only fails closed, and it is the one producing analyze-run false blocks. [C6]
+6. **Most guards fail open** (missing run record, resolve-config error, python error, timeout). Only the look-only shell guard fails closed (`onFailure: block`, `agent-specific/claude/settings.json:182`, the only such entry in that file), and it is the one producing analyze-run false blocks. [C6]
 7. **The run record expires after 720 idle minutes**, after which look-only and build-run fallbacks go inert for the rest of the session. R2's runs span 8 to 24 h wall. [C7]
-8. **A read-only state store already exists in embryo** (see section 7, proposal a). [C8]
+8. **A read-only state store already exists in embryo** (see Findings 8, proposal a). [C8]
 9. **Report-only hooks could be `async`** (docs: `"async": true` runs in the background and cannot block): guard-audit (4 events), `claude-install-drift`, `ntfy-notifier`. No guard strength is lost. [C9]
 10. **Build is serial because of plan shape.** [C10]
 11. **Polling is a rule-adherence problem, not a hook problem.** [C11]
@@ -249,13 +278,13 @@ All figures MEASURED unless marked ESTIMATED. A step is one API call. Data: same
 20. **Exit report can claim success with a failing test.** [C20]
 21. **The spec trail fix is a convention line.** [C21]
 22. **The look-only guard blocks measurement inside analyze runs** (`/usr/bin/time`, `{ }` groups, loops, `paste`, `find -name`, `du`, even though settings allow `du`). Direct timing needs a build-type run or an allow-listed script. Every member of this run's committee hit denials on read-only commands and none worked around them. [C22, A1.12]
-23. **Model choice and context size as the build-time lever** (C23). Superseded: the 80% figure it relies on is wrong (section 4) and model time does not follow context size.
+23. **Model choice and context size as the build-time lever** (C23). Superseded: the 80% figure it relies on is wrong (Findings 4) and model time does not follow context size.
 24. **Speed numbers are one week, two projects, 18 of 28 runs in one repo.** Any hook or stage cut needs a re-measure step. [C24]
 25. **The SessionStart drift check of this repo runs in every project.** [C25]
 
 ### 7. Overlap table
 
-Each finding is tagged SPEED (affects run time), SIMPLICITY (affects structure size or clarity), BOTH, or NEITHER, with the evidence for the tag. Rows 1 to 15 are `accepted.md` section D. Rows 16 to 24 extend it with the model-time findings.
+Each finding is tagged SPEED (affects run time), SIMPLICITY (affects structure size or clarity), BOTH, or NEITHER, with the evidence for the tag. Rows 1 to 15 are `accepted.md` section D (which has 16 rows; the 16th is carried here as 15b). Rows 16 to 24 extend it with the model-time findings.
 
 | # | Finding | Tag | Evidence for the tag |
 |---|---|---|---|
@@ -263,11 +292,11 @@ Each finding is tagged SPEED (affects run time), SIMPLICITY (affects structure s
 | 2 | guard-run / guard-audit [A2.11, A3.4, C1, C9] | BOTH | 14 wrappers with jq, mktemp, find per call; 3.3 s Stop floor; single purpose |
 | 3 | Write-scope concept over about 2,200 to 2,300 lines, 3 state sources, 3+2 locator copies [A1.4, A1.9, A6.6, C8, C17] | SIMPLICITY | Hooks run in parallel [C4], so fewer guards save little wall time |
 | 4 | Lane-binding chain [A1.6] | SIMPLICITY | 5 parts for one write right; 1 Agent hook pair per launch |
-| 5 | Shell-text guards and false blocks [A1.12, A5.16, C22] | BOTH | 276 denials, about 10 per run, each a model turn; 1,289 lines of parsers |
+| 5 | Shell-text guards and false blocks [A1.12, A5.16, C22] | BOTH | 182 guard rejections, about 6.5 per run (recheck; R2 wrote 276), each a model turn; 1,289 lines of parsers |
 | 6 | Five/six-way unclaimed-write check [A1.7] | BOTH | parent-tree-guard on every edit, Bash and Stop; five owners |
 | 7 | Build-type rows fold [A6.5] | SIMPLICITY | table-only change; no runtime effect |
-| 8 | Plan shape and lane count [C10] | SPEED | 79% single-agent time; build 45% of machine time |
-| 9 | Polling versus Monitor rule [C11, A5.15] | SPEED | about 700 agent-minutes; rule already written |
+| 8 | Plan shape and lane count [C10] | SPEED | one agent live for 79.5% of agent-active machine time; in machine time two or more builders were live for 2.7 h (raw wall 27.3 h includes user waits); build 45.4% of machine time (recheck) |
+| 9 | Polling versus Monitor rule [C11, A5.15] | SPEED | 774 min in the four named loop patterns, 996 min with a fifth (recheck; R2 wrote about 700); every loop call is cut off near 181 s; rule already written |
 | 10 | Per-lane fixed costs and push-pr update forks [C12, C13, A2.10] | BOTH | 83 s median lane setup; 265 forks |
 | 11 | Hygiene scan x3, base freshness x4, unfinished-items x3, confirm chain [A2.2, A2.4, A2.6, A2.9] | SIMPLICITY (base freshness and unfinished-items BOTH) | small per-call time; unfinished-items may spawn an opus planner |
 | 12 | Ask-file hand-off undefined and unwritable [A1.2, A4.12] | SIMPLICITY | no speed cost measured |
@@ -283,7 +312,7 @@ Each finding is tagged SPEED (affects run time), SIMPLICITY (affects structure s
 | 21 | Builder gaps: usage-limit stalls (5 gaps, 26.2 h) [K10] | NEITHER | An external limit, not structure |
 | 22 | Builder gaps: dormant after hand-back, resumed by parent message (35 gaps, 13.8 h) [K10] | NEITHER | Evidence shows cause (rework, art approval, record fix) but not a structural lever |
 | 23 | Cache misses after idle and cold starts [M5] | NEITHER | first steps 39.7% and idle 26% of creation tokens, but about 5 minutes extra wait (ESTIMATE) |
-| 24 | Builder Write/Edit is 77% run artifacts (contracts 41%, exit reports 31%) [M4, M8] | BOTH | 1.05M tokens of contracts, exit reports, notes; also a records-for-records layer in structure |
+| 24 | Builder Write/Edit is 77% run artifacts (contracts 41%, exit reports 31%); the 77% total is from the first measurement only, the check confirmed 41.4% and 30.7% [M4, M8, K8] | BOTH | 1.05M tokens of contracts, exit reports, notes; also a records-for-records layer in structure |
 
 ### 8. The user's proposals against the evidence
 
@@ -295,7 +324,7 @@ No design is added here. For each proposal: what exists, what is missing, what e
 - Evidence: run state is read from three places today [A1.9]. A python3 process starts on every Bash call before the name check in `dae-run-record.sh` [A1.11, C15]. The committee found that R4 section J proposes a phase file without noticing this store; R1 to R3 do not evaluate the user's proposal. Direct guard timing is a lower bound [A5.12], and the committee judged it a simplicity lever first, not a speed lever [C4].
 
 **(b) Phase locks on plans and docs.**
-- Exists: role scope by `agent_type`. The builder branch denies the plans and docs roots (`scope-writes.sh:217-238`); the planner may write the whole plans root (`:256-258`); the documenter may write the docs root and any `plan.md`/`spec.md` (`:285`); look-only allows only the scratch dir (`:196-206`). [A1.1, A1.5, A1.8]
+- Exists: role scope by `agent_type`. The builder branch denies the plans and docs roots (`scope-writes.sh:217-238`); the planner may write the whole plans root (`:256-258`); the documenter may write the docs root and any `plan.md`/`spec.md` (`:285`); look-only allows the report scratch dir (`:196-206`), and, in every mode, the memory dir `~/.claude/projects/*/memory/*` (`:189-195`, checked before the look-only branch). [A1.1, A1.5, A1.8]
 - Missing: no hook reads a phase [A1.9]. The planner can edit `plan.md` and `spec.md` at any stage, which is also how mid-run amend works (`SKILL.md:156`), so "lock plans during build" holds only against builders. A phase lock is a new rule, not a swap [C18]. `spec.md` status cells and the Ask of record have no write guard beyond role paths [A1.8].
 - Evidence: scope-writes mixes four jobs a redesign must cover [C17]. Shell writes are guarded by two text parsers (look-only-shell-guard 709 lines, lane-artifact-shell-guard 580), which judge command text and not effect and produce false blocks both ways [A1.12]. `parent-tree-guard` already works by effect after the call, on Edit, Bash and Stop [C16]. R4 estimated that one table could replace about 2,200 hook lines; the committee confirmed the sizes [A6.6] but not that estimate.
 
@@ -305,19 +334,19 @@ No design is added here. For each proposal: what exists, what is missing, what e
 - Evidence: the confirm chain is a three-part chain whose literal action names are absent from `SKILL.md` [A2.9]. Compound commands are never recorded [A1.11]. R4 states that a look-only run can call `resolve-type.sh` with a build type (#25); the committee did not re-verify that claim.
 
 **(d) A shared block-writes / block-reads helper taking allow and block lists.**
-- Exists: shared helper libraries for run and role detection, sourced by `scope-writes.sh`, `parent-tree-guard.sh`, `look-only-shell-guard.sh` and `workflow-diff-check.sh` (`dae-run-detect.sh`); but `find_parent_worktree` is still copied three times in bash and twice in python. [A1.10, A1.4] The allow lists are written inline per role inside `scope-writes.sh` (orchestrator `:291-316`, planner `:256-258`, builder `:217-238`, documenter `:285`, look-only `:196-206`). [A1.1, A1.5]
-- Missing: no table of allow and block lists shared across the Write/Edit guard, the two shell parsers and the after-the-fact guard. The committee found no read-blocking hook in the files it examined; the only read-side separation found is that coder and contract-tester blindness comes from what the builder pastes to them, not from a read block. [C21, A4.1]
-- Evidence: 276 denials, 117 with no parsed guard name [A5.16]; every member of this run's committee hit look-only or lane-artifact denials on read-only commands [A1.12, C22]; the shell guards are the only fail-closed entry (`onFailure: block`) and the source of the analyze-run false blocks [A1.16, C6]. Most guards fail open [C6].
+- Exists: shared helper libraries for run and role detection, sourced by `scope-writes.sh`, `parent-tree-guard.sh`, `look-only-shell-guard.sh` and `workflow-diff-check.sh` (`dae-run-detect.sh`); but `find_parent_worktree` is still defined three times in bash (`scope-writes.sh:33`, `parent-tree-guard.sh:68`, `workflow-diff-check.sh:38`); the python files `builder-launch-guard.sh` and `lane-bind-on-launch.sh` carry their own copy of the run-folder walk, not of that function. [A1.10, A1.4] The allow lists are written inline per role inside `scope-writes.sh` (orchestrator `:291-316`, planner `:256-258`, builder `:217-238`, documenter `:285`, look-only `:196-206`). [A1.1, A1.5]
+- Missing: no table of allow and block lists shared across the Write/Edit guard, the two shell parsers and the after-the-fact guard. The committee found no read-blocking hook in the files it examined; the only read-side separation found is that coder and contract-tester blindness is carried by what the builder puts in their prompt (the contract slice: `builder.md:27`, `coder.md:7`, `contract-tester.md:7`) and a prose never-read rule (`builder.md:13`), not by a read block. [C21, A4.1]
+- Evidence: 182 guard rejections of tool calls in the 28 runs by the recheck's count (R2 wrote 276, of which 117 had no parsed guard name; see Findings 3, guard denials) [A5.16]; every member of this run's committee hit look-only or lane-artifact denials on read-only commands [A1.12, C22]; the look-only shell guard is the only entry with `onFailure: block` (`agent-specific/claude/settings.json:182`; the lane-artifact shell guard at `:175-176` has none) and is the source of the analyze-run false blocks [A1.16, C6]. Most guards fail open [C6].
 
 ### 9. Corrections to the earlier reports
 
-The first item is the headline correction. The rest are every claim `accepted.md` marked WRONG, every cross-report contradiction (its section B) with the resolution, and the measurement corrections.
+The first item is the headline correction. The rest are every claim `accepted.md` marked WRONG, every cross-report contradiction (its section B) with the resolution, the run-speed items where the recheck DIFFERs from R2 (items 11 to 15 and 21 to 21e), and the model-time corrections. The old reports stay in `docs/reports/` as written: R1 is `dae-rundown-12-19-26.md`, R2 is `run-speed-12-19-26.md`, R3 is `spec-flow-12-19-26.md`. A reader of one of those files finds its correction here under the same R-number. R4 (the complexity audit, PR #28) was closed unmerged and has no file on `main`.
 
 **The 80% model-generation figure.** R2 (and R1/R4 through it) said about 80% of agent time is model generation (agent model gaps 233.7 h, main 38.4 h). Measured time with a request in flight is 41.1 h (36.2 h agents, 4.9 h main). The rest of the earlier figure was gaps. The recomputation agrees on 36.21 h and 4.92 h. `accepted.md` C23 (and the note in A5.17) still repeat the 80% figure; the measurement supersedes them. R2's rank-1 bottleneck wording ("about 80% is model generation") and its §10 remark that 3.2 billion tokens read is "the likely reason model time dominates" are superseded too: model time follows output tokens, not context size.
 
 **Claims marked WRONG (R1 to R4).**
 1. R1 A11: "the planner list does not allow it" (gate forks write `*-review.md`). Wrong: the planner may write the whole plans root. The fork writes because any unknown `agent_type` becomes `orchestrator`. [A1.1]
-2. R1 5-Q: role and root detection copied in two files. Wrong: three bash copies plus two python copies of the run test. [A1.4]
+2. R1 5-Q: role and root detection copied in two files. Wrong: three bash definitions of `find_parent_worktree`; the two python files carry a separate copy of the run-folder walk. [A1.4]
 3. R1 `scope-writes.sh` anchors `:119-143`, `:157-171`, `:196-212`. Wrong by 25 to 40 lines; correct anchors `:145-174`, `:196-206`, `:217-238`. Behaviour was right. [A1.5]
 4. R1 5-N: the lane-binding chain exists only for contract, exit and notes writes. Partly wrong: the shell guard also guards the confirmation record, `progress-log.md`, subagent `lane-bind.sh` calls and lane writes into the parent. [A1.6]
 5. R1 C4: art-approval-guard is idle unless a git commit, push or PR call. Wrong: its early-exit regex also matches `.sh`, `.py`, `bash`, `python`, `./`, so every dae script call runs the full guard. [A1.13]
@@ -326,17 +355,22 @@ The first item is the headline correction. The rest are every claim `accepted.md
 8. R1 §E dependency: `progress-log.sh --init` error text at `:87` is stale; the mode has no caller. [A2.1]
 9. R3 E3: path `hooks/validate-plan.sh`. Wrong directory; real file under `skills/review-plan/scripts/`. [A4.4]
 10. R3 §3.4: `Not planned:` in 7 of 16 completed plans. Wrong: 8 plan files contain the phrase, only 4 name an undelivered spec. 42 plans in all. [A4.9]
-11. R2: 19 daedalus-games runs and 9 agentic. Wrong: 18 and 10. [A5.2]
-12. R2: single-agent wait 381 min, 11.3%. Wrong: 411.8 min, 12.3%; review rows 157.7. [A5.4]
-13. R2: live-agent share 1 agent 44%, 2 agents 39%. Wrong: 79%, 11%, 3 agents 5%, 4 or more about 5%. R2's own map carries the wrong figure. [A5.5]
-14. R2: builder overlap "a modest 25% saving". Wrong arithmetic: 29% (111.8 h to 79.0 h). [A5.6]
-15. R2: Stop hook 3 median 32 s "on every turn end". Wrong as framed: blended median right, but it is daedalus-games (697 ends, median 36.1 s, 5.35 h) against agentic (149 ends, 66 ms). [A5.8]
+11. R2 (`run-speed-12-19-26.md`): 19 daedalus-games runs and 9 agentic. Wrong: 18 and 10 by transcript folder (committee and recheck). By working repo the recheck gets 18, 9 and 1, because one agentic-folder run ran in `mythic-made`. The old 19 is not reproduced. [A5.2, recheck 1]
+12. R2: single-agent wait 381 min, 11.3%. The committee's cache reading gave 411.8 min, 12.3% (review rows 157.7). The recheck gets 1,686 min, 50.0% of machine time for "exactly one live agent, orchestrator silent", and could not match 381 under any rule. The report relies on the recheck. The earlier explanation "the difference is base-sync 6.4 min and review rows of 157.7, not 156" accounted for about 8.1 of the 30.8 min gap and is withdrawn; the cause of the difference is not found. [A5.4, recheck 4]
+13. R2: live-agent share 1 agent 44%, 2 agents 39%, 3 agents 9%, 4 or more 8%. Wrong: the recheck gets 79.5%, 11.4%, 5.0%, 4.0% (the committee's cache reading, 79 / 11 / 5 / about 5%, agrees). R2's own map carries the wrong figure. Cause not found. [A5.5, recheck 4]
+14. R2: builder overlap "a modest 25% saving". By arithmetic 111.8 h to 79.0 h is a 29% saving, and the recheck gets 28% on raw wall (113.2 h to 81.2 h). The bigger correction is the basis: that is raw wall, which includes user waits and dormant builders. In machine time two or more builders were live for 2.7 h (R2 wrote 27.8 h), and the saving is 12%. [A5.6, recheck 4]
+15. R2: Stop hook 3 median 32 s "on every turn end". Wrong as framed: the blended median is right (the recheck confirms 32.4 s), but it is daedalus-games (701 ends, 697 with hook 3 recorded, median 36.1 s, 5.35 to 5.36 h) against agentic (149 ends, 66 ms). [A5.8, recheck 7]
 16. R2: Stop windows 26 min alone, 280 min overlapping. Wrong split: 51.6 min alone, 254.5 min overlapping (total 306 matches). [A5.9]
 17. R2: `guard-audit` does not extend the Stop window. True in daedalus, wrong in agentic where it is the longest Stop hook. [A5.10]
 18. R2: per-call overhead 0.34 s per Edit/Write (and 0.4 s per Bash). Wrong for Edit/Write (recorded hook medians 17 to 97 ms); weak for Bash (24-call baseline). [A5.11]
 19. R2: direct guard timing as "about 0.2 s per Bash". Right arithmetic, but a lower bound (idle path, outside any repo or run). Serial sum wrongly includes `allow-workflow-cleanup`. [A5.12]
 20. R2: "builder startup refuted". Numbers confirmed, framing contested: launch to contract write median 83 s, p90 396 s, about 3.4 h over 149 lanes. [A5.14, C13]
-21. R2: stage table rows "counted in two stages". Overshoot confirmed (3,418 min), cause open. [A5.3]
+21. R2: stage table rows "counted in two stages", summing to 3,418 min (102.3%) against 3,342 min. The recheck's rows sum to the machine total (3,370 min) exactly, so the old overshoot was double counting and not real time. The cause is not confirmed (closest candidate: agent time counted once per live stage, 83.3 min). Also in the same table: "orchestrator model thinking, alone, 335 min" is 127 min of request time in the recheck, and "orchestrator idle, 605 min" is 827 min. See Findings 3. [A5.3, recheck 2]
+21a. R2: the idle bucket "605" in the table and "552 min over 54 slices" in the prose. These are one bucket at two cut-offs (all idle time; slices over 2 min). The recheck has 827 min in all and 743 min in 97 slices over 2 min. R2's "267 min of idle after Monitor in 37 slices" is not reproduced (141 min in 24). [recheck 3]
+21b. R2: polling `sleep N;` and `timeout … until` rows (360 calls 315 min; 21 calls 50 min). The recheck gets 449 calls 403 min and 7 calls 21 min. R2's patterns are not recoverable. The `until` and `while kill` rows agree. [recheck 6]
+21c. R2: "276 denials". The recheck counts 182 hook rejections of tool calls. `scope-writes` is 19, not 1. parent-tree-guard shows up as 87 PostToolUse blocks, not 3 denials. [recheck 8]
+21d. R2: lane phase "last child end to exit report, median 129 s". The recheck reproduces it only with 17 negative values kept. Without them it is 174 s. R2's base-sync lane median of 577 s is not reproduced (the recheck gets 164 s over 6 lanes). [recheck 5]
+21e. R2: stage rows planning 350, code-review 97, push 46, base-sync 145, setup 17 min. The recheck gets 293, 87, 54, 122 and 14 min. R2's liveness and base-sync rules are not recoverable. [recheck 2]
 22. R4 §D: "up to 9 PreToolUse guards on every Bash call". Wrong against R1: 7 per ordinary call, 8 at most. [B1]
 23. R4 history: `bd4b423` dated 09-26. It is 09-27. [A6.12]
 24. R4 test counts: 93 `.sh` files, 33,847 lines. Slightly wrong: 96 files, 33,863 lines; ratio 2.07 holds. [A6.2]
@@ -355,7 +389,7 @@ The first item is the headline correction. The rest are every claim `accepted.md
 - B8: R1 `live.md:20` vs R3 `:21`. `:21`, R3 right.
 - B9: R1 "only lane files" vs R4 "one guard, several concerns". R4 closer.
 - B10: R1 init-workspace per lane vs R2 n=90 forks for 64 of 177 lanes timed. Text says every lane; measured about 1 fork per 2 lanes. Either builders skip it or it is not logged as a fork.
-- B11: R2 text vs R2 cache. Cache wins: A5.2, A5.4, A5.5, A5.9.
+- B11: R2 text vs R2 cache. The committee had the cache win: A5.2, A5.4, A5.5, A5.9. The recheck, built from transcripts, then refines two of these: the single-agent wait (A5.4) is 1,686 min and not the cache's 411.8 min, and the project split (A5.2) is 18 / 10 by folder and 18 / 9 / 1 by working repo (items 11 and 12 above). A5.5 and A5.9 stand (A5.9 not recomputed).
 - B12: see above. B13: see above.
 
 **Model-time corrections from the independent check (the check wins; both numbers stated).**
@@ -370,7 +404,7 @@ The first item is the headline correction. The rest are every claim `accepted.md
 
 ## Evidence
 
-Paths are relative to `agent-agnostic/` unless prefixed `agent-specific/` or absolute. `SET` is `agent-specific/claude/settings.json`. `DA` is `/home/icarus64/repos/agentic/.workflows/dae-deep-analysis/.artifacts/`. Every ID cited in Findings resolves to an entry in `committees/explore/accepted.md` (the consolidated record; path in Method) and is quoted with that entry's anchors. Model-time anchors point to line ranges in the two measurement files named in the table at the end.
+Paths are relative to `agent-agnostic/` unless prefixed `agent-specific/` or absolute. `SET` is `agent-specific/claude/settings.json`. `DA` marks the cache of the earlier run-speed run; its scripts and caches were removed after that run's PR merged, so `DA/` line anchors cannot be opened. A recomputation of the run-speed numbers from raw transcripts is in the evidence folder ([`run-speed-recheck.md`](dae-combined-analysis-12-19-26-evidence/run-speed-recheck.md); cited "recheck N" by its section number, with its code in its appendix). Evidence files are in [`dae-combined-analysis-12-19-26-evidence/`](dae-combined-analysis-12-19-26-evidence/README.md). Every A, B and C ID cited in Findings resolves to an entry in [`explore-accepted.md`](dae-combined-analysis-12-19-26-evidence/explore-accepted.md) (the consolidated record) and is quoted with that entry's anchors. M and K IDs resolve to line ranges in [`model-time.md`](dae-combined-analysis-12-19-26-evidence/model-time.md) and [`model-time-check.md`](dae-combined-analysis-12-19-26-evidence/model-time-check.md), listed in the bullets under "Model-time anchors" below.
 
 **Guards and write scope** [accepted.md A1, C5 to C8, C16 to C19]
 
@@ -438,7 +472,7 @@ Paths are relative to `agent-agnostic/` unless prefixed `agent-specific/` or abs
 | C15 | `agent-specific/claude/hooks/dae-run-record.sh:13`; `hooks/builder-launch-guard.sh:10`; `agent-specific/claude/hooks/lane-bind-on-launch.sh:10` |
 | C25 | `SET:131-133` |
 
-**Run speed data** [A5, B3 to B11, C10, C11, C24]. Anchors are in the cache of the R2 run: `DA/results.json`, `DA/agg.out:33-110` (stage rows), `DA/agg.out:140-170` (agent and tool tables), `DA/agg.out:222-226` (per-call hook medians), `DA/agg.out:232-235` (hook index), `DA/agg.out:243-255` (denials), `DA/agg.out:267-269` (lane setup), `DA/timing.py:95-128,144-171`, `DA/extract2.py:72-73`, `DA/hooktime.py:4-16`, and the explore map `DA/explore-map-run-speed-12-19-26.md:95`. Further anchors: `skills/dae/build-dispatch.md:7,10-12,54-67` (dispatch, cap), `agents/builder.md:38`, `agents/coder.md:18`, `agents/contract-tester.md:17` (no-polling rules).
+**Run speed data** [A5, B3 to B11, C10, C11, C24]. The recheck's own sections are cited as "recheck N": 0 comparison table, 1 selection and totals, 2 stage table (2.1 to 2.3), 3 idle bucket, 4 builder parallelism, 5 lane phases, 6 polling, 7 Stop hooks, 8 guard denials, 9 agent table, 10 old conclusions it changes, 11 blockers. Older anchors were in the cache of the R2 run (removed; see above): `DA/results.json`, `DA/agg.out:33-110` (stage rows), `DA/agg.out:140-170` (agent and tool tables), `DA/agg.out:222-226` (per-call hook medians), `DA/agg.out:232-235` (hook index), `DA/agg.out:243-255` (denials), `DA/agg.out:267-269` (lane setup), `DA/timing.py:95-128,144-171`, `DA/extract2.py:72-73`, `DA/hooktime.py:4-16`, and the explore map `DA/explore-map-run-speed-12-19-26.md:95`. Further anchors: `skills/dae/build-dispatch.md:7,10-12,54-67` (dispatch, cap), `agents/builder.md:38`, `agents/coder.md:18`, `agents/contract-tester.md:17` (no-polling rules).
 
 **Spec flow** [A4]
 
@@ -452,27 +486,27 @@ Paths are relative to `agent-agnostic/` unless prefixed `agent-specific/` or abs
 | A4.6 | `skills/review-pr/scripts/check-unfinished.sh:9-14,74-85,92-108` |
 | A4.7 | `hooks/plan-lifecycle.sh:36,148,376,380-412` |
 | A4.8, A4.9, A4.10 | `project-plans/completed/dae-run-gaps-12-12-26.spec.md:25,35`; `project-plans/completed/antigravity-port-fixes:78`, `dae-spec-md:58`, `type-binding:71`, `wizard-questions-caveman:52`; `project-plans/completed/lane-notes-and-guard-fp-12-14-26.spec.md:41-45` |
-| A4.11 | `/home/icarus64/repos/agentic/.workflows/dae-cleanup/project-plans/proposals/dae-cleanup-12-19-26.md:137,197,226,256` |
+| A4.11 | not citable: an untracked `dae-cleanup` proposal that was withdrawn without being committed (the committee saw it at four places that cite S2, S3 and S4) |
 | A4.12 | `skills/dae/build.md:9`; `skills/dae/SKILL.md:128`; `skills/dae/live.md:21,39`; `agents/planner/plan-live.md:6`; `docs/changelog:135`; `hooks/scope-writes.sh:176-213` |
 | A4.13 | `hooks/progress-log.sh:27` |
 | C20, C21 | `hooks/validate-report.sh:136-166`; `agents/coder.md:7`; `agents/contract-tester.md:7`; `skills/dae/build-dispatch.md:56` |
 
-**Model-time anchors.** Line numbers are in the two measurement files, both in this run's `.artifacts/`.
-- `explore-map-model-time-12-19-26.md` (source 2, "M"): M0 headline `:7-14`; method `:16-31`; M1 steps per agent `:33-52`; M2 tokens and the fixed start `:54-97`; M3 model time by phase and drivers `:99-129`; M4 output by agent, tool and path `:131-177`; M5 cache `:179-209`; M7 check against earlier report `:211-230`; M8 avoidable steps `:232-272`; limits `:274-280`; M6 is `:260` and `:129`.
-- `explore-map-model-time-check-12-19-26.md` (source 3, "K"): verdict table `:9-22` (K0b with `:38-74`); selection `:24-30`; K3 type totals `:52`; K4 builder totals and Bash time `:78-90`; K5 steps `:122-132`; K6 first request `:134-149`; K7 output mix `:151-165`; K8 path table `:167-181`; K9 cache `:183-198`; K10 builder gaps `:91-120`; K11 limits and not re-checked `:209-211`; corrections list `:200-207`.
+**Model-time anchors.** Line numbers are in the two measurement files in the evidence folder.
+- [`model-time.md`](dae-combined-analysis-12-19-26-evidence/model-time.md) (source 2, "M"): M0 headline `:7-14`; method `:16-31`; M1 steps per agent `:33-52`; M2 tokens and the fixed start `:54-97`; M3 model time by phase and drivers `:99-129`; M4 output by agent, tool and path `:131-177`; M5 cache `:179-209`; M7 check against earlier report `:211-230`; M8 avoidable steps `:232-272`; limits `:274-280`; M6 is `:260` and `:129`.
+- [`model-time-check.md`](dae-combined-analysis-12-19-26-evidence/model-time-check.md) (source 3, "K"): verdict table `:9-22` (K0b with `:38-74`); selection `:24-30`; K3 type totals `:52`; K4 builder totals and Bash time `:78-90`; K5 steps `:122-132`; K6 first request `:134-149`; K7 output mix `:151-165`; K8 path table `:167-181`; K9 cache `:183-198`; K10 builder gaps `:91-120`; K11 limits and not re-checked `:209-211`; corrections list `:200-207`.
 
-**Where the committee's checks stand, by ID range.** CONFIRMED: A1.1 (contrast WRONG), A1.2, A1.6 (partly wrong), A1.7, A1.8 to A1.12, A1.14 to A1.17, A2.x, A3.1 to A3.3, A3.5 to A3.7, A4.1 to A4.8, A4.10 to A4.12, A5.1, A5.7, A5.13 to A5.16, A5.18, A6.1, A6.3 to A6.12. WRONG or corrected: see section 9 of Findings. CANNOT VERIFY: A1.3, A4.13, A6.13.
+**Where the committee's checks stand, by ID range.** CONFIRMED, as the committee checked them: A1.1 (contrast WRONG), A1.2, A1.6 (partly wrong), A1.7, A1.8 to A1.12, A1.14 to A1.17, A2.x, A3.1 to A3.3, A3.5 to A3.7, A4.1 to A4.3, A4.5 to A4.8, A4.10 to A4.12, A5.1, A5.7, A5.13 to A5.16, A5.18, A6.1, A6.3, A6.5 to A6.12 (A4.4, A4.9, A6.2 and A6.4 are left out of the list on purpose: all four are WRONG, corrected in Findings 9 items 9, 10, 24 and 25). WRONG or corrected: see Findings 9. CANNOT VERIFY: A1.3, A4.13, A6.13.
 
 ## Confidence + open questions
 
-**Confidence.** High for sizes, hook wiring and counts (verified by five readers at `main` 88d24e9, with `file:line` anchors) and for the model-time totals (two independent computations agree on every headline number except the builder-gap rule and the product-code share, which the check corrected). Medium for the stage-time table (reproduced from R2's cached outputs, not re-extracted from transcripts). Medium for the 36-step run trace, which the committee did not re-trace line by line. Low for R4's session-log counts, gate-round counts and git-history figures: they are text-match upper bounds or net line diffs and conflict with R2's measured counts, so use R2's counts to rank blockers [B5, A6.13]. Speed results come from one week and two projects, 18 of 28 runs in one repo, so any cut needs a re-measure step [C24].
+**Confidence.** High for sizes, hook wiring and counts (verified by five readers at `main` 88d24e9, with `file:line` anchors) and for the model-time totals (two independent computations agree on every headline number except the builder-gap rule and the product-code share, which the check corrected). Medium for the run-speed numbers: the recheck rebuilt them from raw transcripts and agrees with R2 on wall, machine time, build, the review rows, lane phases, the `until` and `while kill` polling rows, the Stop hooks and the agent table; it differs on the stage rows that depend on R2's lost liveness and base-sync rules, the model/idle boundary, the live-agent share, the single-agent wait, two polling patterns and the denial count. Each is stated with both values in Findings 3. Medium for the 36-step run trace, which the committee did not re-trace line by line. Low for R4's session-log counts, gate-round counts and git-history figures: they are text-match upper bounds or net line diffs and conflict with R2's measured counts, so use R2's counts to rank blockers [B5, A6.13]. Speed results come from one week and two projects, 18 of 28 runs in one repo, so any cut needs a re-measure step [C24].
 
 ### Open questions and unverified items (carried over in full)
 
 From `accepted.md`:
 - **Cause of the 32 s Stop hook in daedalus-games.** No root vitest in its worktrees; the pytest branch is the likely path (`.pytest_cache`, `services/api` present). It needs one direct timing inside a daedalus run worktree, not possible from a look-only run (C22). (`reverify.md` R3)
-- **Stage-table overshoot (about 76 to 79 min):** real; cause unknown (R28).
-- **Idle-after-Monitor bucket (267 min):** may be real test time mis-filed as orchestrator idle, which would understate build (R29).
+- **Stage-table overshoot (about 76 to 79 min in R2's table):** the recheck's rows sum exactly, so it was double counting. The cause is not confirmed; the closest candidate is agent time counted once per live stage (83.3 min) (R28, recheck 2.3).
+- **Idle-after-Monitor bucket:** R2's 267 min in 37 slices is not reproduced; the recheck has 141 min in 24 slices. Whether this idle hides real test time that would understate build is still not known (R29, recheck 3).
 - **In-repo per-call guard cost:** R2's probe is an idle-path lower bound; no member could time guards in a worktree (all blocked by look-only).
 - **parent-tree-guard and resolve-config per-call cost:** silent hooks, never measured.
 - **Shell-redirect route to `asks/`:** not executed (A1.3).
@@ -491,6 +525,17 @@ From the model-time files:
 - Not re-checked by the independent recomputation: the writing-speed fits, the per-agent first-output and thinking columns, the request-blob character breakdown, and all of the avoidable-steps section except the items listed.
 - That the message-level cache marker position is why sibling coders cannot share cache is an inference, not a measurement.
 - The first measurement's helper script was refused by the write guard in this run, so its code is not on disk; the recomputation's code is in the appendix of its file.
+
+From the run-speed recheck (items it could not match under any rule it tried, plus its own limits):
+- **R2's base-sync lane set.** The recheck gets 6 lanes with median wall 164 s; R2 says 577 s. No description rule gives 577 s (recheck 5).
+- **R2's live-agent share (44 / 39 / 9 / 8%).** Matches neither the recheck's machine-time split (79.5 / 11.4 / 5.0 / 4.0%) nor its raw launch-to-last split (64 / 22 / 8 / 6%). Cause not found (recheck 4).
+- **R2's single-agent wait of 381 min.** Not matched; the recheck's definition gives 1,686 min. The 381 vs 411.8 vs 1,686 differences are unexplained (recheck 4). The earlier "base-sync 6.4 min" explanation is withdrawn.
+- **R2's liveness rule and idle/model boundary.** The planning, code-review, push, base-sync and setup rows differ by 10 to 20% and cannot be reconciled without R2's lost code. The recheck's own choice of how an agent is "live" (live through a long Bash call) changes totals: splitting on every 90 s gap gives build 886 min; never splitting inside a pending hand-back gives planning 954 min (recheck 2).
+- **The 0.8% in per-run machine time.** Two of 15 per-run values differ (40 vs 36 min, 289 vs 273 min); cause not found (recheck 1).
+- **R2's polling split** for `sleep N;` and `timeout … until`: old patterns not recoverable (recheck 6). The polling counts of 546, 631, 793, 579 and 782 are from different regexes and scopes and are not reconciled with each other.
+- **Run selection.** The recheck rebuilt it with two reconstructed conditions that reproduce R2's run list; a 29th run (12-14 13:41) appears without the first one. The 19 vs 18 daedalus-games run count is not reproduced (recheck 1).
+- **Guard denials:** the make-up of R2's 117 unparsed entries is an estimate (182 + 98 = 280 against 276) (recheck 8).
+- **Not recomputed by the recheck:** the Stop-window split (51.6 / 254.5 min), the guard-timing probe and the per-call hook overhead (read from R2's cache only).
 
 Carried from R1, R3 and R4 and not settled by the committee:
 - R1: whether the four ask-list prompts really prompt (inferred from allow and ask lists); which of the two commit actors for record output wins (A2.8: no tie-break text exists); internals of the long scripts beyond headers; behaviour when loops fire (rework, plan revision, kickback, base move), which R1 counts as "extra if" and does not trace.
