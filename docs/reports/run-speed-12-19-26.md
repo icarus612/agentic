@@ -28,7 +28,7 @@ The organization of this section is free; only the five titled sections are fixe
 ### 1. Headline
 
 - Wall time summed over the 28 runs is 200.6 h. Of that, 145.0 h (72%) was the user being away, so machine time is 55.7 h. Per run, machine time has a median of 78 min and a p90 of 232 min. (Measured. E1)
-- **Hook time is not the main cost.** The one big hook is the Stop hook `workflow-diff-check.sh`, which takes a median of 32 s on every turn end. Everything else is small per call. (E6, E7)
+- **Hook time is not the main cost.** The one big hook is Stop hook number 3, inferred to be `workflow-diff-check.sh`, which takes a median of 32 s on every turn end. Everything else is small per call. (E6, E7)
 - **Builder startup is not the main cost either.** The typical builder reaches its first tool call in 3.6 s. The typical coder takes 12.6 s and the typical tester 4.3 s. The mean is skewed by a heavy tail. (E4)
 - **Build lanes are 45% of machine time, mostly model time.** Orchestrator "idle, nothing logged" is 18%, and planning is 10.5%. (E2)
 
@@ -65,7 +65,7 @@ The full 28 add these earlier runs (session: type and start, UTC):
 
 ### 3. Stage breakdown (machine time)
 
-Slices are exclusive. Shares are of machine time. (Measured. E2)
+Shares are of machine time. (Measured. E2)
 
 | Stage (28 runs) | Total min | Median/run | p90/run | Share |
 |---|---|---|---|---|
@@ -81,6 +81,8 @@ Slices are exclusive. Shares are of machine time. (Measured. E2)
 | push-pr / finalize / cleanup agents | 46 | 1.5 | 2.8 | 1.4% |
 | pr-review | 21 | 0.5 | 1.5 | 0.6% |
 | setup (init-workspace and orchestrator before the planner) | 17 | 0.5 | 0.9 | 0.5% |
+
+The rows add up to 3,418 min (102.3%), which overshoots the 3,342 min machine total (55.7 h) by about 76 min (2.3%), so some time is counted in two stages. The source map does not explain the overlap.
 
 Latest 15 runs only: machine total 25.6 h, median 80 min, p90 209 min. Build is 52.3%, planning 12.4%, orchestrator idle 11.7%, orchestrator model 8.4%, code-review 3.1%, plan-review 3.0%, orchestrator tools 3.0%, record 2.0%, push 1.8%, base-sync 1.3%, pr-review 0.6%, setup 0.5%.
 
@@ -171,12 +173,12 @@ All numbers are tool_result minus tool start, so they include the PostToolUse ho
 
 ### 8. Hooks (mixed: measured and estimated, E6, E7)
 
-**Stop hook `workflow-diff-check.sh` (runtime measured; critical-path cost estimated).**
+**Stop hook number 3, inferred to be `workflow-diff-check.sh` (runtime measured; critical-path cost estimated; script identity inferred).**
 - 850 turn ends: median 32.4 s, p90 41.3 s, max 83 s. Total about 5.6 h of hook runtime. The turn does not complete until the hook finishes (end-of-turn to stop-hook-summary gap median 32.5 s).
-- The script runs `vitest related`, `go test` or `pytest` on every changed file in the run's parent worktree, on every orchestrator turn end. Outside a dae worktree it takes about 59 ms.
+- If hook 3 is `workflow-diff-check.sh` (inferred), the script runs `vitest related`, `go test` or `pytest` on every changed file in the run's parent worktree, on every orchestrator turn end. Outside a dae worktree it takes about 59 ms.
 - Stop-hook windows with nothing else running: 26 min (0.8% of machine time), a direct serial loss. Stop-hook windows overlapping live agents: 280 min; the agents keep working but the orchestrator cannot react. 543 task notifications and agent messages that arrived during a Stop window waited a median 7.8 s (p90 32.5 s), 119.5 min in total, an upper bound on added delay.
 - **Critical-path cost estimate: 26 min to about 2 h, which is 0.8% to 3.6% of machine time.** Stop hook 5 (`guard-audit.sh`) runs in parallel and does not extend the window.
-- The hook-index-to-script mapping is inferred from the Stop order in settings and cross-checked against an earlier session that named the scripts: hook 1 at 18 ms (`ntfy-notifier.sh`), hook 2 at 95 ms (`parent-tree-guard.sh`), hook 3 `workflow-diff-check.sh`, hook 4 at 93 ms (`prose-question-guard.sh`), hook 5 at 3.35 s (`guard-audit.sh`). That mapping is inferred, not read from a name.
+- The hook-index-to-script mapping is inferred from the Stop order in settings and cross-checked against an earlier session that named the scripts: hook 1 at 18 ms (`ntfy-notifier.sh`), hook 2 at 95 ms (`parent-tree-guard.sh`), hook 3 `workflow-diff-check.sh` (inferred), hook 4 at 93 ms (`prose-question-guard.sh`), hook 5 at 3.35 s (`guard-audit.sh`). That mapping is inferred, not read from a name.
 
 **Per-call hooks (estimate, with a small baseline).**
 - A trivial Bash command (`ls`, `cat`, `git status`) takes a median 0.64 s in dae runs; the non-dae sample is only 24 calls with a median of 0.23 s. That implies about 0.4 s of overhead per Bash call from pre- and post-hooks.
@@ -217,15 +219,15 @@ Many of these overlap in cumulative agent time, so they do not sum to 100%. "M" 
 | 5 | Polling sleep/until loops for background tests | about 700 min (11.7 h) cumulative agent time | M as durations; split between real test time and poll waste unknown | High on the number, low on the split |
 | 6 | Reviews (plan, code, PR) | 213 min, 6.3%; 156 of 213 min is the orchestrator waiting on one review agent with nothing else running | M | High |
 | 7 | Base-sync builders | 145 min, 4.3%; concentrated in a few runs (p90 per run 7.8 min, median 0) | M | High |
-| 8 | Stop hook `workflow-diff-check.sh` | 5.6 h runtime; 26 min to about 2 h on the critical path (0.8% to 3.6%) | Runtime M; critical-path share E; hook-to-script mapping inferred | Medium-high |
+| 8 | Stop hook number 3 (inferred to be `workflow-diff-check.sh`) | 5.6 h runtime; 26 min to about 2 h on the critical path (0.8% to 3.6%) | Runtime M; critical-path share E; hook-to-script mapping inferred | Medium-high |
 | 9 | Per-call hook overhead (Pre/PostToolUse chains) | about 2.8 h cumulative, roughly 1 to 3% of wall time; direct timing gives about 0.2 s per Bash call in parallel | E, with a 24-call non-dae baseline | Medium-low |
-| 10 | Orchestrator tool calls while nothing else runs, plus record, push and setup | about 133 + 62 + 46 + 17 = 258 min (4.0% + 3.2%); no single dominant piece (largest orchestrator pieces: build/test/install commands 39 min, `progress-log.sh` 12 min) | M | High |
+| 10 | Orchestrator tool calls while nothing else runs, plus record, push and setup | about 133 + 62 + 46 + 17 = 258 min (4.0% + 3.7% = 7.7% of 3,342 min); no single dominant piece (largest orchestrator pieces: build/test/install commands 39 min, `progress-log.sh` 12 min) | M | High |
 
 Guard denials (16 to about 92 min, 0.5% to 2.8%, estimated) and agent startup (coders 97 min, builders 129 min cumulative, measured) fall just below the top 10.
 
 ### 10. What the numbers do and do not support
 
-- **Owner suspicion on hooks: mostly refuted.** The per-call guard chain is about 0.2 s per Bash call; guard denials cost under 3% of machine time. The one large hook, `workflow-diff-check.sh` on Stop, runs about 32 s on every turn end and costs 0.8% to 3.6% of machine time on the critical path, plus up to about 2 h of delayed agent-to-orchestrator messages. The source calls this the single hook worth fixing: run it only when files changed since the last run, or not on a turn end that is just waiting on agents.
+- **Owner suspicion on hooks: mostly refuted.** The per-call guard chain is about 0.2 s per Bash call; guard denials cost under 3% of machine time. The one large hook, Stop hook number 3 (inferred to be `workflow-diff-check.sh`), runs about 32 s on every turn end and costs 0.8% to 3.6% of machine time on the critical path, plus up to about 2 h of delayed agent-to-orchestrator messages. It is the only hook worth fixing, but the script identity is inferred and should be confirmed by timing that hook directly before changing it. The suggested fix: run it only when files changed since the last run, or not on a turn end that is just waiting on agents.
 - **Owner suspicion on builder startup: refuted.** Builders start in a median 3.6 s, and init-workspace takes a median 17 s. Coder startup is the larger tail (median 12.6 s), and that time is mostly the parent finishing a long multi-launch message.
 - **Where the time is.** Build lanes are mostly agents generating text (about 80% of agent time); the orchestrator is idle or thinking for another 28%. Review, plan and base-sync waits are serial.
 - **Not measured.** Per-hook PreToolUse durations for silent guards. The harness permission-classifier cost is only visible as a 0.36 to 0.73 s median pre-execution gap on classifier-decided Bash calls (n=284 with a recorded gap).
@@ -245,7 +247,7 @@ Evidence for this report is the transcript-derived tables and the scripts that p
   - **E6** Stop hook, per-call hook estimate and `SessionStart:compact`: map section 4e.
   - **E7** direct process timing of guards and guard-denial counts: map section 4e.
   - **E8** tool-call tables and polling patterns: map section 4d.
-- **Settings and scripts referenced for the hook mapping:** the Stop-hook order in `agent-specific/claude/settings.json`, and `workflow-diff-check.sh` (about 59 ms outside a dae worktree). No `file:line` anchors were given for these by the source.
+- **Settings and scripts referenced for the hook mapping:** the Stop list in `agent-specific/claude/settings.json`, which opens at line 324. Its five command entries are, in order: line 330 `ntfy-notifier.sh notification` (hook 1), line 335 `parent-tree-guard.sh` (hook 2), line 340 `workflow-diff-check.sh` (hook 3), line 345 `prose-question-guard.sh` (hook 4), line 350 `guard-audit.sh` (hook 5). The transcripts name hooks only as "command hook N", so the match of hook 3 to `workflow-diff-check.sh` is inferred from this order and from the durations, not read from a name. `workflow-diff-check.sh` takes about 59 ms outside a dae worktree (from the source).
 - **Raw data limits:** transcripts are deduped by message `uuid` across all files; the timing data comes from message and tool timestamps, `call-started` records and `stop_hook_summary` records.
 
 ## Confidence + open questions
@@ -266,4 +268,5 @@ Evidence for this report is the transcript-derived tables and the scripts that p
 - The plan's real lane count per run (the "builders" column is a proxy).
 - The number of rework rounds per lane (wave counts are an estimate from launch clusters).
 - Why model time dominates beyond the observation of about 3.2 billion tokens read; not analysed.
-- The Stop-hook index-to-script mapping is inferred, not read from a name.
+- The Stop-hook index-to-script mapping is inferred, not read from a name. Confirm that hook 3 is `workflow-diff-check.sh` by timing it directly.
+- The stage table rows add up to 3,418 min (102.3%) against a machine total of 3,342 min, about 76 min (2.3%) over, so some time is counted in two stages. The source map does not say where the overlap comes from.
