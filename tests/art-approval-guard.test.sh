@@ -364,6 +364,49 @@ printf '#!/bin/sh\necho %s\n' "'{\"headRefOid\":\"${OID//[0-9]/a}\",\"files\":[{
 passes "12e a PR head that is not local passes without images" "$W" 'gh pr ready 7'
 PATH=$OLDPATH
 
+echo "--- numbered redirects"
+W=$(new_repo)
+WT="$W-wt"
+git -C "$W" worktree add -q -b feature/wt "$WT" 2>/dev/null
+art "$WT/art/new.png"
+git -C "$WT" add art/new.png
+MSG='feat(assets): import Starter Village 16 and 32 px packs'
+blocks "50 exact miss command in a linked worktree" "$WT" "git commit -m \"$MSG\" 2>&1; echo \"exit \$?\"; git diff --cached --name-only | wc -l" "new.png"
+blocks "50b 2>/dev/null" "$WT" "git commit -m \"$MSG\" 2>/dev/null" "new.png"
+blocks "50c >/dev/null 2>&1" "$WT" "git commit -m \"$MSG\" >/dev/null 2>&1" "new.png"
+blocks "50d 2>&1 into a pipe" "$WT" 'git commit -qm x 2>&1 | tail -3' "new.png"
+blocks "50e 2> file" "$WT" "git commit -m x 2> $ROOT/errfile" "new.png"
+blocks "50f 1>&2" "$WT" 'git commit -m x 1>&2' "new.png"
+blocks "50g git -C from elsewhere with 2>&1" "$ROOT" "git -C $WT commit -m x 2>&1" "new.png"
+blocks "50h leading cd with 2>&1" "$ROOT" "cd $WT && git commit -m x 2>&1; echo done" "new.png"
+blocks "50i spaced redirect after a number" "$WT" 'git commit -m x 2 >&1' "new.png"
+blocks "50j a pathspec that matches nothing checks the whole stage" "$WT" 'git commit -m x -- 2' "new.png"
+passes "50k a real pathspec still narrows with 2>&1" "$WT" 'git commit -m x -- note.txt 2>&1'
+W2=$(new_repo)
+art "$W2/art/new.png"
+git -C "$W2" add art/new.png
+blocks "50l exact miss command in a main checkout" "$W2" "git commit -m \"$MSG\" 2>&1; echo \"exit \$?\"" "new.png"
+approve "$WT/art/new.png"
+passes "50m approved bytes pass with 2>&1" "$WT" "git commit -m \"$MSG\" 2>&1"
+
+W=$(new_repo)
+art "$W/art/new.png"
+git -C "$W" add art/new.png
+git -C "$W" commit -qm img
+OID=$(git -C "$W" rev-parse HEAD)
+git -C "$W" checkout -q main
+GHLOG="$ROOT/gh-args"
+printf '#!/bin/sh\necho "$@" >>%s\necho %s\n' "$GHLOG" "'{\"headRefOid\":\"$OID\",\"files\":[{\"path\":\"art/new.png\"}]}'" >"$ROOT/bin/gh"
+chmod +x "$ROOT/bin/gh"
+PATH="$ROOT/bin:$PATH"
+: >"$GHLOG"
+blocks "51 gh pr ready 2>&1 judges the branch PR" "$W" 'gh pr ready 2>&1' "new.png"
+case "$(cat "$GHLOG")" in
+  *"pr view --json"*) pass "51b the PR was viewed with no selector" ;;
+  *) fail "51b the PR was viewed with no selector" "log=[$(cat "$GHLOG")]" ;;
+esac
+PATH=$OLDPATH
+
 echo "--- allowed without approval"
 W=$(new_repo)
 git -C "$W" rm -q art/pair.png
