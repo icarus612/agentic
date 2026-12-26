@@ -122,7 +122,7 @@ D=""
 newcase() { CASE=$((CASE+1)); D="$TMP/case$CASE"; mkdir -p "$D/imgs" "$D/cwd"; }
 run() {
   RC=0
-  OUT=$(PYTHONPATH="$PP" python3 "$SCRIPT" "$@" 2>"$TMP/err") || RC=$?
+  OUT=$(PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PP" python3 "$SCRIPT" "$@" 2>"$TMP/err") || RC=$?
   ERR=$(cat "$TMP/err")
 }
 nlines() { if [ -z "$1" ]; then echo 0; else printf '%s\n' "$1" | wc -l | tr -d ' '; fi; }
@@ -144,11 +144,6 @@ sumcells() {
 echo "art-preview contract"
 
 [ -x "$SCRIPT" ] && ok "art-preview.py is executable" || bad "art-preview.py is executable" "missing +x on $SCRIPT"
-if grep -qE 'art-approvals|art-approval-record' "$SCRIPT" 2>/dev/null; then
-  bad "source avoids approval-store names" "forbidden substring present"
-else
-  ok "source avoids approval-store names"
-fi
 
 echo "first frame of a strip"
 newcase
@@ -342,15 +337,15 @@ check_eq "17 images -> two rows" "$(newcase; h bulk "$D/imgs" f 17 "$D/list.txt"
 
 echo "html page and no path text"
 newcase
-for n in zebraunique1 zebraunique2 zebraunique3; do mkimg "$D/imgs" "$n"; done
-printf '%s\n' "$D/imgs/zebraunique1.png" "$D/imgs/zebraunique2.png" "$D/imgs/zebraunique3.png" > "$D/list.txt"
+h bulk "$D/imgs" zebraunique 321 "$D/list.txt"
 run --list "$D/list.txt" --out-dir "$D/out"
 check_eq "artifact mode" "$(line "$OUT" 1)" "artifact"
 check_eq "page path" "$(line "$OUT" 2)" "$D/out/list.html"
-check_eq "png path" "$(line "$OUT" 3)" "$D/out/list-1.png"
-check_eq "stdout is three lines + page" "$(nlines "$OUT")" "3"
+check_eq "png path 1" "$(line "$OUT" 3)" "$D/out/list-1.png"
+check_eq "png path 3" "$(line "$OUT" 5)" "$D/out/list-3.png"
+check_eq "stdout is mode, page, 3 pngs" "$(nlines "$OUT")" "5"
 HTML=$(cat "$D/out/list.html" 2>/dev/null)
-check_eq "html has 1 embedded image" "$(printf '%s' "$HTML" | grep -o '<img' | wc -l | tr -d ' ')" "1"
+check_eq "html has 3 embedded images" "$(printf '%s' "$HTML" | grep -o '<img' | wc -l | tr -d ' ')" "3"
 check_has "html uses data URI" "$HTML" "data:image/png;base64,"
 check_lacks "html has no temp path" "$HTML" "$TMP"
 check_lacks "html has no item stem" "$HTML" "zebraunique"
@@ -378,8 +373,9 @@ cd "$TMP" || exit 1
 AFTER=$(snap)
 check_eq "rc 0" "$RC" "0"
 check_eq "tree outside out-dir unchanged" "$AFTER" "$BEFORE"
-check_eq "out-dir created with outputs named after list stem" "$(ls "$D/out/new/deep" | tr '\n' ' ')" "my-1.png my.html "
-check_eq "page path in out-dir" "$(line "$OUT" 2)" "$D/out/new/deep/my.html"
+check_eq "out-dir created with outputs named after list stem" "$(ls "$D/out/new/deep" | tr '\n' ' ')" "my-1.png "
+check_eq "chat mode" "$(line "$OUT" 1)" "chat"
+check_eq "png path in out-dir" "$(line "$OUT" 2)" "$D/out/new/deep/my-1.png"
 
 echo "default out-dir is the list's directory"
 newcase

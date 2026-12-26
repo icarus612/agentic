@@ -24,6 +24,27 @@ GREY = (128, 128, 128, 255)
 PIL_MISSING = "art-preview: the Pillow image library is missing; install it with: python3 -m pip install Pillow"
 
 
+DESCRIPTION = """\
+Lay out existing art files as preview sheets (PNG). Needs Pillow.
+Nothing is drawn or changed: sheets only arrange the listed files,
+labelled by sprite name, never by path."""
+
+EPILOG = """\
+List file: one absolute path per line, each a .png or .sprite.json file.
+
+Output (stdout, one item per line):
+  chat      then 1 or 2 PNG paths: show those pictures in the chat.
+  artifact  then a page path, then PNG paths (3 or more PNGs, over 320
+            images): publish the page as a temporary private artifact
+            page and give the user the link; offer removal after they
+            answer.
+
+--variants a,b,c  colour variants: shows each base sprite once, plus one
+                  sprite in all its colours.
+
+A strip's top image is its first frame; no animation frames are needed."""
+
+
 class Parser(argparse.ArgumentParser):
     def error(self, message):
         fail(2, f"art-preview: {message}")
@@ -246,10 +267,16 @@ def write_html(path, header, png_paths):
 
 
 def main():
-    parser = Parser(prog="art-preview.py", add_help=True)
-    parser.add_argument("--list", required=True, dest="list_file")
-    parser.add_argument("--variants", default="")
-    parser.add_argument("--out-dir", default=None)
+    parser = Parser(
+        prog="art-preview.py",
+        add_help=True,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        description=DESCRIPTION,
+        epilog=EPILOG,
+    )
+    parser.add_argument("--list", required=True, dest="list_file", help="file with one absolute path per line (.png or .sprite.json)")
+    parser.add_argument("--variants", default="", help="comma-separated colour variant names, e.g. a,b,c")
+    parser.add_argument("--out-dir", default=None, help="where sheets are written (default: the list file's folder)")
     args = parser.parse_args()
 
     try:
