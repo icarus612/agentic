@@ -5,7 +5,7 @@ set -uo pipefail
 
 REPO_ROOT="${NEUTRAL_WORDING_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 RULE_MAX=24000
-ALWAYS_MAX=66000
+ALWAYS_MAX=66300
 CLAUDE_RT_REL="agent-specific/claude/rules/claude-runtime.md"
 AG_RT_REL="agent-specific/antigravity/rules/antigravity-runtime.md"
 

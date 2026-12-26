@@ -1,1 +1,2 @@
 # Unfinished items
+- **12-26-26, art picture page size for huge non-variant lists.** Asked: "Fix 1 now, save 2 for later (Recommended)" Missing: the temporary picture page made by `art-preview.py` embeds every sheet, so a non-variant list of about 20,000 images (about 128 sheets) may be too big to publish as an artifact; not reproduced. Stopped: user chose to save it for later; source code-review.md Round 1, second non-blocking finding (NB2). Saved from: art-manifest-tag-12-24-26 S14

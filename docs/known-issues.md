@@ -19,7 +19,12 @@ status (parked with a pointer / no plan / fixed and awaiting removal).
 - A git command held in a variable, or run from inside a python one-liner, is not seen at commit time. The later push or PR check still catches the image.
 - An agent that rewrites the `origin/<base>` refs or the `CLAUDE_BASE_BRANCH` setting, or builds the approval store path in pieces.
 
-Three more gaps are in the design:
+More gaps are in the design:
+- A list approval covers images the user did not each see, by the user's choice: the picture shows each base sprite once (plus one sprite in all its variants), not every image.
+- The list question's tag still carries the list's path, and the pin is only the list's checksum. An agent can still put extra files on the list before asking; that is the same trust as `files=`.
+- Guard-written lists and pictures under `~/.cache/art-approval-lists/` are never cleaned up.
+- The temporary picture page embeds every sheet, so a non-variant list of about 20,000 images may be too big to publish; not reproduced (saved as an unfinished item).
+- The art tests that name the store or the recorder cannot be run with a plain `bash`: the live guard refuses them. Run them with the sealed runner (`tests/run-isolated.sh --sha256 <hash> <abs path>`, see `conventions.md`). That is why the recorder's list tests are in `tests/art-list-approval.test.sh`, not in a file named after the recorder.
 - The approval hashes the file at the moment the user answers, so the file can change between showing it and the answer.
 - An image added and later removed stays in branch history, because only the net diff is checked.
 - Git calls can be slow on very large repos: the full-history listing runs whenever an image is in the diff.

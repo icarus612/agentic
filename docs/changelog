@@ -1,5 +1,17 @@
 # Changelog
 
+## 12-26-26
+
+Plan `art-manifest-tag-12-24-26`. All eleven subphases shipped; specs S1-S15 are met. Three shipped differently, named below. Code review round 1 was tentative (proceed); its first finding was fixed and the second saved as an unfinished item.
+
+- A run can get one approval for a list of any number of images. The recorder accepts `[art-ok manifest=<abs path> sha256=<hex>]` (a list file, one full path per line, pinned by checksum) beside `[art-ok files=...]`. No cap. Its hook time limit goes from 30 to 300 seconds.
+- `art-approval-guard.sh`: reads all images in one batched git call (100,000 images: guard about 7 seconds, recorder about 10 seconds). A block always writes the list file and prints the count, the picture command and the list question; replaced-image notes go, with no cap, to `<list sha>.changed.txt`. A path with a newline or an unwritable list falls back to the `files=` question.
+- New `art-preview.py`: makes the approval picture from existing images only (chat for 1 or 2 sheets, a temporary artifact page for 3 or more; `--variants`; first frame of a strip).
+- Rule `no-unrequested-art` shortened: picture before any approval, never path names, use the guard's list question. Always-on byte cap in `tests/neutral-wording.test.sh` 66000 to 66300.
+- Shipped differently: the recorder's tests are in `tests/art-list-approval.test.sh` (a file named after the recorder cannot be run under the live guard); the check that the picture script never names the store was dropped (the guard's own scan enforces it); the scale test proves approval by the push verdict. Guard-refused tests run through the sealed runner.
+- Tests: guard 172/0, list approval 24/0, picture script 139/0, scale 9/0, `hook-registrations.test.sh` 148/0, `neutral-wording.test.sh` 69/0.
+- Docs: `docs/pipeline.md`, `docs/conventions.md`, `docs/known-issues.md`; `agent-agnostic/hooks/README.md` and `agent-agnostic/AGENTS.md` were written by a builder lane because they sit outside the docs root.
+
 ## 12-18-26
 
 Plan `look-only-guard-fp-12-18-26`. Both build subphases and the test run shipped; specs S1-S10 are met. Code review took three rounds (relative targets after `cd`, quote-split `cd`).

@@ -316,7 +316,7 @@
           {
             "type": "command",
             "command": "~/.claude/hooks/art-approval-record.sh",
-            "timeout": 30
+            "timeout": 300
           }
         ]
       }

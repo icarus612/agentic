@@ -187,7 +187,9 @@ by `stop_hook_active`), `confirm-record.sh` and `confirm-check.sh` (the confirma
 or ready flip that carries image bytes the user has not approved, and, also on
 `Write|Edit|MultiEdit|NotebookEdit`, denies writes to the approvals store) and
 `art-approval-record.sh` (`PostToolUse` on `AskUserQuestion`, main session only; stores the
-sha256 of each file named in an `[art-ok files=…]` question answered `Approve art`).
+sha256 of each file named in an `[art-ok files=…]` question, or listed in the file pinned by an
+`[art-ok manifest=… sha256=…]` question, answered `Approve art`). The guard writes that list file and
+prints the `art-preview.py` helper (in `hooks/`, never wired) that shows the user the images.
 Antigravity has its own hooks in `../agent-specific/antigravity/hooks/`. A new hook that needs
 a single tool's payload or paths goes in that tool's folder; only a hook that runs unchanged on
 both tools belongs here.
