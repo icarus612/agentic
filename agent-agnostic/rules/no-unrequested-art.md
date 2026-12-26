@@ -25,9 +25,17 @@ Re-cutting, resizing, recolouring or regenerating an existing image needs the sa
 
 ## Before a commit
 
-1. Show the user the original and the result side by side. Show a new image on its own.
-2. Ask through the question wizard. Put the tag `[art-ok files=<abs path>[,<abs path>...]]` in the question and label one option exactly `Approve art`.
+1. Show the user a picture of the art before any approval question. Never ask them to judge art by path names.
+   - Run `art-preview.py --list <list file>` on the list. Add `--variants <name>,<name>,...` when the images are colour variants.
+   - Each base sprite shows once, plus one sprite in all its variants. A strip shows its top image (the first frame). No animation frames are needed.
+   - It prints `chat` or `artifact`. On `chat` (1 or 2 pictures), show those pictures in the chat.
+   - On `artifact` (3 or more), publish its page as a temporary private Claude artifact page and give the user the link. After the user answers, offer to remove the page. Remove it only on the user's yes.
+   - With no artifact tool, show the first 2 pictures in the chat and say plainly that the rest could not be shown.
+   - For a changed existing image, also show the original and the result side by side.
+2. Ask through the question wizard. Put the tag `[art-ok manifest=<list path> sha256=<checksum>]` in the question and label one option exactly `Approve art`. The list holds one full path per line. The guard prints the exact question and the picture command. The tag `[art-ok files=<abs path>[,<abs path>...]]` is still accepted, and still needs a picture.
 3. A subagent does not ask. It returns the file list to its caller.
+
+The picture is a layout of existing files, not re-cutting.
 
 Approval belongs to the exact bytes. Change the file again and you must ask again.
 
