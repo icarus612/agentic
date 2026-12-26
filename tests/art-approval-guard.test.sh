@@ -18,6 +18,7 @@ mkdir -p "$HOME"
 unset CLAUDE_CONFIG_DIR CLAUDE_BASE_BRANCH
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 STORE="$HOME/.claude/art-""approvals"
+export XDG_CACHE_HOME="$ROOT/cache"
 
 pass() { echo "PASS: $1"; TOTAL_PASS=$((TOTAL_PASS + 1)); }
 fail() { echo "FAIL: $1 ($2)"; TOTAL_FAIL=$((TOTAL_FAIL + 1)); }
@@ -49,6 +50,9 @@ passes() { # <label> <cwd> <command> [agent]
   run_hook "$GUARD" "$(bash_payload "$2" "$3" ${4:+"$4"})"
   if [ "$CODE" = 0 ] && [ -z "$ERR" ]; then pass "$1"; else fail "$1" "code=$CODE err=[$ERR]"; fi
 }
+
+list_path() { printf '%s\n' "$ERR" | sed -n 's/.*art-preview\.py --list \([^ ]*\).*/\1/p' | head -n 1; }
+printed_sha() { printf '%s\n' "$ERR" | sed -n 's/.*sha256=\([0-9a-f]\{64\}\)\].*/\1/p' | head -n 1; }
 
 same() { if [ "$2" = "$3" ]; then pass "$1"; else fail "$1" "want=[$3] got=[$2]"; fi; }
 
@@ -114,7 +118,7 @@ W=$(new_repo)
 art "$W/art/new.png"
 git -C "$W" add art/new.png
 blocks "01 unapproved new png blocks on commit" "$W" 'git commit -m x' "$W/art/new.png"
-blocks "01b message carries the exact tag" "$W" 'git commit -m x' "[art-ok files=$W/art/new.png]"
+blocks "01b message asks the list question" "$W" 'git commit -m x' "Approve these 1 images? [art-ok manifest="
 blocks "01c message sends a subagent back to its caller" "$W" 'git commit -m x' "Return this list to your caller" coder
 blocks "01d git -C from elsewhere" "$ROOT" "git -C $W commit -m x" "new.png"
 blocks "01e leading cd" "$ROOT" "cd $W && git commit -m x" "new.png"
@@ -177,9 +181,45 @@ approve "$W/my art/a b.png"
 passes "09b path with spaces passes once approved" "$W" 'git commit -m x'
 art "$W/a,b[1].png"
 git -C "$W" add "a,b[1].png"
-blocks "09c comma and bracket are encoded" "$W" 'git commit -m x' "a%2Cb[1%5D.png"
+blocks "09c comma and bracket are listed raw" "$W" 'git commit -m x' "Approve these 1 images? [art-ok manifest="
+LF=$(list_path)
+if [ -f "$LF" ] && grep -qxF "$W/a,b[1].png" "$LF" && ! grep -qF '%2C' "$LF"; then pass "09c2 list file holds the raw path"; else fail "09c2 list file holds the raw path" "list=[$LF]"; fi
 approve "$W/a%2Cb[1%5D.png"
 passes "09d the encoded path records" "$W" 'git commit -m x'
+
+W=$(new_repo)
+art "$W/art/one.png"
+git -C "$W" add art/one.png
+run_hook "$GUARD" "$(bash_payload "$W" 'git commit -m x')"
+LF=$(list_path)
+SUM=$(printed_sha)
+if [ "$CODE" = 2 ]; then pass "11 one new image blocks"; else fail "11 one new image blocks" "code=$CODE"; fi
+same "11b list file holds exactly the path" "$(cat "$LF" 2>/dev/null)" "$W/art/one.png"
+same "11c printed sha256 equals the list bytes" "$SUM" "$(sha256sum "$LF" 2>/dev/null | cut -d' ' -f1)"
+if [[ "$ERR" == *"python3 ~/.claude/hooks/art-preview.py --list $LF"* ]]; then pass "11d picture command printed"; else fail "11d picture command printed" "err=[$ERR]"; fi
+if [[ "$ERR" != *"files="* ]]; then pass "11e no files= tag in the list form"; else fail "11e no files= tag in the list form" "err=[$ERR]"; fi
+if [[ "$ERR" == *"manifest="* && "$ERR" == *"sha256=$SUM]"* ]]; then pass "11f question carries manifest and sha256"; else fail "11f question carries manifest and sha256" "err=[$ERR]"; fi
+if [[ "$LF" == "$XDG_CACHE_HOME/art-approval-lists/$SUM.txt" ]]; then pass "11g list lives under the cache dir, named by sha256"; else fail "11g list lives under the cache dir, named by sha256" "list=[$LF]"; fi
+if [[ "$LF" != "$STORE"* && -z "$(find "$STORE" -name '*.txt' 2>/dev/null)" ]]; then pass "11h list is not under the approvals store"; else fail "11h list is not under the approvals store" "list=[$LF]"; fi
+
+W=$(new_repo)
+mkdir "$W/many"
+for i in $(seq 1 60); do art "$W/many/$(printf 'i%02d' "$i").png"; done
+git -C "$W" add many
+run_hook "$GUARD" "$(bash_payload "$W" 'git commit -m x')"
+LF=$(list_path)
+SUM=$(printed_sha)
+if [ "$CODE" = 2 ] && [[ "$ERR" == *"Approve these 60 images? [art-ok manifest="* ]]; then pass "12 sixty new images ask one list question"; else fail "12 sixty new images ask one list question" "code=$CODE"; fi
+same "12b list has sixty lines" "$(wc -l <"$LF" 2>/dev/null | tr -d ' ')" "60"
+same "12c list is the sorted paths" "$(cat "$LF" 2>/dev/null)" "$(for i in $(seq 1 60); do printf '%s/many/i%02d.png\n' "$W" "$i"; done | sort)"
+same "12d printed sha256 equals the list bytes" "$SUM" "$(sha256sum "$LF" 2>/dev/null | cut -d' ' -f1)"
+if [[ "$ERR" == *"art-preview.py --list $LF"* ]]; then pass "12e picture command printed"; else fail "12e picture command printed" "err=[$ERR]"; fi
+if [[ "$ERR" != *"many/i01.png"* ]]; then pass "12f no image path in the message"; else fail "12f no image path in the message" "err=[$ERR]"; fi
+
+W=$(new_repo)
+art "$W/nl"$'\n'"x.png"
+git -C "$W" add -A
+blocks "13 newline path falls back to the files= tag" "$W" 'git commit -m x' "[art-ok files="
 
 echo "--- push and PR"
 W=$(new_repo)

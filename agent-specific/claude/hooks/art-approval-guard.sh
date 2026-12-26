@@ -99,10 +99,23 @@ class Repo:
                 out.append((path, new, set(old) != {"0"}))
         return out
 
-    def blob_sha(self, oid):
-        body = self.git("cat-file", "blob", oid)
-        m = re.match(rb"version https://git-lfs\.github\.com/spec/v1\n(?:.*\n)*?oid sha256:([0-9a-f]{64})\n", body)
-        return m.group(1).decode() if m else hashlib.sha256(body).hexdigest()
+    def blob_shas(self, oids):
+        oids = list(dict.fromkeys(oids))
+        if not oids:
+            return {}
+        data = self.git("cat-file", "--batch", data="".join(o + "\n" for o in oids).encode())
+        out, pos = {}, 0
+        for oid in oids:
+            end = data.find(b"\n", pos)
+            head = data[pos:end].split(b" ") if end >= 0 else []
+            if len(head) != 3 or head[1] != b"blob" or not head[2].isdigit():
+                raise Fail("git cat-file could not read blob " + oid)
+            start = end + 1
+            body = data[start:start + int(head[2])]
+            pos = start + int(head[2]) + 1
+            m = re.match(rb"version https://git-lfs\.github\.com/spec/v1\n(?:.*\n)*?oid sha256:([0-9a-f]{64})\n", body)
+            out[oid] = m.group(1).decode() if m else hashlib.sha256(body).hexdigest()
+        return out
 
     def file_sha(self, path):
         try:
@@ -188,10 +201,11 @@ def in_store(path, cwd):
 blocked = {}
 
 def judge(repo, items, known, origin):
+    shas = repo.blob_shas([o for _, o, _ in items if isinstance(o, str) and o not in known])
     for path, oid, existed in items:
         if oid in known:
             continue
-        sha = repo.blob_sha(oid) if isinstance(oid, str) else oid[0]
+        sha = shas[oid] if isinstance(oid, str) else oid[0]
         if approved(sha):
             continue
         full = os.path.join(repo.top, path)
@@ -256,9 +270,18 @@ def check_commit(repo, opts, adds):
                 tracked[os.fsdecode(path)] = meta.split()[2].decode()
         known |= set(tracked.values())
     judge(repo, items, known, "HEAD")
+    plain = [p for p in candidates if "\n" not in p]
+    oids = {}
+    if plain:
+        got = os.fsdecode(repo.git("hash-object", "--stdin-paths", data=os.fsencode("".join(p + "\n" for p in plain)))).split("\n")
+        if len(got) != len(plain) + 1:
+            raise Fail("git hash-object returned an unexpected result")
+        oids = dict(zip(plain, got))
+    pending = []
     for path in candidates:
-        if repo.file_oid(path) not in known:
-            judge(repo, [(path, (repo.file_sha(path),), path in tracked)], known, "HEAD")
+        if (oids[path] if path in oids else repo.file_oid(path)) not in known:
+            pending.append((path, (repo.file_sha(path),), path in tracked))
+    judge(repo, pending, known, "HEAD")
 
 def check_tip(repo, ref):
     tip = repo.commit_of(ref) or repo.commit_of("HEAD")
@@ -697,6 +720,26 @@ def encode(path):
         path = path.replace(char, code)
     return path
 
+def write_list(files):
+    if any("\n" in f for f in files):
+        return None
+    data = "".join(f + "\n" for f in files).encode("utf-8", "surrogateescape")
+    digest = hashlib.sha256(data).hexdigest()
+    cache = os.environ.get("XDG_CACHE_HOME") or os.path.join(os.path.expanduser("~"), ".cache")
+    folder = os.path.join(os.path.abspath(os.path.expanduser(cache)), "art-approval-lists")
+    path = os.path.join(folder, digest + ".txt")
+    if in_store(path, "/"):
+        return None
+    tmp = "%s.tmp%d" % (path, os.getpid())
+    try:
+        os.makedirs(folder, exist_ok=True)
+        with open(tmp, "wb") as fh:
+            fh.write(data)
+        os.replace(tmp, path)
+    except OSError:
+        return None
+    return path, digest
+
 def stop(text):
     sys.stderr.write(text)
     sys.exit(2)
@@ -731,7 +774,29 @@ def main():
     if not blocked:
         return
     files = sorted(blocked)
-    lines = ["art-approval-guard: BLOCKED - the user has not approved these image files:", ""]
+    header = "art-approval-guard: BLOCKED - the user has not approved these image files:"
+    listed = write_list(files)
+    if listed:
+        list_path, digest = listed
+        lines = [
+            header, "",
+            "%d images are blocked. The list is in %s" % (len(files), list_path),
+            "",
+            "If the user did not ask for this change, restore the original instead.",
+            "If you are a subagent: do not ask. Return the list path to your caller.",
+            "Otherwise:",
+            "  1. Show the user this picture before asking:",
+            "     python3 ~/.claude/hooks/art-preview.py --list %s" % list_path,
+            "     (add --variants <names> when the images are colour variants)",
+            "  2. Ask with AskUserQuestion, options \"Approve art\" and \"Reject\", and this question:",
+            "",
+            "Approve these %d images? [art-ok manifest=%s sha256=%s]" % (len(files), encode(list_path), digest),
+            "",
+            "Only the answer \"Approve art\" counts, and only for these exact bytes.",
+            "",
+        ]
+        stop("\n".join(lines))
+    lines = [header, ""]
     lines += ["  %s (%s)" % (f, blocked[f]) for f in files]
     lines += [
         "",
