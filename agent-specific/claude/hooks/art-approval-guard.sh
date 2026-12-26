@@ -740,6 +740,20 @@ def write_list(files):
         return None
     return path, digest
 
+def write_notes(noted_lines, list_path):
+    data = "".join(line + "\n" for line in noted_lines).encode("utf-8", "surrogateescape")
+    path = list_path[:-4] + ".changed.txt"
+    if in_store(path, "/"):
+        return None
+    tmp = "%s.tmp%d" % (path, os.getpid())
+    try:
+        with open(tmp, "wb") as fh:
+            fh.write(data)
+        os.replace(tmp, path)
+    except OSError:
+        return None
+    return path
+
 def stop(text):
     sys.stderr.write(text)
     sys.exit(2)
@@ -776,17 +790,20 @@ def main():
     files = sorted(blocked)
     header = "art-approval-guard: BLOCKED - the user has not approved these image files:"
     listed = write_list(files)
+    notes_path = None
     if listed:
+        noted = ["%s (%s)" % (f, blocked[f]) for f in files if blocked[f] != "new image"]
+        if noted:
+            notes_path = write_notes(noted, listed[0])
+    if listed and (notes_path or not noted):
         list_path, digest = listed
-        noted = [f for f in files if blocked[f] != "new image"]
         lines = [
             header, "",
             "%d images are blocked. The list is in %s" % (len(files), list_path),
             "",
         ]
-        if noted:
-            lines.append("Changed or mismatched images (%d, first 20 shown):" % len(noted))
-            lines += ["  %s (%s)" % (f, blocked[f]) for f in noted[:20]]
+        if notes_path:
+            lines.append("Changed or mismatched images (%d): the notes are in %s" % (len(noted), notes_path))
             lines.append("")
         lines += [
             "If the user did not ask for this change, restore the original instead.",

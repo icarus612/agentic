@@ -158,7 +158,10 @@ passes "05k approved bytes pass with add && commit" "$W" 'git add x.png && git c
 W=$(new_repo)
 art "$W/art/old.png"
 blocks "06 commit -am picks up a modified png" "$W" 'git commit -am x' "$W/art/old.png"
-blocks "06b names the original" "$W" 'git commit -am x' "show HEAD:art/old.png"
+run_hook "$GUARD" "$(bash_payload "$W" 'git commit -am x')"
+NF=$(list_path)
+NF="${NF%.txt}.changed.txt"
+if [ -f "$NF" ] && grep -qF "show HEAD:art/old.png" "$NF"; then pass "06b notes file names the original"; else fail "06b notes file names the original" "notes=[$NF]"; fi
 blocks "06c commit pathspec" "$W" 'git commit -m x art/old.png' "old.png"
 blocks "06d commit --all" "$W" 'git commit --all -m x' "old.png"
 passes "06e a message that looks like -a does not stage" "$W" 'git commit --allow-empty -m "-a"'
@@ -235,6 +238,85 @@ blocks "14 unwritable list folder falls back to the files= tag" "$W" 'git commit
 export XDG_CACHE_HOME=$STORE
 blocks "14b list path inside the store falls back to the files= tag" "$W" 'git commit -m x' "[art-ok files="
 same "14c nothing written into the store" "$(find "$STORE" -name '*.txt' 2>/dev/null | wc -l | tr -d ' ')" "0"
+export XDG_CACHE_HOME=$SAVED_CACHE
+
+echo "--- changed-image notes file"
+# mk_changed <count> [extra-new-count]: feature branch whose <count> base images (on origin/main) are all modified and staged
+mk_changed() {
+  local w i
+  w=$(new_repo)
+  (
+    cd "$w" || exit 1
+    git checkout -q main
+    for i in $(seq 1 "$1"); do printf 'BASE-%s' "$i" >"art/chg$(printf '%02d' "$i").png"; done
+    git add art
+    git commit -qm base2
+    git push -q origin main 2>/dev/null
+    git checkout -q feature/x
+    git merge -q --ff-only main
+  )
+  for i in $(seq 1 "$1"); do art "$w/art/chg$(printf '%02d' "$i").png"; done
+  for i in $(seq 1 "${2:-0}"); do art "$w/art/brandnew$i.png"; done
+  git -C "$w" add -A art
+  printf '%s' "$w"
+}
+
+SAVED_CACHE=$XDG_CACHE_HOME
+export XDG_CACHE_HOME="$ROOT/cache-notes"
+W=$(mk_changed 25 3)
+run_hook "$GUARD" "$(bash_payload "$W" 'git commit -m x')"
+LF=$(list_path)
+NF="${LF%.txt}.changed.txt"
+if [ "$CODE" = 2 ]; then pass "15 changed plus new images block"; else fail "15 changed plus new images block" "code=$CODE err=[$ERR]"; fi
+if [[ -n "$LF" && "$ERR" == *"$NF"* ]]; then pass "15b message names <list sha>.changed.txt beside the list"; else fail "15b message names <list sha>.changed.txt beside the list" "err=[$ERR]"; fi
+if [[ "$ERR" == *"Changed or mismatched images (25): the notes are in $NF"* ]]; then pass "15c message carries the count 25 and the notes path"; else fail "15c message carries the count 25 and the notes path" "err=[$ERR]"; fi
+if ! printf '%s\n' "$ERR" | grep -qE 'chg[0-9]+\.png \('; then pass "15d message holds no per-image note lines"; else fail "15d message holds no per-image note lines" "err=[$ERR]"; fi
+same "15e notes file has 25 lines" "$(wc -l <"$NF" 2>/dev/null | tr -d ' ')" "25"
+BADLINES=$(grep -cvE '^.+ \(.+\)$' "$NF" 2>/dev/null)
+same "15f every line is <path> (<reason>)" "$BADLINES" "0"
+same "15g one line per changed path, sorted" "$(sed -n 's/ (.*)$//p' "$NF" 2>/dev/null)" "$(for i in $(seq 1 25); do printf '%s/art/chg%02d.png\n' "$W" "$i"; done | sort)"
+same "15h new paths absent from the notes" "$(grep -c 'brandnew' "$NF" 2>/dev/null)" "0"
+same "15i list file still holds all 28 paths" "$(wc -l <"$LF" 2>/dev/null | tr -d ' ')" "28"
+same "15j nothing written into the store" "$(find "$STORE" -name '*.changed.txt' 2>/dev/null | wc -l | tr -d ' ')" "0"
+
+W=$(new_repo)
+art "$W/art/only-new.png"
+git -C "$W" add art/only-new.png
+run_hook "$GUARD" "$(bash_payload "$W" 'git commit -m x')"
+LF=$(list_path)
+if [ "$CODE" = 2 ] && [ -f "$LF" ]; then pass "16 only-new set blocks with a list"; else fail "16 only-new set blocks with a list" "code=$CODE err=[$ERR]"; fi
+same "16b no notes file for that list" "$(find "$(dirname "$LF")" -name "$(basename "${LF%.txt}").changed.txt" 2>/dev/null | wc -l | tr -d ' ')" "0"
+if [[ "$ERR" != *"Changed or mismatched"* ]]; then pass "16c no Changed or mismatched line"; else fail "16c no Changed or mismatched line" "err=[$ERR]"; fi
+
+W=$(mk_changed 3)
+export XDG_CACHE_HOME="$ROOT/notadir"
+blocks "17 unwritable cache with changed images gives the files= message" "$W" 'git commit -m x' "[art-ok files="
+
+export XDG_CACHE_HOME="$ROOT/cache-notes2"
+W=$(mk_changed 3)
+run_hook "$GUARD" "$(bash_payload "$W" 'git commit -m x')"
+NF="$(list_path)"
+NF="${NF%.txt}.changed.txt"
+rm -f "$NF"
+mkdir "$NF"
+blocks "17b notes write failure gives the files= message" "$W" 'git commit -m x' "[art-ok files="
+
+export XDG_CACHE_HOME="$ROOT/cache-notes3"
+W=$(mk_changed 2)
+mkdir -p "$W/nlx"
+printf 'BASE' >"$W/nlx/q"$'\n'"r.png"
+git -C "$W" add -A nlx
+git -C "$W" commit -qm nlbase
+git -C "$W" push -q origin feature/x:main 2>/dev/null
+printf 'CHANGED' >"$W/nlx/q"$'\n'"r.png"
+art "$W/art/chg01.png"
+git -C "$W" add -A
+blocks "18 newline path among changed images gives the files= message" "$W" 'git commit -m x' "[art-ok files="
+
+export XDG_CACHE_HOME=$STORE
+W=$(mk_changed 3)
+blocks "19 cache inside the store gives the files= message" "$W" 'git commit -m x' "[art-ok files="
+same "19b no notes file inside the store" "$(find "$STORE" -name '*.changed.txt' 2>/dev/null | wc -l | tr -d ' ')" "0"
 export XDG_CACHE_HOME=$SAVED_CACHE
 
 echo "--- push and PR"
@@ -483,6 +565,42 @@ record "$(ask_payload '{}' "Both? [art-ok files=$W/b.png,$W/gone.png]" "Approve 
 same "23 two files, one missing: the real one is stored" "$(stored)" 2
 [[ "$OUT" == *"gone.png"* ]] && pass "23b the missing one is named" || fail "23b the missing one is named" "$OUT"
 same "23c recorder exits 0" "$CODE" 0
+
+echo "--- end to end: question, picture, approval, pass"
+rm -rf "$STORE"
+PREVIEW="$REPO_ROOT/agent-agnostic/hooks/art-preview.py"
+png() { # <path> <seed>
+  python3 -c '
+import struct, sys, zlib
+def chunk(kind, body):
+    return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+seed = int(sys.argv[2]) % 256
+row = b"\x00" + bytes([seed, 40, 90, 255]) * 4
+data = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 4, 4, 8, 6, 0, 0, 0)) \
+    + chunk(b"IDAT", zlib.compress(row * 4)) + chunk(b"IEND", b"")
+open(sys.argv[1], "wb").write(data)' "$1" "$2"
+}
+W=$(new_repo)
+mkdir "$W/e2e"
+for i in 1 2 3 4 5; do png "$W/e2e/s$i.png" "$i"; done
+git -C "$W" add e2e
+blocks "40 five new images block" "$W" 'git commit -m x' "Approve these 5 images? [art-ok manifest="
+LF=$(list_path)
+QUESTION=$(printf '%s\n' "$ERR" | sed -n 's/^\(Approve these 5 images? \[art-ok manifest=[^]]*\]\)$/\1/p' | head -n 1)
+PICOUT=$(python3 "$PREVIEW" --list "$LF" --out-dir "$ROOT/pics" 2>/dev/null)
+same "40b picture output starts with chat" "$(printf '%s\n' "$PICOUT" | sed -n 1p)" "chat"
+PIC=$(printf '%s\n' "$PICOUT" | sed -n 2p)
+if [ -n "$PIC" ] && [ -f "$PIC" ] && [ "$(printf '%s\n' "$PICOUT" | wc -l | tr -d ' ')" = 2 ]; then pass "40c the one printed picture exists"; else fail "40c the one printed picture exists" "out=[$PICOUT]"; fi
+if [ -n "$QUESTION" ]; then pass "40d printed question found"; else fail "40d printed question found" "err=[$ERR]"; fi
+ASK=$((ASK + 1))
+record "$(ask_payload '{}' "$QUESTION" "Approve art")"
+same "40e recorder stored all five" "$(stored)" 5
+passes "41 the same commit passes after the list approval" "$W" 'git commit -m x'
+png "$W/e2e/s3.png" 77
+git -C "$W" add e2e
+blocks "42 one changed image blocks again" "$W" 'git commit -m x' "Approve these 1 images? [art-ok manifest="
+LF2=$(list_path)
+same "42b the new list holds only the changed image" "$(cat "$LF2" 2>/dev/null)" "$W/e2e/s3.png"
 
 echo "--- store protection"
 NAME="art-""approvals"
