@@ -253,6 +253,11 @@ def check_commit(repo, opts, adds):
     against = head or repo.empty_tree()
     staged = repo.changed("--cached", against)
     if opts["paths"] and not opts["include"] and not everything:
+        known_paths = run(["git", *repo.gargs, "ls-files", "-z", "--", *opts["paths"]], repo.cwd, repo.env)
+        matches = known_paths.returncode == 0 and known_paths.stdout.strip(b"\0") != b""
+    else:
+        matches = False
+    if matches:
         r = run(["git", *repo.gargs, "diff", "--cached", "--name-only", "-z", "--no-relative", against, "--",
                  *opts["paths"]], repo.cwd, repo.env)
         if r.returncode == 0:
@@ -423,6 +428,8 @@ class Shell:
                     self.writes = self.writes or t
             elif re.fullmatch(r"[();<>|&]+", t):
                 if re.search(r"[<>]", t):
+                    if seg and seg[-1].isdigit():
+                        seg.pop()
                     skip = True
                     continue
                 self.segment(seg, inners, depth)
