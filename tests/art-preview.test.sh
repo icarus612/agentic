@@ -307,6 +307,17 @@ printf '%s\n' "$D/imgs/ann_red.png" "$D/imgs/ann_blue.png" > "$D/list.txt"
 run --list "$D/list.txt"
 check_eq "two pictures" "$(h nonbgcells "$D/list-1.png")" "2"
 
+echo "path with carriage return or form feed stays one entry"
+newcase
+mkimg "$D/imgs" "cr"
+cp "$D/imgs/cr.png" "$D/imgs/a"$'\r'"b.png"
+cp "$D/imgs/cr.png" "$D/imgs/c"$'\f'"d.png"
+printf '%s\n' "$D/imgs/a"$'\r'"b.png" "$D/imgs/c"$'\f'"d.png" > "$D/list.txt"
+run --list "$D/list.txt"
+check_eq "rc 0" "$RC" "0"
+check_eq "two pictures, none skipped" "$(h nonbgcells "$D/list-1.png")" "2"
+check_lacks "nothing reported missing" "$ERR" "do not exist"
+
 echo "PNG counts and modes"
 for spec in "5 chat 1" "160 chat 1" "161 chat 2" "320 chat 2" "321 artifact 3"; do
   set -- $spec

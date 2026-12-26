@@ -69,7 +69,7 @@ def read_list(list_path):
         text = raw.decode("utf-8")
     except (OSError, UnicodeDecodeError):
         fail(2, f"art-preview: cannot read list file {os.path.basename(list_path)}")
-    lines = [ln for ln in text.splitlines() if ln != ""]
+    lines = [ln for ln in text.split("\n") if ln != ""]
     return lines, hashlib.sha256(raw).hexdigest()[:12]
 
 
