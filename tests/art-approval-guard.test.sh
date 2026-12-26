@@ -43,7 +43,11 @@ print(json.dumps(p))' "$@"
 
 blocks() { # <label> <cwd> <command> <needle> [agent]
   run_hook "$GUARD" "$(bash_payload "$2" "$3" ${5:+"$5"})"
-  if [ "$CODE" = 2 ] && [[ "$ERR" == *"$4"* ]]; then pass "$1"; else fail "$1" "code=$CODE err=[$ERR]"; fi
+  local listed=""
+  local lp
+  lp=$(list_path)
+  [ -n "$lp" ] && [ -f "$lp" ] && listed=$(cat "$lp")
+  if [ "$CODE" = 2 ] && [[ "$ERR"$'\n'"$listed" == *"$4"* ]]; then pass "$1"; else fail "$1" "code=$CODE err=[$ERR]"; fi
 }
 
 passes() { # <label> <cwd> <command> [agent]
@@ -220,6 +224,18 @@ W=$(new_repo)
 art "$W/nl"$'\n'"x.png"
 git -C "$W" add -A
 blocks "13 newline path falls back to the files= tag" "$W" 'git commit -m x' "[art-ok files="
+
+W=$(new_repo)
+art "$W/art/fb.png"
+git -C "$W" add art/fb.png
+SAVED_CACHE=$XDG_CACHE_HOME
+printf 'x' >"$ROOT/notadir"
+export XDG_CACHE_HOME="$ROOT/notadir"
+blocks "14 unwritable list folder falls back to the files= tag" "$W" 'git commit -m x' "[art-ok files="
+export XDG_CACHE_HOME=$STORE
+blocks "14b list path inside the store falls back to the files= tag" "$W" 'git commit -m x' "[art-ok files="
+same "14c nothing written into the store" "$(find "$STORE" -name '*.txt' 2>/dev/null | wc -l | tr -d ' ')" "0"
+export XDG_CACHE_HOME=$SAVED_CACHE
 
 echo "--- push and PR"
 W=$(new_repo)

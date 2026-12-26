@@ -778,12 +778,19 @@ def main():
     listed = write_list(files)
     if listed:
         list_path, digest = listed
+        noted = [f for f in files if blocked[f] != "new image"]
         lines = [
             header, "",
             "%d images are blocked. The list is in %s" % (len(files), list_path),
             "",
+        ]
+        if noted:
+            lines.append("Changed or mismatched images (%d, first 20 shown):" % len(noted))
+            lines += ["  %s (%s)" % (f, blocked[f]) for f in noted[:20]]
+            lines.append("")
+        lines += [
             "If the user did not ask for this change, restore the original instead.",
-            "If you are a subagent: do not ask. Return the list path to your caller.",
+            "If you are a subagent: do not ask. Return this list to your caller.",
             "Otherwise:",
             "  1. Show the user this picture before asking:",
             "     python3 ~/.claude/hooks/art-preview.py --list %s" % list_path,
