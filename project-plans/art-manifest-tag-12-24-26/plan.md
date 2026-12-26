@@ -1,17 +1,18 @@
 # Art approval by list file with a picture, built for huge batches
 
-**Type:** `feature` · **Planner module:** `plan-feature` · **Spec:** `art-manifest-tag-12-24-26.spec.md` (sibling; holds the ask of record and S1-S14).
+**Type:** `feature` · **Planner module:** `plan-feature` · **Spec:** `spec.md` (beside this plan; holds the ask of record and S1-S15).
 
 **Supersedes:** nothing.
 
 > [!WARNING]
-> **Guard-hook edits.** Five subphases edit hook scripts, files under a `hooks/` dir, or the settings `hooks` block. They need the user's authorization at the plan gate:
+> **Guard-hook edits.** Seven subphases edit hook scripts, files under a `hooks/` dir, or the settings `hooks` block. They need the user's authorization at the plan gate:
 >
 > - **1.1** edits `agent-specific/claude/hooks/art-approval-record.sh` (`PostToolUse` on `AskUserQuestion`, main session only; it writes the approvals store).
 > - **2.1** edits `agent-specific/claude/hooks/art-approval-guard.sh` (`PreToolUse` on `Bash` for every agent, and on `Write|Edit|MultiEdit|NotebookEdit`; fails closed).
 > - **2.2** edits `agent-specific/claude/hooks/art-approval-guard.sh` (same hook; it always writes a list file outside the store and prints the list question).
 > - **3.1** adds `agent-agnostic/hooks/art-preview.py`, a helper that is never wired as a hook. It is listed because it sits under `hooks/`.
 > - **4.1** edits the `hooks` block of `agent-specific/claude/settings.json` (the recorder's `timeout`).
+> - **6.4** edits `agent-specific/claude/hooks/art-approval-guard.sh` (same hook as 2.1 and 2.2; it writes a second file of replaced-image notes beside the list). It was added during the build after the user's answer "Yes, name all of them (Recommended)". The user's plan-gate "authorize" covered 1.1, 2.1, 2.2, 3.1 and 4.1, so 6.4 needs its own authorization before dispatch.
 > - **7.1** edits `agent-agnostic/hooks/README.md`. It is docs only, listed because it sits under `hooks/`.
 >
 > A mistake in 2.1 or 2.2 can block every commit and push that carries an image, or, worse, let one through. A mistake in 1.1 can store an approval the user did not give. The existing suite (S10) and the end-to-end test (6.1) are the check on both.
@@ -41,15 +42,16 @@
 - [ ] Phase 5: Rule text
   - [ ] 5.1: Rule says every approval comes with a picture and the list question (lane 5)
 - [ ] Phase 6: Integration
-  - [ ] 6.1: End-to-end: guard question, picture, recorder approval, guard pass (after: 1.1, 2.2, 3.1)
-  - [ ] 6.2: Scale check on 100,000 files                              (after: 1.1, 2.1, 2.2, 4.1)
-  - [ ] 6.3: Affected-only test run                                    (after: 5.1, 6.1, 6.2)
+  - [ ] 6.4: Guard saves every replaced-image note to a file           (lane 6, after: 2.2)
+  - [ ] 6.1: End-to-end: guard question, picture, recorder approval, guard pass (lane 6, after: 1.1, 2.2, 3.1, 6.4)
+  - [ ] 6.2: Scale check on 100,000 files                              (lane 6, after: 1.1, 2.1, 2.2, 4.1, 6.1)
+  - [ ] 6.3: Affected-only test run                                    (lane 6, after: 5.1, 6.1, 6.2)
 - [ ] Phase 7: Record
   - [ ] 7.1: Hooks README, pipeline page, conventions, known issues, changelog (after: 6.3)
 
 ## Goal & scope
 
-**Goal.** A run can get one approval for a list of any number of images. The user sees a picture of the art, not path names. The recorder and the guard both hold up at tens of thousands of files and beyond (spec S1-S14).
+**Goal.** A run can get one approval for a list of any number of images. The user sees a picture of the art, not path names. The recorder and the guard both hold up at tens of thousands of files and beyond (spec S1-S15). Every image that replaces a committed one is named, so the user can be shown old next to new for each (S15, 6.4).
 
 **In scope.**
 - The recorder accepts `[art-ok manifest=<abs path> sha256=<hex>]` (S1-S5) and still accepts `[art-ok files=...]` (S10). The user did not ask to remove the old form.
@@ -101,7 +103,7 @@
   - Team colours are a `_<colour>` suffix on the stem; one base sprite has 16.
   - The humanoids list is 4,160 lines: 2,080 strips and 2,080 `.sprite.json` files, which is 130 base sprites times 16 colours.
 - `git` plumbing already used by the guard: `cat-file`, `hash-object`, `diff --raw -z`, `ls-files -z`. The new calls are `git cat-file --batch` and `git hash-object --stdin-paths`. Both ran without error on the planning machine.
-- Tests are plain `tests/*.test.sh` Bash files with no framework (`docs/architecture.md:188-191`). `tests/art-approval-guard.test.sh` runs through `tests/run-isolated.sh` (`docs/architecture.md:190-191`).
+- Tests are plain `tests/*.test.sh` Bash files with no framework (`docs/architecture.md:188-191`). `tests/art-approval-guard.test.sh` runs through `tests/run-isolated.sh` (`docs/architecture.md:190-191`), and so do the new `tests/art-list-approval.test.sh` and `tests/art-approval-scale.test.sh`.
 
 ## Conventions to enforce
 
@@ -172,8 +174,9 @@ What this shows:
 ## Phase 1: Recorder list form
 
 **1.1: Recorder reads the pinned list tag**
-- **File scope:** `agent-specific/claude/hooks/art-approval-record.sh`; `tests/art-approval-record.test.sh` (new).
+- **File scope:** `agent-specific/claude/hooks/art-approval-record.sh`; `tests/art-list-approval.test.sh` (new).
 - **Specs:** S1, S2, S3, S4, S5, S6, S10
+- **Test file name:** set during the build by the user's 12-26-26 answer, "Give the new test file a different name (Recommended)". A file named after the recorder could never be run, even in the sealed runner, because the installed art guard refuses any command that names the recorder (`art-approval-guard.sh:141`, `:722-723`).
 - **Pattern to follow:**
   - The existing tag loop and store loop (`art-approval-record.sh:53-62`, `:81-103`).
   - For the new test file: the payload and transcript helpers `ask_payload`/`record` (`tests/art-approval-guard.test.sh:81-110`) and the flat-hooks setup (`:6-20`), copied in.
@@ -194,7 +197,7 @@ What this shows:
     - When lines fail, it names the first 20 and gives the total count.
   - The gates at `:47`, `:56`, `:64-79` and `:84` apply unchanged to the list form.
 - **Test oracle:** new contract tests.
-- **Test approach:** in `tests/art-approval-record.test.sh`:
+- **Test approach:** in `tests/art-list-approval.test.sh`, run through the sealed runner, `bash tests/run-isolated.sh --sha256 <hash of tests/run-isolated.sh> <absolute path of tests/art-list-approval.test.sh>` (`docs/conventions.md:256`). The file holds the store's path plainly, never split into pieces. It runs only through the sealed runner, where the live guard does not read the test file's text.
   - a list of 3 files is approved and gives 3 records;
   - a list edited after the question was asked stores nothing and says so;
   - a list missing on disk stores nothing;
@@ -225,7 +228,7 @@ What this shows:
 - **Test oracle:** existing suite, plus an equivalence check.
   - All of `tests/art-approval-guard.test.sh` passes unchanged.
   - On a scratch repo of a few hundred mixed new, changed, already-known and approved images, the old and new guard print the same blocked list.
-- **Test approach:** the orchestrator runs the existing suite through `tests/run-isolated.sh`. The builder runs the equivalence check in scratch and records both outputs in its exit report.
+- **Test approach:** the orchestrator runs the existing suite through the sealed runner, `bash tests/run-isolated.sh --sha256 <hash of tests/run-isolated.sh> <absolute path of tests/art-approval-guard.test.sh>` (`docs/conventions.md:256`). The builder runs the equivalence check in scratch and records both outputs in its exit report.
 
 **2.2: Guard always writes the list file and prints the list question**
 - **File scope:** `agent-specific/claude/hooks/art-approval-guard.sh`; `tests/art-approval-guard.test.sh` (cases 01b at `:117` and 09c at `:180` are changed to check the list question; new cases are appended to the commit section; no other existing case is edited).
@@ -264,6 +267,12 @@ What this shows:
     - **1 or 2 pictures:** it prints `chat`, then the full path of each PNG, one per line.
     - **3 or more pictures:** it also writes one HTML page holding all the pictures, embedded so the page stands alone. It prints `artifact`, then the page's full path, then each PNG's full path, one per line.
   - That output is its only standard output. 6.1, 6.2 and the agent asking read it.
+  - **How-to text.** The rule is kept short (5.1), so the script's `--help` carries the how-to. Every run also prints the same text on standard error, so the agent that runs the command sees it:
+    - `chat`: show the pictures in the chat before asking;
+    - `artifact`: publish the page as a temporary private Claude artifact page and give the user the link, then after the answer offer to remove it and remove it only on the user's yes;
+    - no artifact tool: show the first 2 pictures and say plainly that the rest could not be shown;
+    - add `--variants` for colour variants: each base sprite is shown once, plus one sprite in all its colours;
+    - the top image of a strip is its first frame, so animation frames are not needed.
   - It never names the approvals store, so the guard allows running it (`art-approval-guard.sh:492-493`).
   - Top image:
     - For a `.png` strip with a `.sprite.json` of the same stem in the list, the top image is the strip's first frame: strip width divided by the sprite file's `frames` count, at full strip height.
@@ -288,7 +297,10 @@ What this shows:
   - an unpaired sprite file is shown;
   - 320 images give `chat` and 2 PNGs, while 321 images give `artifact`, a page and 3 PNGs;
   - with Pillow made unimportable, it exits 1 with the plain message and writes nothing;
+  - `--help` and standard error both hold the how-to lines above;
   - a 20,384-line list finishes under the limit.
+- **Not tested here:** whether the script's text names the approvals store or the recorder. Such a check would put the store's name in the test file. The installed guard refuses to run a script whose text names the store (`art-approval-guard.sh:492-493`), so that check would make the test unrunnable. The same guard check already refuses to run the picture script if it ever names the store. Hiding the names with split strings is not allowed.
+- **Run:** `bash tests/art-preview.test.sh`, or through the sealed runner if the live guard refuses that.
 
 ## Phase 4: Time limits
 
@@ -305,27 +317,59 @@ What this shows:
 ## Phase 5: Rule text
 
 **5.1: Rule says every approval comes with a picture and the list question**
-- **File scope:** `agent-agnostic/rules/no-unrequested-art.md`.
+- **File scope:** `agent-agnostic/rules/no-unrequested-art.md`; `tests/neutral-wording.test.sh` (`ALWAYS_MAX` at `:8` only).
 - **Specs:** S1, S11, S14
 - **Pattern to follow:** the "Before a commit" steps (`no-unrequested-art.md:26-36`), in the same short, plain style.
+- **Size limit, set during the build:** the always-on rules share a byte limit, `ALWAYS_MAX=66000` (`tests/neutral-wording.test.sh:8`, checked at `:214`), and only 17 bytes were free. The user chose "Short rule, small raise of the limit (Recommended)" (12-26-26).
 - **Acceptance criteria:**
-  - Step 1 adds, before any approval question: run `art-preview.py` on the list, with `--variants` for colour variants. Then show the user what it made (S14):
-    - `chat` (1 or 2 pictures): show those pictures in the chat.
-    - `artifact` (3 or more): publish the page as a temporary private Claude artifact page and give the user the link. The page is temporary: after the user has answered, the agent offers to remove it, and removes it only on the user's yes, as the artifact tool requires.
-    - An agent with no artifact tool shows the first 2 pictures in the chat and says plainly that the rest could not be shown.
-  - Step 1 keeps today's rule for a changed existing image: show the original and the result side by side (`no-unrequested-art.md:28`). The user did not ask to remove it. The picture rule applies on top.
-  - Step 1 adds:
-    - for variants, each base sprite's top image once plus one sprite in all its variants;
-    - the top image of a strip is its first frame, and no animation frames are needed;
-    - the user is never asked to judge art by path names.
-  - Step 2 names the list tag, `[art-ok manifest=<list path> sha256=<checksum>]`, with one full path per line, and says the guard prints the exact question and picture command.
-    - It keeps `files=` as accepted, with a picture still required.
-  - One line states that the picture is a layout of existing files (line 17), not re-cutting (line 21).
+  - The rule keeps only four things:
+    - show the user a picture of the images before any art approval question;
+    - never ask the user to judge art by path names;
+    - use the list question the guard prints;
+    - keep today's side-by-side line for a changed existing image (`no-unrequested-art.md:28`). The user did not ask to remove it, and the picture rule applies on top.
+  - `files=` stays accepted, with a picture still required.
+  - The how-to detail leaves the rule. Each piece now lives here:
+
+    | Piece | Where it lives now |
+    |---|---|
+    | the picture command | guard message, lane 2, merged (`.artifacts/notes/l2/list-question.md`) |
+    | add `--variants` for colour variants | guard message (lane 2) and the script's how-to text (3.1) |
+    | chat versus temporary artifact page, and removing the page only on the user's yes | the script's output word plus its how-to text (3.1) |
+    | the no-artifact-tool fallback | the script's how-to text (3.1) |
+    | first frame of a strip, and base sprites once plus one in all colours | done by the script itself, and stated in its how-to text (3.1) |
+
+    No piece is left without a home, so no extra integration subphase is needed.
+  - `ALWAYS_MAX` goes up by only the bytes the short text adds, rounded up to the next 100. No other line of the test changes.
   - No other rule line changes.
-- **Test oracle:** existing suite (no test reads this rule's text; `tests/neutral-wording.test.sh` covers `agent-agnostic/` wording).
-- **Test approach:** the orchestrator runs `tests/neutral-wording.test.sh`. The review gate reads the text against S11 and S14.
+- **Test oracle:** existing suite (`tests/neutral-wording.test.sh` with the raised limit).
+- **Test approach:** the orchestrator runs `tests/neutral-wording.test.sh`. The review gate reads the text against S11 and S14, and checks each piece in the table above against lanes 2 and 3.
 
 ## Phase 6: Integration
+
+Phase 6 is one builder lane (lane 6), run in the order 6.4, 6.1, 6.2, 6.3. 6.4 and 6.1 both touch the guard test file, so they cannot be split across lanes.
+
+Lane 6's worktree is `/home/icarus64/repos/agentic/.workflows/art-manifest-tag-l6` (the naming of the existing `-l1` and `-l3` worktrees, `git worktree list`). Its sealed-runner commands, one per call. The hash is `sha256sum tests/run-isolated.sh` on the parent branch at `9dbe08b`; no subphase edits that file. Recompute it if the file has changed.
+
+- `bash /home/icarus64/repos/agentic/.workflows/art-manifest-tag-l6/tests/run-isolated.sh --sha256 f7b3d685394afc5daf0e91feb80cf5f80cb2c2791f8fe2bcd228385580134eae /home/icarus64/repos/agentic/.workflows/art-manifest-tag-l6/tests/art-approval-guard.test.sh` (6.4, 6.1, 6.3)
+- `bash /home/icarus64/repos/agentic/.workflows/art-manifest-tag-l6/tests/run-isolated.sh --sha256 f7b3d685394afc5daf0e91feb80cf5f80cb2c2791f8fe2bcd228385580134eae /home/icarus64/repos/agentic/.workflows/art-manifest-tag-l6/tests/art-approval-scale.test.sh` (6.2, 6.3)
+- `bash /home/icarus64/repos/agentic/.workflows/art-manifest-tag-l6/tests/run-isolated.sh --sha256 f7b3d685394afc5daf0e91feb80cf5f80cb2c2791f8fe2bcd228385580134eae /home/icarus64/repos/agentic/.workflows/art-manifest-tag-l6/tests/art-list-approval.test.sh` (6.3)
+- `bash /home/icarus64/repos/agentic/.workflows/art-manifest-tag-l6/tests/art-preview.test.sh`, `bash /home/icarus64/repos/agentic/.workflows/art-manifest-tag-l6/tests/hook-registrations.test.sh`, `bash /home/icarus64/repos/agentic/.workflows/art-manifest-tag-l6/tests/neutral-wording.test.sh` (6.3, run plainly, one per call)
+
+If the lane runs in another worktree path, swap the prefix; the commands are otherwise unchanged.
+
+**6.4: Guard saves every replaced-image note to a file**
+- **Why it was added:** the merged guard prints at most 20 notes for images that change existing ones (`art-approval-guard.sh:788-789`, `noted[:20]`). The user ruled on 12-26-26: "Yes, name all of them (Recommended)". The rule needs old next to new for every replaced image, so the agent must be told about all of them.
+- **File scope:** `agent-specific/claude/hooks/art-approval-guard.sh`, `tests/art-approval-guard.test.sh`.
+- **Specs:** S15
+- **Pattern to follow:** `write_list` in the same file (`art-approval-guard.sh:723-741`): same folder, the same newline check, the same `in_store` check, and the same temp-file-then-rename write.
+- **Acceptance criteria:**
+  1. When the blocked set holds any changed or mismatched image, the guard writes one note per such image, `<path> (<reason>)`, every one with no cap, to `<list folder>/<list sha>.changed.txt` beside the list file.
+  2. The block message prints that file's path and the count. It prints no note lines, so the message stays short at any count.
+  3. With no changed or mismatched image, no notes file is written and the message has no notes line.
+  4. Fallbacks match the list file's: a path with a newline, a notes path inside the approvals store, or a failed write gives the full `files=` message the guard already prints when `write_list` fails. The guard never fails open.
+  5. The notes file is never read by the recorder and approves nothing.
+- **Test oracle:** new contract tests.
+- **Test approach:** in `tests/art-approval-guard.test.sh`, commit 25 base images, then change all 25 and add 3 new ones. Check that the block message names the notes file and has no note lines, that the file holds exactly 25 lines, one per changed path, and that the 3 new paths are absent. Add one case with no changed image (no file), one write-failure case (an unwritable `XDG_CACHE_HOME`, which gives the `files=` message), and a newline-path case using the existing helpers `list_path` and `printed_sha`. Run with the guard-test sealed-runner command at the top of this phase (`docs/conventions.md:256`).
 
 **6.1: End-to-end: guard question, picture, recorder approval, guard pass**
 - **File scope:** `tests/art-approval-guard.test.sh` (a new section after the recorder section, before "store protection").
@@ -338,7 +382,7 @@ What this shows:
   4. The same commit then passes.
   5. Changing one image after approval blocks again, and the new list holds only that image.
 - **Test oracle:** new contract tests.
-- **Test approach:** the orchestrator runs the file through `tests/run-isolated.sh`.
+- **Test approach:** run with the guard-test sealed-runner command at the top of this phase (`docs/conventions.md:256`).
 
 **6.2: Scale check on 100,000 files**
 - **File scope:** `tests/art-approval-scale.test.sh` (new).
@@ -350,11 +394,11 @@ What this shows:
 - **Acceptance criteria:** in a temp repo with 100,000 new 4 KB images:
   - the guard's verdict on a `git commit -m x` payload, with the images staged, takes under 30 seconds;
   - after the test itself commits them, the verdict on a `git push origin feature/x` payload takes under 30 seconds;
-  - the recorder stores a 100,000-line list in under 60 seconds, well inside 300, and the test checks that 100,000 records exist and the commit payload then passes;
+  - the recorder stores a 100,000-line list in under 60 seconds, well inside 300, and the commit payload then passes, which shows that every image was approved;
   - the test prints each time and the core count, and fails on any limit.
 - **Test oracle:** new contract tests (the S6 and S7 limits are the contract).
 - **Test approach:**
-  - The orchestrator runs it through `tests/run-isolated.sh`, whose own limit is 1,200 seconds (`tests/run-isolated.sh:7`).
+  - Run with the scale-test sealed-runner command at the top of this phase. The runner's own limit is 1,200 seconds (`tests/run-isolated.sh:7`).
   - It is slow by design and runs only when these hooks change.
   - The sealed runner clears the environment (`tests/run-isolated.sh:151-152`), so the file count is fixed in the file.
 
@@ -364,13 +408,15 @@ What this shows:
 - **Pattern to follow:** `test-scope`.
 - **Acceptance criteria:** these pass, each as a `ran:` line:
   - `tests/art-approval-guard.test.sh`
-  - `tests/art-approval-record.test.sh`
+  - `tests/art-list-approval.test.sh`
   - `tests/art-approval-scale.test.sh`
   - `tests/art-preview.test.sh`
   - `tests/hook-registrations.test.sh`
   - `tests/neutral-wording.test.sh`
 - **Test oracle:** existing suite.
-- **Test approach:** the orchestrator runs them, using `tests/run-isolated.sh` where the live guard refuses a plain run.
+- **Test approach:** the lane 6 builder runs them last, one file per command, and puts each `ran:` line in its exit report.
+  - The guard-refused files (`art-approval-guard`, `art-list-approval`, `art-approval-scale`) run through the sealed-runner commands at the top of this phase (`docs/conventions.md:256`).
+  - The others run plainly, with the absolute commands listed there.
 
 ## Phase 7: Record
 
@@ -408,11 +454,14 @@ What this shows:
 | 3 | 3.1 | picture script and its new test file | |
 | 4 | 4.1 | settings and the registration test | |
 | 5 | 5.1 | the rule | |
+| 6 | 6.4, 6.1, 6.2, 6.3 | guard, guard test file, scale test file | one integration lane, run in that order after lanes 1-5 |
 
 - The file scopes of lanes 1-5 are disjoint.
 - Lane 2 prints the picture command by its fixed name and flags, set in this plan, so it does not wait for lane 3.
-- 6.1 touches lane 2's test file and runs after it.
+- Lane 6 reuses lane 2's files (the guard and its test file) and starts only after lane 2 has merged, so the two never run at once.
+- 6.4 and 6.1 both edit the guard test file, which is why phase 6 is one lane.
 - 6.2 is a new test file of its own.
+- **Lane 1 was rebuilt on a clean branch (12-26-26).** The first build left a duplicate copy of its test file under the old recorder-named name, which the art guard refuses every command to delete. The user's answer was "Rebuild that step on a clean branch (Recommended)". After the rebuild, `tests/art-list-approval.test.sh` is the only recorder test file. No file named after the recorder script exists under `tests/` apart from what was already on `main`, and lane 6 adds none.
 - 7.1 is the documenter's.
 
 ## Risks, open questions, decision points
@@ -431,12 +480,13 @@ What this shows:
 - **Risk: the requesting run's lists point into a child worktree.** If that worktree is removed before the user answers, those files are missing and are reported, not stored. That is its run's concern, noted for the post-landing check.
 - **Risk: the measurements used a warm disk cache on one machine.** 6.2 re-measures the built code, and its 30 second limits may be tight on a slower machine. The hook limit (120) is the hard line.
 - **Cost: 6.2 is a slow test** (it builds 100,000 files). It runs only when these hooks change, but CI's full suite runs it too.
-- **Duplication:** `tests/art-approval-record.test.sh` copies about 30 lines of helpers from the guard test file so that lanes 1 and 2 stay disjoint.
+- **Settled 12-26-26, S15: every replaced-image note is named.** The lane 2 build printed at most 20 (`art-approval-guard.sh:788-789`). The user answered "Yes, name all of them (Recommended)", so 6.4 writes all of them to a notes file beside the list. 6.4 edits a guard hook after the plan gate, so it needs its own authorization before lane 6 is dispatched.
+- **Duplication:** `tests/art-list-approval.test.sh` copies about 30 lines of helpers from the guard test file so that lanes 1 and 2 stay disjoint.
 
 ## Skill mapping
 
-- `builder` (with `coder`/`contract-tester`): lanes 1-5 and 6.1-6.2.
-- The orchestrator: 6.3, per `test-scope`.
+- `builder` (with `coder`/`contract-tester`): lanes 1-5, and lane 6 (6.4, 6.1, 6.2, then 6.3 as its exit test run).
+- The orchestrator: copies lane 6's 6.3 `ran:` lines into the progress log, per `test-scope`.
 - `review-code`, then `documenter` → `document-local`: 7.1.
 - `push-pr`, `review-pr`: ship.
 
