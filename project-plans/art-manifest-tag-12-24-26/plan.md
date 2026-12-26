@@ -31,23 +31,23 @@
 ## Phase syllabus
 
 - [ ] Phase 1: Recorder list form
-  - [ ] 1.1: Recorder reads the pinned list tag                        (lane 1)
+  - [x] 1.1: Recorder reads the pinned list tag                        (lane 1)
 - [ ] Phase 2: Guard at scale
-  - [ ] 2.1: Guard reads all images in one git call                    (lane 2)
-  - [ ] 2.2: Guard always writes the list file and prints the list question (lane 2, after: 2.1)
+  - [x] 2.1: Guard reads all images in one git call                    (lane 2)
+  - [x] 2.2: Guard always writes the list file and prints the list question (lane 2, after: 2.1)
 - [ ] Phase 3: Picture of the images
-  - [ ] 3.1: Prebuilt script makes the picture from a list file        (lane 3)
+  - [x] 3.1: Prebuilt script makes the picture from a list file        (lane 3)
 - [ ] Phase 4: Time limits
-  - [ ] 4.1: Raise the recorder's hook time limit                      (lane 4)
+  - [x] 4.1: Raise the recorder's hook time limit                      (lane 4)
 - [ ] Phase 5: Rule text
-  - [ ] 5.1: Rule says every approval comes with a picture and the list question (lane 5)
+  - [x] 5.1: Rule says every approval comes with a picture and the list question (lane 5)
 - [ ] Phase 6: Integration
-  - [ ] 6.4: Guard saves every replaced-image note to a file           (lane 6, after: 2.2)
-  - [ ] 6.1: End-to-end: guard question, picture, recorder approval, guard pass (lane 6, after: 1.1, 2.2, 3.1, 6.4)
-  - [ ] 6.2: Scale check on 100,000 files                              (lane 6, after: 1.1, 2.1, 2.2, 4.1, 6.1)
-  - [ ] 6.3: Affected-only test run                                    (lane 6, after: 5.1, 6.1, 6.2)
+  - [x] 6.4: Guard saves every replaced-image note to a file           (lane 6, after: 2.2)
+  - [x] 6.1: End-to-end: guard question, picture, recorder approval, guard pass (lane 6, after: 1.1, 2.2, 3.1, 6.4)
+  - [x] 6.2: Scale check on 100,000 files                              (lane 6, after: 1.1, 2.1, 2.2, 4.1, 6.1)
+  - [x] 6.3: Affected-only test run                                    (lane 6, after: 5.1, 6.1, 6.2)
 - [ ] Phase 7: Record
-  - [ ] 7.1: Hooks README, pipeline page, conventions, known issues, changelog (after: 6.3)
+  - [x] 7.1: Hooks README, pipeline page, conventions, known issues, changelog (after: 6.3)
 
 ## Goal & scope
 
@@ -257,6 +257,7 @@ What this shows:
 **3.1: Prebuilt script makes the picture from a list file**
 - **File scope:** `agent-agnostic/hooks/art-preview.py` (new; a helper, not wired in settings); `tests/art-preview.test.sh` (new).
 - **Specs:** S11, S13, S14
+- **Code-gate rework (12-26-26):** the list file is split on `\n` only, the same way as the recorder and the guard (code-review.md Round 1, first non-blocking finding; user: "Fix 1 now, save 2 for later (Recommended)"). Same file scope, no new subphase.
 - **Pattern to follow:** `agent-agnostic/hooks/statusline.py` and `tests/statusline.test.sh` for a Python helper beside the hooks and its Bash test.
 - **Acceptance criteria:**
   - Usage: `art-preview.py --list <list file> [--variants <name>,<name>,...] [--out-dir <dir>]`. The default `--out-dir` is the list's own cache folder, and files are named after the list's stem.
@@ -477,6 +478,7 @@ If the lane runs in another worktree path, swap the prefix; the commands are oth
 - **Risk: one click approves images not each seen.** This is the user's choice ("just blanket except a huge batch"), and the picture shows base sprites rather than every image. It is written into known issues at 7.1.
 - **Risk: the agent writes the list it asks about.** The checksum pins the list between asking and answering (S3). It does not stop an agent putting extra files on the list before asking. That is the same trust as `files=` today, where the agent writes the question.
 - **Risk: a list with no `--variants`, like 20,384 images, makes a very large picture.** The guard's printed note asks for `--variants` when the images are colour variants. Choosing it stays with the agent.
+  - **Saved for later 12-26-26.** The code gate (Round 1, second non-blocking finding) found the page embeds every sheet, so about 20,000 non-variant images (about 128 sheets) may be too big to publish as an artifact; not reproduced. The user answered "Fix 1 now, save 2 for later (Recommended)". It is an entry in `proposals/unfinished-items.md`.
 - **Risk: the requesting run's lists point into a child worktree.** If that worktree is removed before the user answers, those files are missing and are reported, not stored. That is its run's concern, noted for the post-landing check.
 - **Risk: the measurements used a warm disk cache on one machine.** 6.2 re-measures the built code, and its 30 second limits may be tight on a slower machine. The hook limit (120) is the hard line.
 - **Cost: 6.2 is a slow test** (it builds 100,000 files). It runs only when these hooks change, but CI's full suite runs it too.
