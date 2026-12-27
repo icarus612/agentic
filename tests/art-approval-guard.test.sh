@@ -379,7 +379,7 @@ blocks "50e 2> file" "$WT" "git commit -m x 2> $ROOT/errfile" "new.png"
 blocks "50f 1>&2" "$WT" 'git commit -m x 1>&2' "new.png"
 blocks "50g git -C from elsewhere with 2>&1" "$ROOT" "git -C $WT commit -m x 2>&1" "new.png"
 blocks "50h leading cd with 2>&1" "$ROOT" "cd $WT && git commit -m x 2>&1; echo done" "new.png"
-blocks "50i spaced redirect after a number" "$WT" 'git commit -m x 2 >&1' "new.png"
+blocks "50i the whole stage is judged when the number matches nothing" "$WT" 'git commit -m x 2 >&1' "new.png"
 blocks "50j a pathspec that matches nothing checks the whole stage" "$WT" 'git commit -m x -- 2' "new.png"
 passes "50k a real pathspec still narrows with 2>&1" "$WT" 'git commit -m x -- note.txt 2>&1'
 W2=$(new_repo)
@@ -388,6 +388,24 @@ git -C "$W2" add art/new.png
 blocks "50l exact miss command in a main checkout" "$W2" "git commit -m \"$MSG\" 2>&1; echo \"exit \$?\"" "new.png"
 approve "$WT/art/new.png"
 passes "50m approved bytes pass with 2>&1" "$WT" "git commit -m \"$MSG\" 2>&1"
+
+W3=$(new_repo)
+art "$W3/art/old.png"
+echo staged >>"$W3/note.txt"
+git -C "$W3" add note.txt
+passes "52 control: staged set holds no image" "$W3" 'git commit -m x'
+blocks "52a spaced redirect keeps the message 2 and the pathspec" "$W3" 'git commit -m 2 >out art/old.png' "old.png"
+blocks "52b quoted message and > out keep the pathspec" "$W3" 'git commit -m "2" > out art/old.png' "old.png"
+passes "52c the same redirect without the image path passes" "$W3" 'git commit -m 2 >out'
+W4=$(new_repo)
+art "$W4/art/new.png"
+git -C "$W4" add art/new.png
+blocks "52d attached 2>&1 after message 2" "$W4" 'git commit -m 2 2>&1' "new.png"
+blocks "52e attached 2>&1 after a message ending in a digit" "$W4" 'git commit -m "v2" 2>&1' "new.png"
+blocks "52f digits-only word before a spaced redirect" "$W4" 'git commit -m x 2 >&1' "new.png"
+echo t >"$W4/2"
+git -C "$W4" add 2
+passes "52g a real pathspec named 2 narrows before a spaced redirect" "$W4" 'git commit -m x 2 >&1'
 
 W=$(new_repo)
 art "$W/art/new.png"
@@ -404,6 +422,13 @@ blocks "51 gh pr ready 2>&1 judges the branch PR" "$W" 'gh pr ready 2>&1' "new.p
 case "$(cat "$GHLOG")" in
   *"pr view --json"*) pass "51b the PR was viewed with no selector" ;;
   *) fail "51b the PR was viewed with no selector" "log=[$(cat "$GHLOG")]" ;;
+esac
+: >"$GHLOG"
+blocks "53 gh pr ready 7 >/dev/null judges PR 7" "$W" 'gh pr ready 7 >/dev/null' "new.png"
+case "$(cat "$GHLOG")" in
+  *"pr view --json"*) fail "53b no view without the selector" "log=[$(cat "$GHLOG")]" ;;
+  *"pr view 7"*) pass "53b PR 7 was viewed" ;;
+  *) fail "53b PR 7 was viewed" "log=[$(cat "$GHLOG")]" ;;
 esac
 PATH=$OLDPATH
 
