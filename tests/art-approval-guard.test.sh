@@ -407,6 +407,58 @@ echo t >"$W4/2"
 git -C "$W4" add 2
 passes "52g a real pathspec named 2 narrows before a spaced redirect" "$W4" 'git commit -m x 2 >&1'
 
+mk_a() {
+  local w
+  w=$(new_repo)
+  mkdir "$w/img2"
+  printf 'BASE' >"$w/img2/p.png"
+  git -C "$w" add img2
+  commit "$w" img2
+  printf 'ZZ-A-old' >"$w/art/old.png"
+  printf 'ZZ-A-p' >"$w/img2/p.png"
+  echo staged >>"$w/note.txt"
+  git -C "$w" add note.txt
+  printf '%s' "$w"
+}
+mk_c() {
+  local w
+  w=$(mk_a)
+  printf 'ZZ-C-1' >"$w/a 2>b.png"
+  printf 'ZZ-C-2' >"$w/a\"2>b.png"
+  printf 'ZZ-C-3' >"$w/a'2>b.png"
+  git -C "$w" add -N -- "a 2>b.png" "a\"2>b.png" "a'2>b.png"
+  printf '%s' "$w"
+}
+WA=$(mk_a)
+WB=$(new_repo)
+printf 'ZZ-B-b' >"$WB/art/b.png"
+git -C "$WB" add art/b.png
+WC=$(mk_c)
+blocks "54 C1 double-quoted pathspec with 2> inside" "$WC" 'git commit -m x "a 2>b.png"' "b.png"
+blocks "55 C2 single-quoted pathspec with 2> inside" "$WC" "git commit -m x 'a 2>b.png'" "b.png"
+blocks "56 C3 quoted pathspec then a real 2>&1" "$WC" 'git commit -m x "a 2>b.png" 2>&1' "b.png"
+blocks "57 C4 ANSI-C quoted pathspec" "$WC" $'git commit -m x $\'a 2>b.png\'' "b.png"
+blocks "58 C5 backslash-escaped pathspec" "$WC" 'git commit -m x a\ 2\>b.png' "b.png"
+blocks "59 C6 escaped double quote inside double quotes" "$WC" 'git commit -m x "a\"2>b.png"' "b.png"
+blocks "60 C7 escaped single quote inside ANSI-C quotes" "$WC" $'git commit -m x $\'a\\\'2>b.png\'' "b.png"
+blocks "61 C8 digits glued to a word are not an fd" "$WA" 'git commit -m x img2>&1' "p.png"
+blocks "62 C9 digits glued after a closing quote are not an fd" "$WA" 'git commit -m x "img"2>&1' "p.png"
+blocks "63a C10 2>&1 before the pathspec" "$WA" 'git commit -m x 2>&1 art/old.png' "old.png"
+blocks "63b C10 12>/dev/null" "$WA" 'git commit -m x 12>/dev/null art/old.png' "old.png"
+blocks "63c C10 2>>/dev/null" "$WA" 'git commit -m x 2>>/dev/null art/old.png' "old.png"
+blocks "63d C10 2>&-" "$WA" 'git commit -m x 2>&- art/old.png' "old.png"
+blocks "63e C10 2</dev/null" "$WA" 'git commit -m x 2</dev/null art/old.png' "old.png"
+blocks "63f C10 3>&1 4>/dev/null" "$WA" 'git commit -m x 3>&1 4>/dev/null art/old.png' "old.png"
+blocks "64 C11 tab before the fd" "$WA" $'git commit -m x\t2>&1 art/old.png' "old.png"
+blocks "65 C12 backslash is literal in single quotes" "$WA" $'git commit -m x \'a\\\'2>b.png art/old.png' "old.png"
+passes "66 C13 a non-image pathspec after 2>&1 passes" "$WA" 'git commit -m x 2>&1 note.txt'
+blocks "67 C14 redirect after -- leaves the whole stage judged" "$WB" 'git commit -m x -- 2>&1' "b.png"
+blocks "68a C15 commit inside $(...) with 2>&1" "$WA" 'echo "$(git commit -m x 2>&1 art/old.png)"' "old.png"
+blocks "68b C15 commit inside backticks with 2>&1" "$WA" 'echo `git commit -m x 2>&1 art/old.png`' "old.png"
+blocks "69 C16 fd right after an open paren" "$WA" '(2>&1 git commit -m x art/old.png)' "old.png"
+blocks "70 C17 quoted 2>&1 is a pathspec matching nothing" "$WB" 'git commit -m x "2>&1"' "b.png"
+blocks "71 C18 2>&1 then another command" "$WB" 'git commit -m x 2>&1; git status' "b.png"
+
 W=$(new_repo)
 art "$W/art/new.png"
 git -C "$W" add art/new.png
