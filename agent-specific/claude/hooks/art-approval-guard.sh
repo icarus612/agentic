@@ -411,6 +411,7 @@ class Shell:
         text, bodies = strip_heredocs(text)
         inners = []
         text = collapse(text, inners)
+        text = re.sub(r"(?<![^\s;&|()])\d+(?=[<>])", "", text)
         for body in bodies:
             self.feed(body, depth + 1)
         try:
@@ -428,8 +429,6 @@ class Shell:
                     self.writes = self.writes or t
             elif re.fullmatch(r"[();<>|&]+", t):
                 if re.search(r"[<>]", t):
-                    if seg and seg[-1].isdigit():
-                        seg.pop()
                     skip = True
                     continue
                 self.segment(seg, inners, depth)
