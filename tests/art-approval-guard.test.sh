@@ -425,11 +425,8 @@ case "$(cat "$GHLOG")" in
 esac
 : >"$GHLOG"
 blocks "53 gh pr ready 7 >/dev/null judges PR 7" "$W" 'gh pr ready 7 >/dev/null' "new.png"
-case "$(cat "$GHLOG")" in
-  *"pr view --json"*) fail "53b no view without the selector" "log=[$(cat "$GHLOG")]" ;;
-  *"pr view 7"*) pass "53b PR 7 was viewed" ;;
-  *) fail "53b PR 7 was viewed" "log=[$(cat "$GHLOG")]" ;;
-esac
+GHSEEN=$(cat "$GHLOG")
+if [[ "$GHSEEN" != *"pr view --json"* && "$GHSEEN" == *"pr view 7"* ]]; then pass "53b PR 7 was viewed"; else fail "53b PR 7 was viewed" "log=[$GHSEEN]"; fi
 PATH=$OLDPATH
 
 echo "--- allowed without approval"
