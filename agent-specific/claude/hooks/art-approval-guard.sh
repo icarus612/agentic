@@ -355,6 +355,39 @@ def collapse(text, inners):
         inners.append(inner)
     return "".join(out)
 
+def strip_fds(text):
+    out, i, n, start = [], 0, len(text), True
+    def quoted(j, close, escapes):
+        while j < n and text[j] != close:
+            j += 2 if text[j] == "\\" and escapes else 1
+        return min(j + 1, n)
+    while i < n:
+        c = text[i]
+        if c == "\\":
+            j = min(i + 2, n)
+        elif c == "\x27":
+            j = quoted(i + 1, "\x27", False)
+        elif c == "\x22":
+            j = quoted(i + 1, "\x22", True)
+        elif c == "$" and text[i + 1:i + 2] == "\x27":
+            j = quoted(i + 2, "\x27", True)
+        elif c.isspace() or c in ";&|()":
+            out.append(c)
+            i, start = i + 1, True
+            continue
+        elif start and c in "0123456789":
+            j = i
+            while j < n and text[j] in "0123456789":
+                j += 1
+            if text[j:j + 1] in ("<", ">"):
+                i, start = j, False
+                continue
+        else:
+            j = i + 1
+        out.append(text[i:j])
+        i, start = j, False
+    return "".join(out)
+
 class Shell:
     def __init__(self, cwd, whole):
         self.cwd, self.prev, self.vars = cwd, None, {}
@@ -411,7 +444,7 @@ class Shell:
         text, bodies = strip_heredocs(text)
         inners = []
         text = collapse(text, inners)
-        text = re.sub(r"(?<![^\s;&|()])\d+(?=[<>])", "", text)
+        text = strip_fds(text)
         for body in bodies:
             self.feed(body, depth + 1)
         try:
