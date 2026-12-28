@@ -60,8 +60,9 @@ set -uo pipefail
 
 err() { echo "plan-lifecycle: $*" >&2; exit 1; }
 
-need_value() { # <flag> <argc>
+need_value() { # <flag> <argc> <next-word>
   [ "$2" -ge 2 ] || err "flag $1 requires a value"
+  case "$3" in --*) err "flag $1 requires a value" ;; esac
 }
 
 hookdir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -140,18 +141,18 @@ anchors_flag_values=()
 
 while [ $# -gt 0 ]; do
   case "$1" in
-    --plans-dir) need_value --plans-dir $#; plans_dir_override="${2:-}"; shift 2 ;;
-    --root) need_value --root $#; root_override="${2:-}"; shift 2 ;;
+    --plans-dir) need_value --plans-dir $# "${2-}"; plans_dir_override="${2:-}"; shift 2 ;;
+    --root) need_value --root $# "${2-}"; root_override="${2:-}"; shift 2 ;;
     --dry-run) dry_run=1; shift ;;
     --commit) commit=1; shift ;;
-    --by) need_value --by $#; by="${2:-}"; shift 2 ;;
-    --force-incomplete) need_value --force-incomplete $#; force_incomplete_set=1; force_incomplete_reason="${2:-}"; shift 2 ;;
-    --run-dir) need_value --run-dir $#; run_dir="${2:-}"; shift 2 ;;
-    --as) need_value --as $#; as_plan_id="${2:-}"; shift 2 ;;
-    --gate-record) need_value --gate-record $#; gate_record_path="${2:-}"; shift 2 ;;
-    --assume-gated) need_value --assume-gated $#; assume_gated_set=1; assume_gated_reason="${2:-}"; shift 2 ;;
-    --explored-at) need_value --explored-at $#; explored_at_override="${2:-}"; shift 2 ;;
-    --anchors) need_value --anchors $#; anchors_flag_values+=("${2:-}"); shift 2 ;;
+    --by) need_value --by $# "${2-}"; by="${2:-}"; shift 2 ;;
+    --force-incomplete) need_value --force-incomplete $# "${2-}"; force_incomplete_set=1; force_incomplete_reason="${2:-}"; shift 2 ;;
+    --run-dir) need_value --run-dir $# "${2-}"; run_dir="${2:-}"; shift 2 ;;
+    --as) need_value --as $# "${2-}"; as_plan_id="${2:-}"; shift 2 ;;
+    --gate-record) need_value --gate-record $# "${2-}"; gate_record_path="${2:-}"; shift 2 ;;
+    --assume-gated) need_value --assume-gated $# "${2-}"; assume_gated_set=1; assume_gated_reason="${2:-}"; shift 2 ;;
+    --explored-at) need_value --explored-at $# "${2-}"; explored_at_override="${2:-}"; shift 2 ;;
+    --anchors) need_value --anchors $# "${2-}"; anchors_flag_values+=("${2:-}"); shift 2 ;;
     -*) err "unknown flag: $1" ;;
     *)
       if [ -z "$subcommand" ]; then subcommand="$1"; else positional+=("$1"); fi
