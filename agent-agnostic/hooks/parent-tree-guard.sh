@@ -220,18 +220,61 @@ in_ledger_scope() {
   return 1
 }
 
+# ledger_tail <abs>: the ledger lines after the last "clear <abs>" (all of it when none).
+ledger_tail() {
+  local n
+  [ -f "$ledger" ] || return 0
+  n=$(grep -nxF -- "clear $1" "$ledger" 2>/dev/null | tail -1 | cut -d: -f1)
+  if [ -n "$n" ]; then
+    tail -n "+$((n + 1))" -- "$ledger"
+  else
+    cat -- "$ledger"
+  fi
+}
+
 # Prints deny|ok|nothing. A non-absent hash: deny wins. absent: latest line wins.
+# Only lines after the path's last clear count.
 ledger_verdict() { # <hash> <abs>
+  local tail_lines
+  tail_lines=$(ledger_tail "$2")
   if [ "$1" = absent ]; then
-    grep -xF -e "ok $1 $2" -e "deny $1 $2" -- "$ledger" 2>/dev/null | tail -1 | cut -d' ' -f1
+    printf '%s\n' "$tail_lines" | grep -xF -e "ok $1 $2" -e "deny $1 $2" 2>/dev/null | tail -1 | cut -d' ' -f1
     return 0
   fi
-  if grep -qxF -- "deny $1 $2" "$ledger" 2>/dev/null; then
+  if printf '%s\n' "$tail_lines" | grep -qxF -- "deny $1 $2"; then
     printf 'deny\n'
-  elif grep -qxF -- "ok $1 $2" "$ledger" 2>/dev/null; then
+  elif printf '%s\n' "$tail_lines" | grep -qxF -- "ok $1 $2"; then
     printf 'ok\n'
   fi
   return 0
+}
+
+# status_abs_paths <root> <status>: absolute path of every entry, both sides of a rename.
+status_abs_paths() {
+  local line src
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    dae_porcelain_abs "$1" "$line" && printf '\n'
+    case "$line" in
+      *' -> '*)
+        src="${line:3}"
+        dae_porcelain_abs "$1" "XX ${src%% -> *}" && printf '\n'
+        ;;
+    esac
+  done <<<"$2"
+}
+
+# clear_resolved_denies <root> <status>: a deny whose path left git status is cleared.
+clear_resolved_denies() {
+  local kind hash path present
+  [ -f "$ledger" ] || return 0
+  present=$(status_abs_paths "$1" "$2")
+  while IFS=' ' read -r kind hash path; do
+    in_ledger_scope "$path" || continue
+    printf '%s\n' "$present" | grep -qxF -- "$path" && continue
+    ledger_tail "$path" | grep -qxF -- "deny $hash $path" || continue
+    printf 'clear %s\n' "$path" >>"$ledger" 2>/dev/null
+  done < <(grep -E '^deny ' -- "$ledger" 2>/dev/null)
 }
 
 record_ok() { # <hash> <abs>
@@ -283,8 +326,9 @@ scan_root() {
   local mode="$3" named="$4" status line path abs in_plans hash base_merge=""
   local offenders=() ledger_offenders=()
   status=$(git -C "$marked" -c core.quotePath=false status --porcelain -uall 2>/dev/null) || return 0
-  [ -n "$status" ] || return 0
   set_roots
+  clear_resolved_denies "$marked" "$status"
+  [ -n "$status" ] || return 0
   while IFS= read -r line; do
   [ -n "$line" ] || continue
   path=$(dae_porcelain_path "$line") || continue

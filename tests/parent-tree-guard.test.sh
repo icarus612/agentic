@@ -2503,6 +2503,91 @@ case_baseline_m() {
 }
 case_baseline_m
 
+committed_plan_spec() {
+  local wt="$1" plans spec
+  plans=$(resolved_plans_dir "$wt")
+  mkdir -p "$plans/x-01-02-26"
+  spec="$plans/x-01-02-26/spec.md"
+  printf '# spec\n' >"$spec"
+  git -C "$wt" add -- "$spec"
+  git -C "$wt" commit -q -m "add spec" >/dev/null 2>&1
+  printf '%s' "$spec"
+}
+
+case82() {
+  local label="82: reverted denied spec clears (exit 0, clear line), then a documenter writing the denied bytes exits 0"
+  local wt spec
+  wt=$(new_parent_worktree_with_role orchestrator)
+  spec=$(committed_plan_spec "$wt")
+  printf '# spec, edited\n' >"$spec"
+  run_guard "$wt"
+  [ "$CODE" -eq 2 ] || { fail "$label (orchestrator edit)" "code=$CODE err=[$ERR]"; return; }
+  git -C "$wt" checkout -- "$spec"
+  run_guard "$wt"
+  [ "$CODE" -eq 0 ] || { fail "$label (after revert)" "code=$CODE err=[$ERR]"; return; }
+  ledger_has "$wt" "clear $(abspath "$spec")" || { fail "$label" "ledger lacks clear: $(ledger_snapshot "$wt")"; return; }
+  set_agent_type "$wt" documenter
+  printf '# spec, edited\n' >"$spec"
+  run_guard "$wt"
+  [ "$CODE" -eq 0 ] && pass "$label" || fail "$label (documenter rewrite)" "code=$CODE err=[$ERR]"
+}
+case82
+
+case83() {
+  local label="83: a denied spec left in the tree still denies under documenter, naming plans-ledger"
+  local wt spec
+  wt=$(new_parent_worktree_with_role orchestrator)
+  spec=$(committed_plan_spec "$wt")
+  printf '# spec, edited\n' >"$spec"
+  run_guard "$wt"
+  [ "$CODE" -eq 2 ] || { fail "$label (orchestrator edit)" "code=$CODE err=[$ERR]"; return; }
+  set_agent_type "$wt" documenter
+  run_guard "$wt"
+  [ "$CODE" -eq 2 ] || { fail "$label (documenter)" "code=$CODE err=[$ERR]"; return; }
+  case "$ERR" in
+    *plans-ledger*) pass "$label" ;;
+    *) fail "$label" "stderr lacks plans-ledger: [$ERR]" ;;
+  esac
+}
+case83
+
+case84() {
+  local label="84: after a clear, the orchestrator repeating the same edit denies again"
+  local wt spec
+  wt=$(new_parent_worktree_with_role orchestrator)
+  spec=$(committed_plan_spec "$wt")
+  printf '# spec, edited\n' >"$spec"
+  run_guard "$wt"
+  [ "$CODE" -eq 2 ] || { fail "$label (first edit)" "code=$CODE err=[$ERR]"; return; }
+  git -C "$wt" checkout -- "$spec"
+  run_guard "$wt"
+  [ "$CODE" -eq 0 ] || { fail "$label (after revert)" "code=$CODE err=[$ERR]"; return; }
+  printf '# spec, edited\n' >"$spec"
+  run_guard "$wt"
+  [ "$CODE" -eq 2 ] && pass "$label" || fail "$label (repeat edit)" "code=$CODE err=[$ERR]"
+}
+case84
+
+case85() {
+  local label="85: plan-lifecycle archive --commit of an all-met plan under documenter leaves a clean tree and the guard exits 0"
+  local wt plans dir
+  wt=$(new_parent_worktree_with_role documenter)
+  plans=$(resolved_plans_dir "$wt")
+  dir="$plans/x-01-02-26"
+  mkdir -p "$dir"
+  printf '# plan\n\n## Phase syllabus\n- [x] Phase 1: One\n  - [x] 1.1: Do it\n' >"$dir/plan.md"
+  printf '# Spec: x\n\n## Specs\n\n| ID | Spec | Status |\n|----|------|--------|\n| S1 | thing works | `met` |\n\n## Rounds\n\n| Date | Change | Result |\n|------|--------|--------|\n' >"$dir/spec.md"
+  git -C "$wt" add -- "$dir/plan.md" "$dir/spec.md"
+  git -C "$wt" commit -q -m "add plan" >/dev/null 2>&1
+  run_guard "$wt"
+  [ "$CODE" -eq 0 ] || { fail "$label (before archive)" "code=$CODE err=[$ERR]"; return; }
+  "$REPO_ROOT/agent-agnostic/hooks/plan-lifecycle.sh" archive "$dir" --commit --root "$wt" >/dev/null 2>&1
+  [ -z "$(git -C "$wt" status --porcelain)" ] || { fail "$label" "tree not clean: $(git -C "$wt" status --porcelain)"; return; }
+  run_guard "$wt"
+  [ "$CODE" -eq 0 ] && pass "$label" || fail "$label (after archive)" "code=$CODE err=[$ERR]"
+}
+case85
+
 # ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------
