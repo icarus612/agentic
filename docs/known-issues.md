@@ -18,6 +18,9 @@ status (parked with a pointer / no plan / fixed and awaiting removal).
 - A git alias.
 - A git command held in a variable, or run from inside a python one-liner, is not seen at commit time. The later push or PR check still catches the image.
 - An agent that rewrites the `origin/<base>` refs or the `CLAUDE_BASE_BRANCH` setting, or builds the approval store path in pieces.
+- A commit inside a process substitution. `<(` and `>(` swallow the first word inside, so `cat <(git commit -m x art/b.png)` is not judged as a commit. Found by reading the code in code review round 3 of `art-guard-miss-12-26-26`; not run, and older than that change.
+
+Fixed 12-27-26 (plan `art-guard-miss-12-26-26`): the guard read the fd number of a redirect (the `2` in `2>&1`) as a commit path. A real commit of 1,336 unapproved PNGs ended in `2>&1` and passed with no guard output (commit 16e7d36e7 in another repo). The hole is older than the list-form change. Now a number is stripped only when it is unquoted, starts a word and touches `<` or `>` directly. A commit whose named paths match no staged file is judged against the whole staged set. A separator glued to a redirect (`true;2>&1 git commit ...`, `&&`, `|`, `;>out`) is split, so the commit after it is judged; this was a second old gap that the new tests exposed. A `gh pr` ready flip with a PR number before a redirect is judged as that PR. `tests/art-approval-guard.test.sh` went from 172 to 269 cases; the previous guard fails 26 of them. The expected verdicts for the new shell forms were worked out by reading the shell rules, not run against bash.
 
 More gaps are in the design:
 - A list approval covers images the user did not each see, by the user's choice: the picture shows each base sprite once (plus one sprite in all its variants), not every image.
