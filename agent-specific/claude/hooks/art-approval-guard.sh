@@ -461,9 +461,14 @@ class Shell:
                 if IMAGE.search(t):
                     self.writes = self.writes or t
             elif re.fullmatch(r"[();<>|&]+", t):
-                if re.search(r"[<>]", t):
+                redirect = re.search(r"[<>]", t)
+                if redirect:
                     skip = True
-                    continue
+                    t = t[:redirect.start()]
+                    if t.endswith("&") and redirect.group() == ">":
+                        t = t[:-1]
+                    if not t:
+                        continue
                 self.segment(seg, inners, depth)
                 seg = []
                 for c in t:
