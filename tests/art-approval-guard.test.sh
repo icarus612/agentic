@@ -459,6 +459,80 @@ blocks "69 C16 fd right after an open paren" "$WA" '(2>&1 git commit -m x art/ol
 blocks "70 C17 quoted 2>&1 is a pathspec matching nothing" "$WB" 'git commit -m x "2>&1"' "b.png"
 blocks "71 C18 2>&1 then another command" "$WB" 'git commit -m x 2>&1; git status' "b.png"
 
+mk_a2() {
+  local w
+  w=$(mk_a)
+  mkdir "$w/ab2"
+  printf 'BASE' >"$w/ab2/p.png"
+  git -C "$w" add ab2
+  git -C "$w" commit -qm ab2 -- ab2
+  printf 'ZZ-A2-p' >"$w/ab2/p.png"
+  printf '%s' "$w"
+}
+mk_c2() {
+  local w
+  w=$(mk_a2)
+  printf 'ZZ-D-1' >"$w/a 2>b.png"
+  printf 'ZZ-D-2' >"$w/a\" 2>b.png"
+  printf 'ZZ-D-3' >"$w/a\"2>b.png"
+  printf 'ZZ-D-4' >"$w/x\"y.png"
+  printf 'ZZ-D-5' >"$w/it's.png"
+  git -C "$w" add -N -- "a 2>b.png" "a\" 2>b.png" "a\"2>b.png" "x\"y.png" "it's.png"
+  printf '%s' "$w"
+}
+WA2=$(mk_a2)
+WC2=$(mk_c2)
+blocks "72 R1 adjacent quoted parts join, digit glued" "$WA2" $'git commit -m x "a"\'b\'2>x' "p.png"
+blocks "73 R2 adjacent quoted parts join with 2>&1" "$WA2" $'git commit -m x "a"\'b\'2>&1' "p.png"
+blocks "74a R3 escaped quote then space in double quotes" "$WC2" 'git commit -m x "a\" 2>b.png"' "b.png"
+blocks "74b R3 the same with a trailing 2>&1" "$WC2" 'git commit -m x "a\" 2>b.png" 2>&1' "b.png"
+R4CMDS=($'git commit -m x \'x"y.png\'' 'git commit -m x "x\"y.png"' 'git commit -m x x\"y.png')
+i=0
+for c in "${R4CMDS[@]}"; do
+  i=$((i + 1))
+  blocks "75$i R4 form $i" "$WC2" "$c" "y.png"
+  blocks "75${i}b R4 form $i with trailing 2>&1" "$WC2" "$c 2>&1" "y.png"
+done
+R5CMDS=($'git commit -m x "it\'s.png"' $'git commit -m x it\\\'s.png' $'git commit -m x \'it\'\\\'\'s.png\'')
+i=0
+for c in "${R5CMDS[@]}"; do
+  i=$((i + 1))
+  blocks "76$i R5 form $i" "$WC2" "$c" "s.png"
+  blocks "76${i}b R5 form $i with trailing 2>&1" "$WC2" "$c 2>&1" "s.png"
+done
+blocks "77 R6 dollar double quoted word" "$WC2" 'git commit -m x $"a 2>b.png"' "b.png"
+blocks "78 R7 digit glued to an expansion" "$WA2" 'V=img; git commit -m x ${V}2>&1' "p.png"
+blocks "79 R8 expansion to 2 then a redirect" "$WB" 'V=2; git commit -m x $V>&1' "b.png"
+blocks "80a R9 arithmetic inside the message" "$WA2" 'git commit -m "$((2>1))" art/old.png' "old.png"
+blocks "80b R9 spaced arithmetic inside the message" "$WA2" 'git commit -m "$(( 2 > 1 ))" art/old.png' "old.png"
+blocks "80c R9 arithmetic as a pathspec" "$WB" 'git commit -m x $((2>1))' "b.png"
+blocks "81 R10 double bracket test then commit" "$WA2" '[[ 2 > 1 ]] && git commit -m x art/old.png' "old.png"
+blocks "82a R11 brace group with a trailing redirect" "$WA2" '{ git commit -m x art/old.png; } 2>&1' "old.png"
+blocks "82b R11 bang negation with a trailing redirect" "$WA2" '! git commit -m x art/old.png 2>&1' "old.png"
+blocks "83 R12 assignment glued to a redirect" "$WA2" 'x=2>f git commit -m x art/old.png' "old.png"
+blocks "84a R13 fd after an open brace" "$WA2" '{ 2>&1 git commit -m x art/old.png; }' "old.png"
+blocks "84b R13 fd after a bang" "$WA2" '! 2>&1 git commit -m x art/old.png' "old.png"
+blocks "85a R14 fd right after a semicolon" "$WA2" 'true;2>&1 git commit -m x art/old.png' "old.png"
+blocks "85b R14 fd right after &&" "$WA2" 'true&&2>&1 git commit -m x art/old.png' "old.png"
+blocks "85c R14 fd right after a pipe" "$WA2" 'true|2>&1 git commit -m x art/old.png' "old.png"
+blocks "86 R15 fd starting the second line" "$WA2" $'echo hi\n2>&1 git commit -m x art/old.png' "old.png"
+blocks "87a R16 trailing comment" "$WA2" 'git commit -m x art/old.png # 2>&1' "old.png"
+blocks "87b R16 comment line before the commit" "$WA2" $'# 2>&1\ngit commit -m x art/old.png' "old.png"
+blocks "87c R16 hash inside a word is no comment" "$WA2" 'git commit -m x art/old.png a#b 2>&1' "old.png"
+blocks "88a R17 heredoc body is stdin data" "$WA2" $'git commit -F - art/old.png <<EOF\nmsg 2>b.png\nmsg 2>&1\nEOF' "old.png"
+blocks "88b R17 dash heredoc with tab indent" "$WA2" $'git commit -F - art/old.png <<-EOF\n\tmsg 2>b.png\n\tmsg 2>&1\n\tEOF' "old.png"
+blocks "88c R17 quoted heredoc delimiter" "$WA2" $'git commit -F - art/old.png <<\'EOF\'\nmsg 2>b.png\nmsg 2>&1\nEOF' "old.png"
+blocks "89a R18 bash heredoc runs the commit" "$WA2" $'bash <<EOF\ngit commit -m x art/old.png 2>&1\nEOF' "old.png"
+blocks "89b R18 sh quoted heredoc runs the commit" "$WA2" $'sh <<\'EOF\'\ngit commit -m x art/old.png 2>&1\nEOF' "old.png"
+blocks "90a R19 unterminated single quote fails closed" "$WA2" $'echo \'oops; git commit -m x art/old.png 2>&1' "old.png"
+blocks "90b R19 trailing backslash fails closed" "$WA2" $'git commit -m x art/old.png 2>&1 \\' "old.png"
+blocks "91a R20 redirect then fd" "$WA2" 'git commit -m x art/old.png >out 2>&1' "old.png"
+blocks "91b R20 glued redirects" "$WA2" 'git commit -m x art/old.png >out2>&1' "old.png"
+blocks "91c R20 fd then redirect" "$WA2" 'git commit -m x art/old.png 2>&1>out' "old.png"
+blocks "91d R20 bare >&2" "$WA2" 'git commit -m x art/old.png >&2' "old.png"
+blocks "91e R20 two dup redirects" "$WA2" 'git commit -m x art/old.png 2>&1 1>&2' "old.png"
+blocks "92 R21 spaced 2 is a real pathspec" "$WA2" 'git commit -m x art/old.png 2 >&1' "old.png"
+
 W=$(new_repo)
 art "$W/art/new.png"
 git -C "$W" add art/new.png
