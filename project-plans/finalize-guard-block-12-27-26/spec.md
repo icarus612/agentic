@@ -41,15 +41,16 @@ Done = guard lets push-pr finalize archive the plan and the documenter set spec 
 
 | ID | Spec | Status |
 |----|------|--------|
-| S1 | In a run parent worktree, after a plans-dir file change is denied by `parent-tree-guard.sh` and then reverted (the path no longer shows in `git status`), a later `documenter` Bash call that writes byte-identical content to `plan.md` or `spec.md` exits `0` from the guard. A test in `tests/parent-tree-guard.test.sh` shows this; it fails on the unfixed guard. | `open` |
-| S2 | A denied plans-dir change that is never reverted still denies under every later role, as today: existing case 36 passes unchanged, and a new case where the orchestrator's `spec.md` edit stays in the tree and a `documenter` call follows still exits `2` naming `plans-ledger`. | `open` |
-| S3 | The orchestrator role, and any unknown agent type at a parent worktree, is still denied a change to `plan.md` or `spec.md` (exit `2`); no role gains a write it lacks today. | `open` |
-| S4 | `plan-lifecycle.sh` refuses a flag value that starts with `--` (for example `archive <dir> --force-incomplete --commit`): it exits non-zero with an error naming the flag, and moves, edits and commits nothing. A test in `tests/plan-lifecycle.test.sh` shows this; it fails on the unfixed script. | `open` |
-| S5 | A run whose spec has a row that only the run's own PR gate can prove (the plan marks it `Not planned:`, delivered by the publish stages) reaches a committed archive at `push-pr --stage finalize` without `--force-incomplete`, with that row set `met` by the `documenter`: the dae Ship steps say that, only when such a row exists, the orchestrator sends the `documenter` again after the PR gate passes and before `push-pr --stage finalize`, and `document-local` names that short pass. | `open` |
-| S6 | `push-pr --stage finalize`'s documented call `plan-lifecycle.sh archive <plan-dir> --commit` on a plan whose rows are all `met` still archives and commits in one call, and `parent-tree-guard.sh` exits `0` after it (existing behaviour, kept). | `open` |
+| S1 | In a run parent worktree, after a plans-dir file change is denied by `parent-tree-guard.sh` and then reverted (the path no longer shows in `git status`), a later `documenter` Bash call that writes byte-identical content to `plan.md` or `spec.md` exits `0` from the guard. A test in `tests/parent-tree-guard.test.sh` shows this; it fails on the unfixed guard. | `met` |
+| S2 | A denied plans-dir change that is never reverted still denies under every later role, as today: existing case 36 passes unchanged, and a new case where the orchestrator's `spec.md` edit stays in the tree and a `documenter` call follows still exits `2` naming `plans-ledger`. | `met` |
+| S3 | The orchestrator role, and any unknown agent type at a parent worktree, is still denied a change to `plan.md` or `spec.md` (exit `2`); no role gains a write it lacks today. | `met` |
+| S4 | `plan-lifecycle.sh` refuses a flag value that starts with `--` (for example `archive <dir> --force-incomplete --commit`): it exits non-zero with an error naming the flag, and moves, edits and commits nothing. A test in `tests/plan-lifecycle.test.sh` shows this; it fails on the unfixed script. | `met` |
+| S5 | A run whose spec has a row that only the run's own PR gate can prove (the plan marks it `Not planned:`, delivered by the publish stages) reaches a committed archive at `push-pr --stage finalize` without `--force-incomplete`, with that row set `met` by the `documenter`: the dae Ship steps say that, only when such a row exists, the orchestrator sends the `documenter` again after the PR gate passes and before `push-pr --stage finalize`, and `document-local` names that short pass. | `met` |
+| S6 | `push-pr --stage finalize`'s documented call `plan-lifecycle.sh archive <plan-dir> --commit` on a plan whose rows are all `met` still archives and commits in one call, and `parent-tree-guard.sh` exits `0` after it (existing behaviour, kept). | `met` |
 
 ## Rounds
 
 | Date | Change | Result |
 |------|--------|--------|
 | 12-27-26 | S5 reworded and set open after the pick gate (D1 = A, the documenter sent again after the PR gate). Old: ... set met by the documenter, following one written rule. Old status: OPEN, user to pick | S5 open |
+| 12-28-26 | Record pass after code gate round 2 (ready, proceed); lanes l1, l2, l3 merged | S1-S6 met; S5's real finalize walk is shown only at the next run with such a row |

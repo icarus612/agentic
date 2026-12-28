@@ -1,5 +1,15 @@
 # Changelog
 
+## 12-28-26
+
+Plan `finalize-guard-block-12-27-26`. All three subphases shipped; specs S1-S6 are met. Code review round 1 was tentative (proceed) and reworked once; round 2 was ready. Found in daedalus-games PR 105, where `push-pr --stage finalize` could not archive a plan.
+
+- `parent-tree-guard.sh`: a denied plans-dir change is forgotten once the file is back at its committed state (gone, or the same bytes as HEAD), so a reverted edit no longer blocks the next allowed agent making the same edit. Hiding a file from git does not clear it; a deny whose bytes stay in the tree still denies under every role.
+- `plan-lifecycle.sh`: a flag given where a value belongs is refused, so `archive <dir> --force-incomplete --commit` now errors instead of taking `--commit` as the reason.
+- `dae` and `document-local` skills: after the PR gate passes, the `documenter` is sent again to set spec rows that only the PR gate can prove, when the plan's `Not planned:` line names the PR or gates as evidence; it adds one Rounds row, then finalize archives with no `--force-incomplete`.
+- Tests: `tests/parent-tree-guard.test.sh` 129/0 (cases 82-90, via the sealed runner), `tests/parent-tree-guard-run-record.test.sh` 11/0, `tests/plan-lifecycle.test.sh` 117/0, `tests/dae-spec-wiring.test.sh` 53/0, `tests/test-scope-wiring.test.sh` 115/0.
+- Docs: `docs/known-issues.md`, `docs/pipeline.md`.
+
 ## 12-26-26
 
 Plan `art-manifest-tag-12-24-26`. All eleven subphases shipped; specs S1-S15 are met. Three shipped differently, named below. Code review round 1 was tentative (proceed); its first finding was fixed and the second saved as an unfinished item.

@@ -50,6 +50,9 @@ dae (/dae) ─resolve type/pipeline─┤
                      base; ready │ tentative │ rejected → replan / rebuild /
                      leave as draft + comment-pr)
                                                ▼
+                 documenter again (only if a spec row can be proved by the PR
+                 gate alone) → push-pr --stage update
+                                               ▼
                           push-pr --stage finalize (archive plan on branch, draft → ready)
 ```
 
@@ -620,7 +623,10 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   active when it appears, and that verdict sticks to its content hash in
   `.artifacts/plans-ledger` — so a planner's proposal or a gate report is
   never re-flagged under the next role, and a denied edit is never laundered
-  by a later role; a denial that comes from the ledger says so in its message, naming
+  by a later role while its bytes stay in the tree (once the path is back at
+  its HEAD state, gone or the same bytes, the guard writes a `clear` line and
+  the next change is judged fresh by its own role; hiding a file from git
+  clears nothing); a denial that comes from the ledger says so in its message, naming
   the plans-ledger, rather than blaming the current role; ledger `src` lines
   are role-tagged and inherited under `plans_root`, so a moved plan keeps its
   approval), `allow-workflow-cleanup.sh` (`PreToolUse`; auto-allows the

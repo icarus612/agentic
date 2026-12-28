@@ -7,11 +7,11 @@
 
 ## Phase syllabus
 - [ ] Phase 1: Guard fix
-  - [ ] 1.1: C1 — a sticky deny ends when its change is reverted        (lane 1)
+  - [x] 1.1: C1 — a sticky deny ends when its change is reverted        (lane 1)
 - [ ] Phase 2: Script fix
-  - [ ] 2.1: C2 — plan-lifecycle refuses a flag where a value belongs   (lane 2)
+  - [x] 2.1: C2 — plan-lifecycle refuses a flag where a value belongs   (lane 2)
 - [ ] Phase 3: Process fix
-  - [ ] 3.1: C3 — who sets a row only the PR gate can prove             (lane 3)
+  - [x] 3.1: C3 — who sets a row only the PR gate can prove             (lane 3)
 
 ## Goal & scope
 

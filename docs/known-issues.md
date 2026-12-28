@@ -120,6 +120,23 @@ the guard to credit a write made under a non-orchestrator agent identity.
 
 **Status.** Resolved (agentic run `agentic-guard-fixes`, 2026-11-05). Ledger `src` lines are role-tagged and inherited under `plans_root`, so a pure move keeps its approval while a fresh-hash orchestrator write is still denied. A credit-only `PostToolUse` Write-family mode keyed on `agent_type` (`planner`, `documenter`) credits those agents' own writes, including the documenter's docs-root edits. Since `backlog-triage-12-14-26` the `dae-role` marker and the `push-main` skill named above no longer exist: the role comes from the harness `agent_type`, and every plan move uses `plan-lifecycle.sh --commit`.
 
+## `parent-tree-guard.sh`: a denied change stayed denied after it was undone (fixed), and what is left
+
+**Limitation (fixed).** A `deny` in the plans-ledger stuck to the content hash even after the denied file went back to its committed state. In daedalus-games PR 105, push-pr's `mark-spec.sh status ... S6 met` was denied (correct: it is judged as the orchestrator). The edit was reverted. The documenter then made the same edit, got the same bytes, and was denied again. A caller then ran `plan-lifecycle.sh archive <dir> --force-incomplete --commit`; `--commit` was taken as the reason, nothing was committed, and the moved plan was denied too, so `push-pr --stage finalize` could not archive the plan. Three causes: a spec row only the PR gate can prove was left `open` at Record (process gap), the sticky deny, and the swallowed flag.
+
+**Fix.** `plan-lifecycle.sh` refuses a flag value that starts with `--`. `parent-tree-guard.sh` writes a `clear <path>` ledger line when a denied path equals its state at HEAD (file gone where HEAD has none, or the same bytes as HEAD), and `ledger_verdict` reads only the lines after the last `clear` for that path. Hiding a file from git (`assume-unchanged`, `skip-worktree`) does not clear a deny. A deny whose bytes stay in the tree still denies under every role. The orchestrator and unknown agent types are still denied `plan.md` and `spec.md`. The dae Ship steps and `document-local` now send the `documenter` again after the PR gate passes, to set a row only the PR gate can prove (see `pipeline.md`).
+
+**Still open.**
+- `path_equals_head` compares content, not file type or mode: a symlink whose link text equals the committed bytes, or a mode-only change, counts as back at HEAD.
+- The plans-ledger file itself is not protected by name, so a forged `clear` line is possible. A forged `ok` line already was.
+- The post-gate `documenter` commit lands after the PR gate and is not re-reviewed.
+- A refused change that the orchestrator later commits becomes the accepted baseline, as before.
+- `clear_resolved_denies` still takes a status argument it no longer reads, and no case asserts a `clear` for the source side of a denied rename.
+
+**Source.** `agent-agnostic/hooks/parent-tree-guard.sh`, `agent-agnostic/hooks/plan-lifecycle.sh`; `project-plans/finalize-guard-block-12-27-26/code-review.md` (rounds 1 and 2).
+
+**Status.** Fixed in `finalize-guard-block-12-27-26`; the items above have no plan. After merge and install sync, the next guard run in the stuck game worktree clears its old deny.
+
 ## `parent-tree-guard.sh`: the named-worktree scan has three gaps
 
 **Limitation.** A Bash call that names a run parent worktree outside its cwd root makes
