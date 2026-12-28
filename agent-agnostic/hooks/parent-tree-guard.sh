@@ -249,30 +249,35 @@ ledger_verdict() { # <hash> <abs>
   return 0
 }
 
-# status_abs_paths <root> <status>: absolute path of every entry, both sides of a rename.
-status_abs_paths() {
-  local line src
-  while IFS= read -r line; do
-    [ -n "$line" ] || continue
-    dae_porcelain_abs "$1" "$line" && printf '\n'
-    case "$line" in
-      *' -> '*)
-        src="${line:3}"
-        dae_porcelain_abs "$1" "XX ${src%% -> *}" && printf '\n'
-        ;;
-    esac
-  done <<<"$2"
+# path_equals_head <root> <abs>: the tree state of the path equals its HEAD state,
+# read from the real file and the HEAD tree (never git status or index flags).
+path_equals_head() {
+  local rel head_blob tree_blob
+  case "$2" in "$1"/*) rel="${2#"$1"/}" ;; *) return 1 ;; esac
+  head_blob=$(git -C "$1" rev-parse -q --verify "HEAD:$rel" 2>/dev/null) || head_blob=""
+  if [ ! -e "$2" ] && [ ! -L "$2" ]; then
+    [ -z "$head_blob" ]
+    return
+  fi
+  [ -n "$head_blob" ] || return 1
+  if [ -L "$2" ]; then
+    tree_blob=$(readlink -- "$2" | tr -d '\n' | git -C "$1" hash-object --stdin 2>/dev/null) || return 1
+  elif [ -f "$2" ]; then
+    tree_blob=$(git -C "$1" hash-object -- "$2" 2>/dev/null) || return 1
+  else
+    return 1
+  fi
+  [ "$tree_blob" = "$head_blob" ]
 }
 
-# clear_resolved_denies <root> <status>: a deny whose path left git status is cleared.
+# clear_resolved_denies <root> <status>: a deny whose path is back at its HEAD state is cleared.
 clear_resolved_denies() {
-  local kind hash path present
+  local kind hash path
   [ -f "$ledger" ] || return 0
-  present=$(status_abs_paths "$1" "$2")
   while IFS=' ' read -r kind hash path; do
     in_ledger_scope "$path" || continue
-    printf '%s\n' "$present" | grep -qxF -- "$path" && continue
     ledger_tail "$path" | grep -qxF -- "deny $hash $path" || continue
+    path_equals_head "$1" "$path" || continue
     printf 'clear %s\n' "$path" >>"$ledger" 2>/dev/null
   done < <(grep -E '^deny ' -- "$ledger" 2>/dev/null)
 }
