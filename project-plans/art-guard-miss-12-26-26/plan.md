@@ -7,10 +7,10 @@
 
 ## Phase syllabus
 - [ ] Phase 1: Fix the guard
-  - [ ] 1.1: Stop reading a redirect's fd number as a path (C1)
-  - [ ] 1.2: Check the whole staged set when a commit's paths match nothing (C2)  (after: 1.1)
+  - [x] 1.1: Stop reading a redirect's fd number as a path (C1)
+  - [x] 1.2: Check the whole staged set when a commit's paths match nothing (C2)  (after: 1.1)
 - [ ] Phase 2: Prove it
-  - [ ] 2.1: Contract tests for redirect forms and the exact miss command  (after: 1.1)
+  - [x] 2.1: Contract tests for redirect forms and the exact miss command  (after: 1.1)
 
 ## Goal & scope
 

@@ -35,14 +35,15 @@ From DG | #100: the art-approval guard did not block a commit of 1,336 unapprove
 
 | ID | Spec | Status |
 |----|------|--------|
-| S1 | With unapproved images staged by an earlier command, the guard blocks (exit 2, list file written) the exact command the harness sent in the miss: `git commit -m "feat(assets): import Starter Village 16 and 32 px packs" 2>&1; echo "exit $?"; git diff --cached --name-only`, then a pipe into `wc -l` (the full text is in the guard audit log the diagnosis cites), with the payload cwd in a linked worktree. | `open` |
-| S2 | The guard blocks a `git commit` with unapproved staged images when the command carries any redirect with a number in front: `2>&1`, `1>&2`, `2>/dev/null`, `2> <file>`, `>/dev/null 2>&1`, and the same after `git -C <dir>` and `cd <dir> &&`, in both a main checkout and a linked worktree. | `open` |
-| S3 | `gh pr ready 2>&1` (no PR named) checks the current branch's PR, not a PR whose number is the redirect's fd number. | `open` |
-| S4 | Every case in `tests/art-approval-guard.test.sh` that passed before the fix still passes (172 passed, 0 failed at f42eff0). | `open` |
-| S5 | A `git commit` whose path list matches no staged file is checked against the whole staged set instead of passing unchecked. | `open` |
+| S1 | With unapproved images staged by an earlier command, the guard blocks (exit 2, list file written) the exact command the harness sent in the miss: `git commit -m "feat(assets): import Starter Village 16 and 32 px packs" 2>&1; echo "exit $?"; git diff --cached --name-only`, then a pipe into `wc -l` (the full text is in the guard audit log the diagnosis cites), with the payload cwd in a linked worktree. | `met` |
+| S2 | The guard blocks a `git commit` with unapproved staged images when the command carries any redirect with a number in front: `2>&1`, `1>&2`, `2>/dev/null`, `2> <file>`, `>/dev/null 2>&1`, and the same after `git -C <dir>` and `cd <dir> &&`, in both a main checkout and a linked worktree. | `met` |
+| S3 | `gh pr ready 2>&1` (no PR named) checks the current branch's PR, not a PR whose number is the redirect's fd number. | `met` |
+| S4 | Every case in `tests/art-approval-guard.test.sh` that passed before the fix still passes (172 passed, 0 failed at f42eff0). | `met` |
+| S5 | A `git commit` whose path list matches no staged file is checked against the whole staged set instead of passing unchecked. | `met` |
 
 ## Rounds
 
 | Date | Change | Result |
 |------|--------|--------|
 | 12-26-26 | S5 status: was OPEN, user to pick; now open | user picked Fix both (Recommended) at the pick-the-causes gate, 12-26-26 |
+| 12-27-26 | S1 | Record pass: fd-number scanner, whole-staged-set fallback, glued-separator split, PR-number-before-redirect fix shipped at e908b58 |
