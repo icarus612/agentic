@@ -10,6 +10,17 @@ Plan `finalize-guard-block-12-27-26`. All three subphases shipped; specs S1-S6 a
 - Tests: `tests/parent-tree-guard.test.sh` 129/0 (cases 82-90, via the sealed runner), `tests/parent-tree-guard-run-record.test.sh` 11/0, `tests/plan-lifecycle.test.sh` 117/0, `tests/dae-spec-wiring.test.sh` 53/0, `tests/test-scope-wiring.test.sh` 115/0.
 - Docs: `docs/known-issues.md`, `docs/pipeline.md`.
 
+## 12-27-26
+
+Plan `art-guard-miss-12-26-26`. All three subphases shipped; specs S1-S5 are met. Code review round 3 was tentative (proceed).
+
+- `art-approval-guard.sh`: a redirect's fd number (the `2` in `2>&1`, `1>&2`, `2>/dev/null`) is no longer read as a commit path. This let a commit of 1,336 unapproved PNGs through with no guard output; the gap is older than the list-form change. A quote-aware scanner strips a number only when it is unquoted, starts a word and directly touches `<` or `>`.
+- `art-approval-guard.sh`: a `git commit` whose named paths match no staged file is now judged against the whole staged set instead of passing unchecked.
+- `art-approval-guard.sh`: a separator glued to a redirect (`true;2>&1 git commit ...`, `&&`, `|`, `;>out`) is split, so the commit after it is judged. An old gap the new tests exposed.
+- `art-approval-guard.sh`: a ready flip with a PR number before a redirect is judged as that PR, not as the redirect's number.
+- Tests: `tests/art-approval-guard.test.sh` 172 to 269 cases, all passing; the previous guard fails 26 of them. `tests/art-list-approval.test.sh` passes. Expected verdicts for the new shell forms were derived by reading the shell rules, not run against bash.
+- `docs/known-issues.md`: art guard entry records this fix and one open gap (a commit inside `<(` or `>(` is not judged).
+
 ## 12-26-26
 
 Plan `art-manifest-tag-12-24-26`. All eleven subphases shipped; specs S1-S15 are met. Three shipped differently, named below. Code review round 1 was tentative (proceed); its first finding was fixed and the second saved as an unfinished item.

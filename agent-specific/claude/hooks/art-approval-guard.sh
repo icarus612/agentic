@@ -253,6 +253,11 @@ def check_commit(repo, opts, adds):
     against = head or repo.empty_tree()
     staged = repo.changed("--cached", against)
     if opts["paths"] and not opts["include"] and not everything:
+        known_paths = run(["git", *repo.gargs, "ls-files", "-z", "--", *opts["paths"]], repo.cwd, repo.env)
+        matches = known_paths.returncode == 0 and known_paths.stdout.strip(b"\0") != b""
+    else:
+        matches = False
+    if matches:
         r = run(["git", *repo.gargs, "diff", "--cached", "--name-only", "-z", "--no-relative", against, "--",
                  *opts["paths"]], repo.cwd, repo.env)
         if r.returncode == 0:
@@ -350,6 +355,39 @@ def collapse(text, inners):
         inners.append(inner)
     return "".join(out)
 
+def strip_fds(text):
+    out, i, n, start = [], 0, len(text), True
+    def quoted(j, close, escapes):
+        while j < n and text[j] != close:
+            j += 2 if text[j] == "\\" and escapes else 1
+        return min(j + 1, n)
+    while i < n:
+        c = text[i]
+        if c == "\\":
+            j = min(i + 2, n)
+        elif c == "\x27":
+            j = quoted(i + 1, "\x27", False)
+        elif c == "\x22":
+            j = quoted(i + 1, "\x22", True)
+        elif c == "$" and text[i + 1:i + 2] == "\x27":
+            j = quoted(i + 2, "\x27", True)
+        elif c.isspace() or c in ";&|()":
+            out.append(c)
+            i, start = i + 1, True
+            continue
+        elif start and c in "0123456789":
+            j = i
+            while j < n and text[j] in "0123456789":
+                j += 1
+            if text[j:j + 1] in ("<", ">"):
+                i, start = j, False
+                continue
+        else:
+            j = i + 1
+        out.append(text[i:j])
+        i, start = j, False
+    return "".join(out)
+
 class Shell:
     def __init__(self, cwd, whole):
         self.cwd, self.prev, self.vars = cwd, None, {}
@@ -406,6 +444,7 @@ class Shell:
         text, bodies = strip_heredocs(text)
         inners = []
         text = collapse(text, inners)
+        text = strip_fds(text)
         for body in bodies:
             self.feed(body, depth + 1)
         try:
@@ -422,9 +461,14 @@ class Shell:
                 if IMAGE.search(t):
                     self.writes = self.writes or t
             elif re.fullmatch(r"[();<>|&]+", t):
-                if re.search(r"[<>]", t):
+                redirect = re.search(r"[<>]", t)
+                if redirect:
                     skip = True
-                    continue
+                    t = t[:redirect.start()]
+                    if t.endswith("&") and redirect.group() == ">":
+                        t = t[:-1]
+                    if not t:
+                        continue
                 self.segment(seg, inners, depth)
                 seg = []
                 for c in t:
