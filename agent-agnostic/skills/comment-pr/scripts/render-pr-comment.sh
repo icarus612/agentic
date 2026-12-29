@@ -58,6 +58,11 @@ if [ -n "$findings" ]; then
   done <<< "$findings"
 fi
 
+docfiles=$(printf '%s\n' "$round" | awk '/^### Doc files outside the docs root/{f=1;next} /^###? /{f=0} f' | grep -E '^\s*- ' || true)
+if [ -n "$docfiles" ]; then
+  printf '\n### Doc files outside the docs root\n%s\n' "$docfiles"
+fi
+
 questions=$(printf '%s\n' "$round" | awk '/^### Open questions/{f=1;next} /^###? /{f=0} f' | grep -E '^\s*- ' || true)
 if [ -n "$questions" ]; then
   printf '\n**Open questions**\n%s\n' "$questions"
