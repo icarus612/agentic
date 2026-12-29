@@ -203,8 +203,9 @@ All four subphases edit one file, `agent-agnostic/agents/planner.md` (41 lines, 
 
 ### 2.1: Name the questions file in the plan and run-artifact rules
 
-- **File scope:** `agent-agnostic/rules/plan-format.md` (the Proposal bullet that lists proposal siblings); `agent-agnostic/rules/run-artifacts.md` (the "Committed plan records" list); `tests/questions-record.test.sh` (new); `tests/neutral-wording.test.sh` (`ALWAYS_MAX` at :8).
-- **Decided (Q15):** the user chose 12-27-26: "Shortest wording, raise the limit by just the overflow (current guess) (Recommended)". The new wording in both rules is as short as it can be, and `ALWAYS_MAX` goes up from 66300 by exactly the bytes the two rules grow, measured after the edit.
+- **File scope:** `agent-agnostic/rules/plan-format.md` (the Proposal bullet that lists proposal siblings); `agent-agnostic/rules/run-artifacts.md` (the "Committed plan records" list); `tests/questions-record.test.sh` (new); `tests/neutral-wording.test.sh` (`ALWAYS_MAX` at :8 and the always-on total check at :210-214); `tests/agent-headers.test.sh` (`ALWAYS_MAX` at :8 and the always-on total check at :114-116).
+- **Decided (Q15):** the user chose 12-27-26: "Shortest wording, raise the limit by just the overflow (current guess) (Recommended)". The new wording in both rules is as short as it can be.
+- **Changed mid-build (supersedes Q15's limit raise):** the user chose 12-29-26: "Delete both now (Recommended)". Both checks on the total size of the always-on rules are deleted: the one in `tests/neutral-wording.test.sh` (which this subphase had raised to 66498) and the older one in `tests/agent-headers.test.sh` (`ALWAYS_MAX=66000`, already failing at the base). The user's replacement, a checksum lock, is saved for the closed-shell piece. The per-rule limit (`RULE_MAX`, 24,000 bytes per rule) is a different check and stays.
 - **Specs:** S52
 - **Pattern:** how the two rules list `story.md` and `plan-review.md` today, as siblings before approval and bare kind names after.
 - **What changes:**
@@ -213,9 +214,10 @@ All four subphases edit one file, `agent-agnostic/agents/planner.md` (41 lines, 
   - At archive it is removed with the other records, since only `plan.md` and `spec.md` are archived.
 - **Acceptance:**
   - Both rules name the file in both states, and the archive sentence still names only `plan.md` and `spec.md`.
-  - `tests/neutral-wording.test.sh` passes, and `ALWAYS_MAX` is raised by no more than the overflow: the new always-on total, measured after the edit, minus 66,300.
+  - Neither `tests/neutral-wording.test.sh` nor `tests/agent-headers.test.sh` holds `ALWAYS_MAX` or an always-on total check any more, and both test files still pass.
+  - The per-rule `RULE_MAX` checks in both files are unchanged.
 - **Test oracle:** new contract tests.
-- **Test approach:** `tests/questions-record.test.sh` greps both rules, with a positive control on `plan-review.md`. Also run the existing tests that read these rules: `tests/spec-format.test.sh`, `tests/plan-format-rule.test.sh`, `tests/review-gates-spec.test.sh` and `tests/neutral-wording.test.sh`.
+- **Test approach:** `tests/questions-record.test.sh` greps both rules, with a positive control on `plan-review.md`. Also run the existing tests that read these rules: `tests/spec-format.test.sh`, `tests/plan-format-rule.test.sh`, `tests/review-gates-spec.test.sh`, `tests/neutral-wording.test.sh` and `tests/agent-headers.test.sh`. A grep over `tests/` proves `ALWAYS_MAX` is gone, with a positive control that the same grep finds `RULE_MAX`.
 
 ### 2.2: Teach plan-lifecycle.sh the questions kind
 
@@ -543,7 +545,7 @@ Risks:
 - **planner:** this plan and its spec; the questions file; answers recorded on return.
 - **review-plan** (committee at this run's rigor): the plan gate.
 - **builder** per lane: lanes 1 to 5, after the base sync. `contract-tester` writes each `tests/*.test.sh`; `coder` edits the Markdown and the two scripts.
-- **review-code**, then **documenter** (`document-local`): Record. Docs for the new rules go in the docs root (`docs/pipeline.md`, `docs/conventions.md`) and the changelog. This includes `docs/architecture.md:147`, which still says "unrecorded divergence routes `plan-wrong`" and must state S61's rule, and `docs/pipeline.md:251`, which still says "All judgment gates are capped (3 loops, then escalate to the human)" and must state the new round rule (3.2). Builders write no docs, which is why 3.2's sweep covers `agent-agnostic/skills/` only.
+- **review-code**, then **documenter** (`document-local`): Record. Docs for the new rules go in the docs root (`docs/pipeline.md`, `docs/conventions.md`) and the changelog. The size-check removal needs a new changelog entry; no docs page describes the always-on total limit (the old changelog line at `docs/changelog:31` is history and stays). The `capped` at `agent-agnostic/AGENTS.md:232` and `:243` refers to review-gate loops, not size, and is covered by the 3.2 round rule. This includes `docs/architecture.md:147`, which still says "unrecorded divergence routes `plan-wrong`" and must state S61's rule, and `docs/pipeline.md:251`, which still says "All judgment gates are capped (3 loops, then escalate to the human)" and must state the new round rule (3.2). Builders write no docs, which is why 3.2's sweep covers `agent-agnostic/skills/` only.
 - **push-pr**, **review-pr**, then **cleanup-merged**, then `sync-install.sh` from the main checkout.
 
 ## Post-landing checks
