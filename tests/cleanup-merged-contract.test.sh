@@ -138,6 +138,24 @@ else
   fail "07b: frontmatter domain: universal" "missing file"
 fi
 
+check_has "08a: positive control, remote-delete-pending" "remote-delete-pending"
+check_has "08b: hand-back name" "progress-page-delete-pending"
+check_has "08c: reads the Progress page section" "Progress page"
+step_read=$(grep -nF -- '`Progress page` section' "$SKILL" | head -1 | cut -d: -f1)
+step_prune=$(grep -nE '^4\. \*\*Prune worktree' "$SKILL" | head -1 | cut -d: -f1)
+if [ -n "$step_read" ] && [ -n "$step_prune" ] && [ "$step_read" -lt "$step_prune" ]; then
+  pass "08d: slug is read before step 4"
+else
+  fail "08d: slug is read before step 4" "read=$step_read prune=$step_prune"
+fi
+check_has "08e: never deletes the page itself" "You never delete the page"
+ledger=$(grep -E '^8\. ' "$SKILL")
+if printf '%s' "$ledger" | grep -qF 'progress-page-delete-pending'; then
+  pass "08f: ledger names the hand-back"
+else
+  fail "08f: ledger names the hand-back" "step 8 lacks it"
+fi
+
 echo "---"
 echo "PASS=$PASS FAIL=$FAIL"
 [ "$FAIL" -eq 0 ]
