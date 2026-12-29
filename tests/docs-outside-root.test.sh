@@ -427,5 +427,67 @@ put src/a.ts 'const a = 1;'
 commit_all other
 expect_silent "links, vendored and top README on the base"
 
-echo "$TOTAL_PASS passed, $TOTAL_FAIL failed"
+# --- integration base of a run ---
+
+MAIN=""
+RUN_DIR=""
+
+run_fixture() {
+  new_repo
+  MAIN=$REPO
+  RUN_DIR=$MAIN/.workflows/run
+  put .gitignore $'.workflows/\n.artifacts/'
+  commit_all base
+  git -C "$MAIN" checkout -q -b dev
+  put src/dev.ts 'const dev = 1;'
+  commit_all dev-ahead
+  git -C "$MAIN" worktree add -q -b bug/run "$RUN_DIR" dev
+  git -C "$MAIN" worktree add -q -b bug/run-l1 "$MAIN/.workflows/run-l1" dev
+  put apps/web/README.md
+  commit_all on-dev
+  git -C "$MAIN" checkout -q main
+  REPO=$MAIN/.workflows/run-l1
+  BASE=bug/run
+  put src/lane.ts 'const lane = 1;'
+  commit_all lane-work
+  git -C "$REPO" merge -q --no-edit dev
+}
+
+run_log() {
+  mkdir -p "$RUN_DIR/.artifacts"
+  printf '%s\n' '# Progress log' '' "- Base: \`$1\`" '' '## Stage' '' 'build' \
+    >"$RUN_DIR/.artifacts/progress-log.md"
+}
+
+local_base() {
+  mkdir -p "$MAIN/.claude"
+  printf '{"env":{"CLAUDE_BASE_BRANCH":"%s"}}\n' "$1" >"$MAIN/.claude/settings.local.json"
+}
+
+expect_base_skip() {
+  run_check
+  expect_code "$1" 0
+  no_reject "$1"
+  warn_count "$1" 1
+  has_warn "$1" apps/web/README.md
+}
+
+run_fixture
+run_log dev
+expect_base_skip "lane, base from the parent's progress log"
+
+put apps/web/README.md 'changed by the lane'
+commit_all edit
+expect_rejected "lane changes the README after the merge" apps/web/README.md
+
+run_fixture
+local_base dev
+expect_base_skip "lane, base from the main checkout's local settings"
+
+run_fixture
+run_log dev
+local_base main
+expect_base_skip "lane, progress log wins over settings"
+
+echo"$TOTAL_PASS passed, $TOTAL_FAIL failed"
 [ "$TOTAL_FAIL" -eq 0 ]
