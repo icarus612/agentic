@@ -27,7 +27,7 @@ block for the phase under review. An ask reaching the planner only through conve
 is a defect in this loop.
 Then spawn the warm `planner` agent with module `plan-live`, the ask FILE path (never pasted
 content), the parent worktree path, and the resolved axes. It writes `Phase 1` with `1.1..1.k` subphases annotated `(lane 1)` to
-`<plans-dir>/proposals/<slug>-MM-DD-YY.md`. Run
+`<plans-dir>/proposals/<slug>-MM-DD-YY.md`. Then run the router's shared **Ask the user the planner's questions** step (`SKILL.md`) on the ask file `<run-dir>/asks/<n>.md`. Every new ask also gets a read-back before the planner adds its phase. Run
 `validate-plan.sh` ALWAYS — it ships inside the `review-plan` skill at `<review-plan skill
 dir>/scripts/validate-plan.sh`, NOT as an installed hook. Invoke `review-plan` ONLY when
 `RIGOR_PLAN` is `med` or `high`; at `low`, skip straight to the router's shared **Open a proposal
@@ -36,7 +36,7 @@ for human review** step (`SKILL.md`) for the plan gate. Then
 parallel, joined before dispatch.
 
 **3. The conversational loop.** Two event sources, interleaved, the router waits on both:
-- **A user ask** → write `<run-dir>/asks/<n>.md` → message the warm planner with that path.
+- **A user ask** → write `<run-dir>/asks/<n>.md` → message the warm planner with that path, and run the router's shared **Ask the user the planner's questions** step (`SKILL.md`) with a read-back first.
   It appends exactly ONE `Phase N` with `N.1..N.k` subphases annotated `(lane N)` to the SAME plan
   file; re-run `validate-plan.sh`; re-gate through `review-plan` only at plan rigor med+; then
   dispatch lane N per `build-dispatch.md`. **One ask = one phase = one lane.** No decomposing an
