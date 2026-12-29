@@ -25,7 +25,7 @@ check_gone() {
 echo "dae asking contract"
 
 check_has "control: grep hits a known phrase" "Open a proposal for human review" "$SKILL"
-n=$(grep -rF -- "max_iterations" "$SKILLS" | wc -l)
+n=$(grep -rF -- "Open a proposal for human review" "$SKILLS" | wc -l)
 [ "$n" -gt 0 ] && ok "control: recursive grep finds a known phrase" || bad "control: recursive grep finds a known phrase" "grep is broken"
 
 echo "3.1 shared ask step"
