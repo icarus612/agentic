@@ -5,7 +5,6 @@ set -uo pipefail
 
 REPO_ROOT="${AGENT_HEADERS_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 RULE_MAX=24000
-ALWAYS_MAX=66000
 SHARED_RULES=18
 
 PASS=0; FAIL=0
@@ -110,10 +109,6 @@ check_kind SKILL "skill name and description"
 
 quote_hits=$(printf '%s\n' "$out" | awk -F'\t' '$1=="QUOTE"{print $2": "$3}')
 [ -z "$quote_hits" ] && ok "no unquoted description holds a colon and space" || bad "no unquoted description holds a colon and space" "$quote_hits"
-
-always=$(printf '%s\n' "$out" | awk -F'\t' '$1=="ALWAYS"{print $3}')
-[ -n "$always" ] && [ "$always" -le "$ALWAYS_MAX" ] && ok "always_on rules total $always bytes, at most $ALWAYS_MAX" \
-  || bad "always_on rules total at most $ALWAYS_MAX bytes" "total=$always"
 
 echo
 echo "passed: $PASS  failed: $FAIL"

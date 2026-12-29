@@ -26,7 +26,7 @@ pipeline is bound to a technology: the record stage always dispatches the
                     │  rigor: low — see report.md; no PR)
 dae (/dae) ─resolve type/pipeline─┤
                     │
-                    └─ ship: publish ─setup─▶ planner ‖ init-workspace ─▶ review-plan gate (human, capped)
+                    └─ ship: publish ─setup─▶ planner ‖ init-workspace ─▶ review-plan gate (human, 3-round rule)
                         ▲ SendMessage revisions        │ approved
                         │                              ▼
               plan-wrong kickback        push-pr --stage open-draft (draft PR
@@ -37,7 +37,7 @@ dae (/dae) ─resolve type/pipeline─┤
                         │                  child worktree each, merge-back +
                         │                  push-pr --stage update + cleanup per lane)
                         │                              │ all lanes merged
-                        └──── review-code gate (human, capped; reason codes
+                        └──── review-code gate (human, 3-round rule; reason codes
                               impl-wrong │ plan-wrong │ map-wrong) ◀── integration
                                                │ clean
                                                ▼
@@ -246,9 +246,42 @@ publication by flipping draft → ready; any lane still carrying
 a deferred cleanup is surfaced to the user with its worktree path and branch
 name.
 
+## Asking the user
+
+The planner asks instead of guessing. Open questions and a read-back of the
+ask ("here is what I think you asked", one line per deliverable, tied to the
+user's dated words) live in one questions file beside the plan:
+`proposals/<slug>-MM-DD-YY.questions.md` before approval, `questions.md` in
+the plan's dir after (`plan-lifecycle.sh` knows the `questions` kind; it is
+removed at archive with the other records). Every question has one shape:
+plain words, blocking or not, 2 to 3 options each saying what happens, with
+the planner's guess marked "current guess", apart from "recommended". The
+planner may ask at any step; a blocking question comes back at once with no
+draft. It breaks the ask into the smallest pieces first, then joins them
+into lanes. Whenever the planner returns, and after every plan review round,
+dae puts every open question to the user as a wizard (one shared "ask the
+user" step), copies each answer verbatim into the run's ask file, and sends
+the path to the planner. A wizard answer returned as skipped is asked again
+in a fresh wizard, never recorded as skipped.
+
+The orchestrator keeps one progress page per run (asked, done, open), as an
+artifact page the user can open on a phone, or a `Progress table` section of
+the progress log when the artifact tools are missing. `cleanup-merged` hands
+the page back for deletion after the merge.
+
+The plan check runs on every plan, live plans at the lowest rigor included,
+and on diagnose and sync reports before their gates (a report is checked for
+the parts its kind needs instead of the build-plan layout).
+`validate-report.sh --kind plan-review` refuses a round with no
+`### Four questions` section answering all four with yes or no; the default
+kind is unchanged, so `plan-lifecycle.sh adopt` still accepts older plans.
+
 ## Gates
 
-All judgment gates are capped (3 loops, then escalate to the human), write
+All judgment gates (plan, code and PR review) follow one round rule: a gate
+comes to the user after 3 rounds, or sooner when a round's count of blocking
+problems did not go down from the round before (the earliest such stop is
+after round 2). Each visit to the user restarts the count at 3. They write
 their verdict rounds to committed report files in the plan's own dir —
 `<plans-dir>/<slug>-MM-DD-YY/<kind>.md`; a pre-approval plan-review round
 goes to `proposals/<slug>-MM-DD-YY.plan-review.md` beside the proposal and

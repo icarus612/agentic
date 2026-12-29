@@ -3,6 +3,7 @@
 #
 # SYNOPSIS
 #   validate-report.sh <report-file>              # review report (default kind)
+#   validate-report.sh --kind plan-review <report-file>  # review kind + four questions
 #   validate-report.sh --kind exit <report-file>  # builder exit report
 #   validate-report.sh --kind race <report-file>  # base-race quick-check report
 #
@@ -24,6 +25,8 @@
 #     6. If the header carries 'base:' or 'head:', both must be present and
 #        each 40 lowercase hex (anchors written by report-verdict.sh).
 #
+#   Plan reviews (--kind plan-review): review checks plus '### Four questions'.
+#
 #   Exit reports (--kind exit):
 #     1. Fenced header with status: success|blocked|needs-input|failed.
 #     2. A non-empty '## Files touched' section.
@@ -39,7 +42,7 @@ set -uo pipefail
 kind="review"
 if [ "${1:-}" = "--kind" ]; then kind="${2:-}"; shift 2; fi
 file="${1:-}"
-[ -n "$file" ] || { echo "usage: validate-report.sh [--kind review|exit|race] <report-file>" >&2; exit 1; }
+[ -n "$file" ] || { echo "usage: validate-report.sh [--kind review|plan-review|exit|race] <report-file>" >&2; exit 1; }
 [ -f "$file" ] || { echo "FAIL: report file not found: $file"; exit 1; }
 
 fail=0
@@ -47,7 +50,7 @@ say_fail() { echo "FAIL: $*"; fail=1; }
 header_val() { printf '%s\n' "$1" | grep -m1 -E "^$2:" | sed -E "s/^$2:[[:space:]]*//" ; }
 
 case "$kind" in
-review)
+review|plan-review)
   last=$(grep -E '^## Round [0-9]+' "$file" | tail -1 | grep -oE 'Round [0-9]+' | awk '{print $2}')
   [ -n "$last" ] || { say_fail "no '## Round <n>' section found"; echo "$((fail))"; exit 1; }
 
@@ -94,6 +97,14 @@ review)
       elif ! printf '%s' "$val" | grep -qE '^[0-9a-f]{40}$'; then
         say_fail "round $last: invalid '$key: $val' (must be 40 lowercase hex)"
       fi
+    done
+  fi
+  if [ "$kind" = "plan-review" ]; then
+    fq=$(printf '%s\n' "$round" | awk '/^### Four questions/{f=1;next} /^#/{f=0} f')
+    [ -n "$fq" ] || say_fail "round $last: '### Four questions' section missing"
+    for q in "Do we understand the ask" "Is this what was asked for" "Is there drift" "Is anything asked for missing"; do
+      printf '%s\n' "$fq" | grep -qE "^- ${q}: (yes|no) — .+" \
+        || say_fail "round $last: '### Four questions' needs the line '- ${q}: yes|no — <evidence>'"
     done
   fi
   [ "$fail" = 0 ] && echo "OK: review report valid (round $last: verdict $verdict, next $next, $blocking blocking / $nonblocking non-blocking)"
@@ -166,7 +177,7 @@ exit)
   [ "$fail" = 0 ] && echo "OK: exit report valid (status $status, $files files, $ran ran, $skipped skipped)"
   ;;
 *)
-  echo "FAIL: unknown kind '$kind' (review | exit | race)"; fail=1 ;;
+  echo "FAIL: unknown kind '$kind' (review | plan-review | exit | race)"; fail=1 ;;
 esac
 
 exit "$fail"
