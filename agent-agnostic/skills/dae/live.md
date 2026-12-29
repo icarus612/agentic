@@ -29,17 +29,18 @@ Then spawn the warm `planner` agent with module `plan-live`, the ask FILE path (
 content), the parent worktree path, and the resolved axes. It writes `Phase 1` with `1.1..1.k` subphases annotated `(lane 1)` to
 `<plans-dir>/proposals/<slug>-MM-DD-YY.md`. Then run the router's shared **Ask the user the planner's questions** step (`SKILL.md`) on the ask file `<run-dir>/asks/<n>.md`. Every new ask also gets a read-back before the planner adds its phase. Run
 `validate-plan.sh` ALWAYS — it ships inside the `review-plan` skill at `<review-plan skill
-dir>/scripts/validate-plan.sh`, NOT as an installed hook. Invoke `review-plan` ONLY when
-`RIGOR_PLAN` is `med` or `high`; at `low`, skip straight to the router's shared **Open a proposal
-for human review** step (`SKILL.md`) for the plan gate. Then
+dir>/scripts/validate-plan.sh`, NOT as an installed hook. Invoke `review-plan` on every plan at
+every rigor, as `build.md` does: solo at `low`, the committee at `med` or `high`. Then go to the
+router's shared **Open a proposal for human review** step (`SKILL.md`) for the plan gate. Then
 `plan-lifecycle.sh promote --commit`, then the shared **Open the draft PR** step. `init-workspace` runs in
 parallel, joined before dispatch.
 
 **3. The conversational loop.** Two event sources, interleaved, the router waits on both:
 - **A user ask** → write `<run-dir>/asks/<n>.md` → message the warm planner with that path, and run the router's shared **Ask the user the planner's questions** step (`SKILL.md`) with a read-back first.
   It appends exactly ONE `Phase N` with `N.1..N.k` subphases annotated `(lane N)` to the SAME plan
-  file; re-run `validate-plan.sh`; re-gate through `review-plan` only at plan rigor med+; then
-  dispatch lane N per `build-dispatch.md`. **One ask = one phase = one lane.** No decomposing an
+  file; re-run `validate-plan.sh`; run `review-plan` on it at every rigor and show the user the
+  verdict. A passing verdict is shown and the run goes on, with no approve step: dispatch lane N per
+  `build-dispatch.md`. A blocking verdict stops the run and asks the user; only a pass keeps going. **One ask = one phase = one lane.** No decomposing an
   ask across lanes, and no adding work to a lane already in flight.
 - **Concurrent asks** produce concurrent lanes. Where a new phase's file scope overlaps an
   unfinished phase's, the planner adds an `(after:)` edge so the two serialize automatically —
