@@ -25,9 +25,8 @@
 #     6. If the header carries 'base:' or 'head:', both must be present and
 #        each 40 lowercase hex (anchors written by report-verdict.sh).
 #
-#   Plan reviews (--kind plan-review): every review check above, plus the last
-#   round needs a '### Four questions' section holding the four lines
-#   '- <question>: yes|no — <evidence>'. The default kind does not require it.
+#   Plan reviews (--kind plan-review): the review checks plus a '### Four
+#   questions' section with four 'yes|no — <evidence>' lines; default kind skips it.
 #
 #   Exit reports (--kind exit):
 #     1. Fenced header with status: success|blocked|needs-input|failed.
