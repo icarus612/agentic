@@ -10,8 +10,8 @@
 # the run detection below (`find_parent_worktree`, via dae-run-detect.sh) — inert on a builder lane.
 #
 # EXIT CODES
-#   0 - checks passed, nothing changed, or nothing runnable (never blocks
-#       for infrastructure reasons)
+#   0 - checks passed, nothing changed, nothing runnable, or a look-only run
+#       (never blocks for infrastructure reasons)
 #   2 - test failures on changed files; stderr tells Claude what to fix
 #
 # No jq dependency; fields are grepped from the flat JSON payload.
@@ -55,15 +55,35 @@ find_parent_worktree() {
 
 cwd=$(sfield cwd)
 { [ -n "$cwd" ] && [ -d "$cwd" ]; } || cwd="$PWD"
-find_parent_worktree "$cwd" >/dev/null || exit 0
+parent=$(find_parent_worktree "$cwd") || exit 0
+if record=$(dae_run_read "$(sfield session_id)"); then
+  [ "$(printf '%s\n' "$record" | dae_run_get MODE)" = "look-only" ] && exit 0
+fi
 cd "$cwd" || exit 0
 root=$(git rev-parse --show-toplevel 2>/dev/null) || exit 0
 cd "$root"
 
 # --- changed files: committed-since-base + staged + unstaged + untracked ---
-base=""
-if git rev-parse --verify -q origin/main >/dev/null; then base="origin/main"
-elif git rev-parse --verify -q main >/dev/null; then base="main"; fi
+run_base() {
+  local log="$parent/.artifacts/progress-log.md" name="" gcd
+  if [ -f "$log" ]; then
+    name=$(awk '/^## /{exit} /^- Base:/{sub(/^- Base:[ \t]*/,""); print; exit}' "$log" 2>/dev/null) || name=""
+    name="${name//\`/}"
+    name="${name#"${name%%[![:space:]]*}"}"
+    name="${name%"${name##*[![:space:]]}"}"
+  fi
+  if [ -z "$name" ]; then
+    gcd=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
+    name=$("$hookdir/resolve-config.sh" CLAUDE_BASE_BRANCH --base-branch-default \
+      --root "$(dirname -- "$gcd")" 2>/dev/null) || return 1
+  fi
+  case "$name" in "" | -*) return 1 ;; esac
+  if git rev-parse --verify -q "origin/$name" >/dev/null 2>&1; then printf '%s\n' "origin/$name"
+  elif git rev-parse --verify -q "$name" >/dev/null 2>&1; then printf '%s\n' "$name"
+  else return 1
+  fi
+}
+base=$(run_base) || base=""
 
 # while-read instead of mapfile: macOS system bash is 3.2, which lacks mapfile.
 changed=()
