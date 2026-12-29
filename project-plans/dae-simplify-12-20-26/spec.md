@@ -221,6 +221,12 @@ Skipped <- i didnt skip this fucking question... are you seriously not getting m
 
 **12-29-26 — wizard answer after plan gate round 9 (tentative, 0 blocking, 3 non-blocking)** — Round 9 passed with two one-sentence fixes suggested (how your corrections reach the planner's file; what happens to a left-out part with no answer from you); you said approve after this review; how do you want the two fixes handled (approve, add the two sentences, no further review: the planner adds exactly those two sentences, I check the wording against the review's own text, then the plan is locked in and the draft PR is proposed, recommended / approve as reviewed, leave the two fixes for the builders' code review / add the two sentences, then one more review / rework): "Approve; add the two sentences, no further review (Recommended)"
 
+**12-29-26 — appended, draft PR and tests, and a typed message mid-build** — copied verbatim from the same ask file:
+
+**12-29-26 — wizard answers, draft PR and tests** — Open a draft PR for the first rebuild PR: "Approve". Which tests should this run's builders run (the tests the plan names for each step, recommended / the full test suite): "The tests the plan names for each step (Recommended)"
+
+**12-29-26 — typed mid-build, after permission prompts for each lane worktree removal** — Why are tou having to ask me each time you want to remove a worktree.... wtf us this shit?
+
 ## Specs
 
 | ID | Spec | Status |
