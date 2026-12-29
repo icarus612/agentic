@@ -46,10 +46,9 @@ ask_match=$(printf '%s\n' "$spec_text" | grep -inE '^#{3,6}[[:space:]]+.*ask of 
 ask=""
 if [ -n "$ask_match" ]; then
   ask_lineno="${ask_match%%:*}"
-  ask_level=$(printf '%s\n' "${ask_match#*:}" | grep -oE '^#{3,6}' | awk '{print length}')
-  ask=$(printf '%s\n' "$spec_text" | awk -v start="$ask_lineno" -v lvl="$ask_level" '
+  ask=$(printf '%s\n' "$spec_text" | awk -v start="$ask_lineno" '
     NR <= start { next }
-    match($0, /^#+[ \t]/) { if ((RLENGTH - 1) <= lvl) exit; next }
+    /^## Specs([ \t]|$)/ { exit }
     { print }
   ' | tr '\n' ' ' | tr -s ' \t' ' ')
 fi

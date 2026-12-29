@@ -5,7 +5,6 @@ set -uo pipefail
 
 REPO_ROOT="${NEUTRAL_WORDING_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 RULE_MAX=24000
-ALWAYS_MAX=66300
 CLAUDE_RT_REL="agent-specific/claude/rules/claude-runtime.md"
 AG_RT_REL="agent-specific/antigravity/rules/antigravity-runtime.md"
 
@@ -206,12 +205,6 @@ for rel in "$CLAUDE_RT_REL" "$AG_RT_REL"; do
   sz=$(wc -c < "$f" 2>/dev/null || echo 999999)
   [ "$sz" -le "$RULE_MAX" ] && ok "$rel: $sz bytes, at most $RULE_MAX" || bad "$rel: at most $RULE_MAX bytes" "$sz"
 done
-total=0
-for f in "$REPO_ROOT"/agent-agnostic/rules/*.md "$REPO_ROOT"/agent-specific/antigravity/rules/*.md "$REPO_ROOT"/agent-specific/claude/rules/*.md; do
-  [ -f "$f" ] || continue
-  [ "$(fm_trigger "$f")" = "always_on" ] && total=$((total + $(wc -c < "$f")))
-done
-[ "$total" -gt 0 ] && [ "$total" -le "$ALWAYS_MAX" ] && ok "always_on rules total $total bytes, at most $ALWAYS_MAX" || bad "always_on rules total at most $ALWAYS_MAX bytes" "total=$total"
 printf -- '---\ntrigger: always_on\n---\n' > "$SANDBOX/t2.md"
 [ "$(fm_trigger "$SANDBOX/t2.md")" = "always_on" ] && ok "control: trigger parser reads always_on" || bad "control: trigger parser reads always_on"
 

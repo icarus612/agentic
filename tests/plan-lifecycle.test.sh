@@ -1673,6 +1673,76 @@ for dv_flag in --run-dir --as --gate-record --assume-gated --explored-at --ancho
   fi
 done
 
+q_scratch=$(new_scratch)
+q_pd="$q_scratch/project-plans"
+mkdir -p "$q_pd/proposals" "$q_pd/completed" "$q_pd/qa-01-01-26"
+cp "$clean_plans_dir/good-plan-01-01-26/plan.md" "$q_pd/qa-01-01-26/plan.md"
+printf '# questions\n' >"$q_pd/qa-01-01-26/questions.md"
+run_script check --root "$q_scratch" --plans-dir "$q_pd"
+if [ "$CODE" -eq 0 ] && ! printf '%s\n' "$OUT" | grep -q '^FAIL:'; then
+  pass "85: check passes a plan dir containing questions.md"
+else
+  fail "85: check passes a plan dir containing questions.md" "code=$CODE out=[$OUT]"
+fi
+
+printf 'x\n' >"$q_pd/qa-01-01-26/notes.txt"
+run_script archive "$q_pd/qa-01-01-26" --root "$q_scratch" --plans-dir "$q_pd"
+if [ "$CODE" -ne 0 ] && [ -d "$q_pd/qa-01-01-26" ]; then
+  pass "86: archive still refuses an unknown file beside questions.md"
+else
+  fail "86: archive still refuses an unknown file beside questions.md" "code=$CODE err=[$ERR]"
+fi
+
+rm -f "$q_pd/qa-01-01-26/notes.txt"
+run_script archive "$q_pd/qa-01-01-26" --root "$q_scratch" --plans-dir "$q_pd"
+if [ "$CODE" -eq 0 ] && [ -f "$q_pd/completed/qa-01-01-26.md" ] && [ ! -e "$q_pd/qa-01-01-26" ]; then
+  pass "87: archive accepts a plan dir holding questions.md and removes it"
+else
+  fail "87: archive accepts a plan dir holding questions.md and removes it" "code=$CODE err=[$ERR]"
+fi
+
+q2_scratch=$(new_scratch)
+q2_pd="$q2_scratch/project-plans"
+mkdir -p "$q2_pd/proposals" "$q2_pd/completed"
+cp "$clean_plans_dir/good-plan-01-01-26/plan.md" "$q2_pd/proposals/qb-01-01-26.md"
+printf '# questions\n' >"$q2_pd/proposals/qb-01-01-26.questions.md"
+run_script check --root "$q2_scratch" --plans-dir "$q2_pd"
+if [ "$CODE" -eq 0 ] && ! printf '%s\n' "$OUT" | grep -q '^FAIL:'; then
+  pass "88: check passes a proposals/ questions sibling"
+else
+  fail "88: check passes a proposals/ questions sibling" "code=$CODE out=[$OUT]"
+fi
+
+printf 'x\n' >"$q2_pd/proposals/qb-01-01-26.bogus.md"
+run_script check --root "$q2_scratch" --plans-dir "$q2_pd"
+if [ "$CODE" -ne 0 ] && printf '%s\n' "$OUT" | grep '^FAIL:' | grep -q 'bogus'; then
+  pass "89: check still refuses an unknown proposals/ sibling"
+else
+  fail "89: check still refuses an unknown proposals/ sibling" "code=$CODE out=[$OUT]"
+fi
+rm -f "$q2_pd/proposals/qb-01-01-26.bogus.md"
+
+run_script promote "$q2_pd/proposals/qb-01-01-26.md" --root "$q2_scratch" --plans-dir "$q2_pd"
+if [ "$CODE" -eq 0 ] && [ -f "$q2_pd/qb-01-01-26/questions.md" ] && [ ! -e "$q2_pd/proposals/qb-01-01-26.questions.md" ]; then
+  pass "90: promote moves the questions sibling to questions.md"
+else
+  fail "90: promote moves the questions sibling to questions.md" "code=$CODE err=[$ERR]"
+fi
+
+q3_scratch=$(new_scratch)
+q3_pd="$q3_scratch/project-plans"
+mkdir -p "$q3_pd/proposals" "$q3_pd/completed"
+cp "$clean_plans_dir/good-plan-01-01-26/plan.md" "$q3_pd/proposals/old-01-01-26.md"
+cp "$clean_plans_dir/good-plan-01-01-26/plan.md" "$q3_pd/proposals/succ-01-01-26.md"
+printf 'supersedes old-01-01-26\n' >>"$q3_pd/proposals/succ-01-01-26.md"
+printf '# questions\n' >"$q3_pd/proposals/old-01-01-26.questions.md"
+run_script supersede "$q3_pd/proposals/old-01-01-26.md" --by "$q3_pd/proposals/succ-01-01-26.md" --root "$q3_scratch" --plans-dir "$q3_pd"
+if [ "$CODE" -eq 0 ] && [ ! -e "$q3_pd/proposals/old-01-01-26.questions.md" ] && [ ! -e "$q3_pd/proposals/old-01-01-26.md" ]; then
+  pass "91: supersede removes the questions sibling"
+else
+  fail "91: supersede removes the questions sibling" "code=$CODE err=[$ERR]"
+fi
+
 # ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------

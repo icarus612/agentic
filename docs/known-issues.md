@@ -595,3 +595,17 @@ Saved from: type-binding-12-17-26 S11
 **Source.** `tests/run-isolated.test.sh`.
 
 **Status.** No plan. Seen in `test-leak-shell-guard-12-17-26`; not caused by that change.
+
+## `dae-simplify-12-20-26` (the planner asks): what the run leaves open
+
+- **Dead `always_total` lines.** `tests/agent-headers.test.sh:45,65,73` still set and add to `always_total` and print an `ALWAYS total` row. No check reads it since the always-on size checks were deleted. Drop the three lines, or leave them for the checksum-lock piece.
+- **Lane worktree removal still prompts the user.** Removing a lane's child worktree after merge-back still asks for approval. Cause not known.
+- **"Capped" wording.** `agent-agnostic/AGENTS.md:232,243`, `agent-agnostic/skills/dae/SKILL.md:148` and `agent-agnostic/agents/committee.md:55` still say "capped" for the review loops. The round rule (3 rounds, or sooner when the blocking count does not drop) is not named there. Loosely true, not wrong; the docs under `docs/` are already updated.
+- **Open question: ask-file writes.** Does `scope-writes.sh` allow the orchestrator to append a wizard answer to the ask file on every path `dae/SKILL.md:135` names (the build middle file's ask file, the ask-of-record path, `<run-dir>/asks/<n>.md`)? Untested.
+- **Open question: committee and the four questions.** At rigor med or high, how do committee members' `### Four questions` lines reach the single round that `validate-report.sh --kind plan-review` checks? The committee text did not change.
+- **Open question: progress page.** Publishing, updating and deleting the page (3.3, 4.2) needs the installed change; whether any hook refuses the main session's artifact-tool calls is untested.
+- **Saved-items check: Specs above the ask.** `check-unfinished.sh` stops reading the user's words only at `## Specs`. A spec that puts Specs above the Ask of record would let any decline pass. `spec-format` fixes the order, so this needs a malformed spec.
+- **Saved-items check: notes count as the user's words.** Sections marked as not the user's words that sit above Specs count as the user's words, so a decline quoting one would pass.
+- **Saved-items check: two untested cases.** No test yet puts a level-3 heading, or quotes a `## Specs` line, inside an ask entry.
+
+**Status.** No plan. The plan's own post-landing checks (in `project-plans/dae-simplify-12-20-26/plan.md`, run after `sync-install.sh`) cover the three open questions; none has run yet.

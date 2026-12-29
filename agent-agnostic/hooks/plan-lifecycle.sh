@@ -19,7 +19,7 @@
 # DESCRIPTION
 #   A "plan-id" is the full dated identifier <feature-slug>-MM-DD-YY (see
 #   plan-format.md). Every <slug> in the subcommand table above means a
-#   plan-id. The five known record kinds are exactly: story, plan-review,
+#   plan-id. The six known record kinds are exactly: story, questions, plan-review,
 #   code-review, pr-review, sync-report; plan.md is the plan and spec.md the
 #   optional spec (see spec-format.md); neither is called a "kind".
 #   race-review.md is also allowed in a plan dir, but is post-promotion only
@@ -117,7 +117,7 @@ spec_row_count() { # <spec.md> -> number of S<n> rows under ## Specs
   printf '%s\n' "$count"
 }
 
-KNOWN_KINDS="story plan-review code-review pr-review sync-report"
+KNOWN_KINDS="story questions plan-review code-review pr-review sync-report"
 PLAN_ID_RE='^[A-Za-z0-9][A-Za-z0-9-]*-[0-9]{2}-[0-9]{2}-[0-9]{2}$'
 
 # --- arg parsing: subcommand + positionals, flags anywhere ------------------
@@ -368,7 +368,7 @@ cmd_archive() {
     [ -e "$entry" ] || continue
     name=$(basename -- "$entry")
     case "$name" in
-      plan.md|spec.md|story.md|plan-review.md|code-review.md|pr-review.md|sync-report.md|race-review.md) : ;;
+      plan.md|spec.md|story.md|questions.md|plan-review.md|code-review.md|pr-review.md|sync-report.md|race-review.md) : ;;
       *) err "unexpected entry in $plan_dir, refusing to remove: $name" ;;
     esac
   done
@@ -481,7 +481,7 @@ cmd_supersede() {
   else
     git_aware_rm "$target"
     local sib_suffix sib
-    for sib_suffix in spec plan-review story; do
+    for sib_suffix in spec plan-review story questions; do
       sib="$(dirname -- "$target")/$plan_id.$sib_suffix.md"
       [ -f "$sib" ] && git_aware_rm "$sib"
     done
@@ -853,7 +853,7 @@ check_plan_dir_contents() { # <dir>
     [ -e "$e" ] || continue
     n=$(basename -- "$e")
     case "$n" in
-      plan.md|spec.md|story.md|plan-review.md|code-review.md|pr-review.md|sync-report.md|race-review.md) : ;;
+      plan.md|spec.md|story.md|questions.md|plan-review.md|code-review.md|pr-review.md|sync-report.md|race-review.md) : ;;
       *) say_fail "unexpected file in plan dir $dir: $n" ;;
     esac
   done
