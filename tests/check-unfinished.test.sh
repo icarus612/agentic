@@ -206,6 +206,44 @@ printf 'Saved from: my-plan-12-16-26 S1\nSaved from: my-plan-12-16-26 S2\n' >"$P
 run_check "$PLAN"
 expect "17: backticked and bare dropped both recognized" 0 '^SAVED: S1 ' '^SAVED: S2 ' '^OK: 2 dropped, 2 saved, 0 declined$'
 
+HEAD_ASK='**12-01-26** — Intro line.
+# Ask: title
+Build the widget and keep the old export format working.'
+
+# 18 quote below an inner heading
+mk_plan '| S1 | Do a | `dropped` |' '| 12-02-26 | S1 dropped: declined: "keep the old export format" | ok |' "$HEAD_ASK"
+run_check "$PLAN"
+expect "18: quote below inner # heading passes" 0 '^DECLINED: S1$' '^OK: 1 dropped, 0 saved, 1 declined$'
+
+# 19 quote below a ## sub heading
+mk_plan '| S1 | Do a | `dropped` |' '| 12-02-26 | S1 dropped: declined: "keep the old export format" | ok |' '**12-01-26** — Intro line.
+# Ask: title
+First part of the ask.
+## Sub
+Build the widget and keep the old export format working.'
+run_check "$PLAN"
+expect "19: quote below ## sub heading passes" 0 '^DECLINED: S1$' '^OK: 1 dropped, 0 saved, 1 declined$'
+
+# 20 inner headings, quote not in ask
+mk_plan '| S1 | Do a | `dropped` |' '| 12-02-26 | S1 dropped: declined: "ship it on mars" | ok |' '**12-01-26** — Intro line.
+# Ask: title
+First part.
+## Sub
+Build the widget and keep the old export format working.'
+run_check "$PLAN"
+expect "20: inner headings, quote not in ask fails" 1 '^FAIL: S1 was dropped but is not saved anywhere'
+
+# 21 quote only in the Specs table row text
+mk_plan '| S1 | Must ship it on mars | `dropped` |' '| 12-02-26 | S1 dropped: declined: "ship it on mars" | ok |'
+run_check "$PLAN"
+expect "21: quote only in Specs row fails" 1 '^FAIL: S1 was dropped but is not saved anywhere'
+
+# 22 quote only in another Rounds row's text
+mk_plan '| S1 | Do a | `dropped` |' '| 12-01-26 | planned to ship it on mars | ok |
+| 12-02-26 | S1 dropped: declined: "ship it on mars" | ok |'
+run_check "$PLAN"
+expect "22: quote only in other Rounds text fails" 1 '^FAIL: S1 was dropped but is not saved anywhere'
+
 echo
 echo "passed: $TOTAL_PASS, failed: $TOTAL_FAIL"
 [ "$TOTAL_FAIL" -eq 0 ]
