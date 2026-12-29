@@ -233,6 +233,10 @@ Skipped <- i didnt skip this fucking question... are you seriously not getting m
 
 **12-29-26 — wizard answer, the stop-check bug reported by Dae Games | Audit** — The check that runs when a dae session stops (workflow-diff-check.sh) compares against main, not the repo's real base (dev); in the game repo about 6 minutes of unrelated tests and a false block on every stop; when should it be fixed (small bug-fix run right after this PR is ready, together with the saved CHANGELOG false-flag bug, recommended / start it now / save it for the hook rebuild part): "Small bug-fix run right after this PR is ready (Recommended)"
 
+**12-29-26 — appended, at the record step: the saved-items check bug** — copied verbatim from the same ask file:
+
+**12-29-26 — wizard answer, the saved-items check fails on its own bug (found at the record step)** — A check that must pass before the PR review is failing on a bug of its own: it stops reading your recorded words after the first few lines, so it cannot see that you dropped the sandbox, and it fails those two items; the other 35 items pass; how should I get past it (fix the check in this PR: a builder makes it read all of your recorded words, with a test, one more short code review of just that fix, recommended / fix it in the small bug-fix PR, this PR waits for that): "Fix the check in this PR (Recommended)"
+
 ## Specs
 
 | ID | Spec | Status |
@@ -299,6 +303,7 @@ Skipped <- i didnt skip this fucking question... are you seriously not getting m
 | S60 | `validate-report.sh --kind plan-review` refuses a plan review report whose last round has no `### Four questions` section answering all four questions, each with yes or no, and `review-plan` runs that kind on every round it writes; the default review kind is unchanged, so `plan-lifecycle.sh adopt` still accepts an older approved plan. | `met` |
 | S61 | The plan check no longer passes a divergence from the user's words because the plan records it as deliberate: a divergence or an assumption passes only with a dated user answer in the Ask of record that accepts it; otherwise it is blocking or an open question; a correction the user gives at the plan gate is saved verbatim in the Ask of record and counts as such an answer, a bare approve does not; every `Not planned:` line and every sync item marked dropped or diverged needs a dated user answer, an existing answer counting with no re-ask. | `met` |
 | S62 | A planner pick (a choice the user's words do not fix that changes what the user gets; how-to-build choices stay with the planner) reaches the user as a question in the questions file with the pick as the current guess, and the plan check's drift answer names each pick with the dated user answer that settles it; an unsettled pick is blocking or an open question. | `met` |
+| S63 | `check-unfinished.sh` reads the whole Ask of record, from its heading to `## Specs`, so a decline quoted from any entry is found even below a heading inside a copied entry; a quote found only in the Specs or Rounds tables, or nowhere in the Ask of record, still fails; this run's own plan dir passes the check, with S44 and S49 declined. | `open` |
 
 ## Rounds
 
@@ -409,3 +414,4 @@ Skipped <- i didnt skip this fucking question... are you seriously not getting m
 | 12-29-26 | Mid-build amendment to 2.1: both always-on total size checks deleted (tests/neutral-wording.test.sh, which 2.1 had raised to 66498, and tests/agent-headers.test.sh, ALWAYS_MAX=66000); supersedes Q15's limit raise. No spec row stated the limit, so no row changed; S52 is unchanged. | User 12-29-26: "Delete both now (Recommended)"; the checksum lock is saved for the closed-shell piece. |
 | 12-29-26 | Record pass: syllabus ticked from exit reports l1 to l5; S29, S30, S32, S41, S50 to S62 set met | Code gate round 2 tentative, proceed; live checks stay in the plan's post-landing list |
 | 12-29-26 | Bookkeeping for the saved-items check, no status change: S44 dropped: declined: "Drop it entirely (Recommended)"; S49 dropped: declined: "Drop it entirely (Recommended)" | S44 and S49 stay dropped; the user declined the sandbox 12-22-26 |
+| 12-29-26 | S63 added, open: the saved-items check reads the whole Ask of record; new subphase 4.5 (lane 7); user 12-29-26: "Fix the check in this PR (Recommended)" | plan amended at the record step; no other row changed |

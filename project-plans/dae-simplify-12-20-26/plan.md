@@ -25,6 +25,7 @@
   - [x] 4.2: Cleanup hands back the progress page                         (lane 3, after: 3.3)
   - [x] 4.3: A plan-review kind in the report check                       (lane 4, after: 4.1)
   - [x] 4.4: The report input of the plan check                           (lane 5, after: 4.1)
+  - [ ] 4.5: The saved-items check reads all of the user's recorded words (lane 7)
 
 ## Goal & scope
 
@@ -506,6 +507,23 @@ All four subphases edit one file, `agent-agnostic/agents/planner.md` (41 lines, 
   - a byte check that 4.1's four-question lines are still present (positive control).
 
   Also run the 4.1 list of existing tests.
+
+### 4.5: The saved-items check reads all of the user's recorded words
+
+- **File scope:** `agent-agnostic/skills/review-pr/scripts/check-unfinished.sh` (the Ask of record read at :45-55); `tests/check-unfinished.test.sh` (existing).
+- **Specs:** S63
+- **User's choice:** 12-29-26, found at the record step: "Fix the check in this PR (Recommended)".
+- **Why:** the check stops reading the Ask of record at the first heading of level 3 or higher (:52). This run's spec copies the ask file verbatim, and that copy opens with its own title `# Ask: dae simplifier` (spec.md:7). So the check sees only spec.md:4-6, misses "Drop it entirely (Recommended)" at spec.md:103, and fails the declined rows S44 and S49.
+- **Pattern:** the script's own `section()` helper, which already finds `## Specs` with `^## Specs([ \t]|$)`. `spec-format` fixes the block order as Ask of record, Specs, Rounds.
+- **What changes:** the Ask of record text runs from its heading to the `## Specs` line. A heading inside a copied entry no longer ends it. Nothing else in the script changes.
+- **Acceptance:**
+  - A spec whose Ask of record holds a level-1 heading inside an entry, with a declined row quoting words below that heading, passes.
+  - A decline quoting words that are not in the Ask of record still fails.
+  - A quote that appears only in the Specs or Rounds tables does not count.
+  - The cases the test file already covers are unchanged.
+  - This run's own plan dir passes the check, with S44 and S49 reported `DECLINED`.
+- **Test oracle:** new contract tests.
+- **Test approach:** add the cases above as fixture specs to `tests/check-unfinished.test.sh` and run the whole file. Then run `check-unfinished.sh` on `project-plans/dae-simplify-12-20-26` with `docs/known-issues.md` as a live check, and record its output in the exit report. The script is a skill script, not a hook: no settings file wires it, and it is not under a `hooks/` dir.
 
 ## Risks, open questions, decision points
 
