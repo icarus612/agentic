@@ -604,5 +604,8 @@ Saved from: type-binding-12-17-26 S11
 - **Open question: ask-file writes.** Does `scope-writes.sh` allow the orchestrator to append a wizard answer to the ask file on every path `dae/SKILL.md:135` names (the build middle file's ask file, the ask-of-record path, `<run-dir>/asks/<n>.md`)? Untested.
 - **Open question: committee and the four questions.** At rigor med or high, how do committee members' `### Four questions` lines reach the single round that `validate-report.sh --kind plan-review` checks? The committee text did not change.
 - **Open question: progress page.** Publishing, updating and deleting the page (3.3, 4.2) needs the installed change; whether any hook refuses the main session's artifact-tool calls is untested.
+- **Saved-items check: Specs above the ask.** `check-unfinished.sh` stops reading the user's words only at `## Specs`. A spec that puts Specs above the Ask of record would let any decline pass. `spec-format` fixes the order, so this needs a malformed spec.
+- **Saved-items check: notes count as the user's words.** Sections marked as not the user's words that sit above Specs count as the user's words, so a decline quoting one would pass.
+- **Saved-items check: two untested cases.** No test yet puts a level-3 heading, or quotes a `## Specs` line, inside an ask entry.
 
 **Status.** No plan. The plan's own post-landing checks (in `project-plans/dae-simplify-12-20-26/plan.md`, run after `sync-install.sh`) cover the three open questions; none has run yet.

@@ -55,3 +55,29 @@ Closed from round 1: the blocking S51 finding (`planner.md:18` now says "each sa
 - agent-agnostic/skills/dae/SKILL.md:135 — round 1's question stands: does `scope-writes.sh` allow the orchestrator's ask-file append on every named path? Nothing in this range touches it. Carry as a post-landing check.
 - agent-agnostic/skills/review-plan/SKILL.md step 7 — round 1's question stands: how do committee members' `### Four questions` lines reach the single round that `validate-report.sh --kind plan-review` checks? The committee text did not change in this range.
 - agent-agnostic/skills/dae/SKILL.md (Keep the progress page) — round 1's question stands: is a post-landing check wanted for publishing and deleting the page?
+
+## Round 3 — 12-29-26
+
+```
+verdict: tentative
+next: proceed
+blocking: 0
+non-blocking: 4
+```
+
+Reviewed the product change in `c0a894e..cc0372a` (subphase 4.5, S63, lane 7: `check-unfinished.sh` and its test file) at rigor med (committee of 3; member claims, re-verification trace and consolidated artifact under the run dir's `committees/review-code/`).
+
+Tests: cited `progress-log.md:63` and `reports/l7-exit.md:12-13`, both at cc0372a: `tests/check-unfinished.test.sh` through the sealed runner -> pass (25); the worktree's `check-unfinished.sh` on this plan dir -> pass (OK: 45 dropped, 43 saved, 2 declined). HEAD is cc0372a, so nothing was run for the gate.
+
+Verified met, S63 and all of 4.5's acceptance: the Ask of record is read from its heading to `## Specs`; a quote below a heading inside an entry is found; words not in the Ask, or only in the Specs or Rounds tables, still fail; the old cases are untouched; S44 and S49 come out `DECLINED`, and their quoted words are at `spec.md:103`. A spec with no `## Specs` heading exits 1 before the Ask is read (`check-unfinished.sh:29-32`). A `## Specs` line quoted inside an entry ends the Ask early and never lets the tables in, so the worst case is a false FAIL. Cases 18 and 19 fail on the old script: its stop rule exits at `# Ask: title`, above the quoted words (read in both versions; the red run itself is the builder's record, `reports/l7-exit.md:14,18`). Cases 20 to 22 are guard cases that pass on both versions. No comments added.
+
+### Findings
+
+- [non-blocking] agent-agnostic/skills/review-pr/scripts/check-unfinished.sh:49-53 — `## Specs` is the only end marker. In a spec with `## Specs` above the Ask of record, the Ask runs on through the Rounds table, where each decline row holds its own quote, so any decline passes. The old script stopped at the next `## ` heading. `spec-format` fixes the order and every spec under `project-plans/` keeps it, so this needs a malformed spec. Small hardening: also stop at `## Rounds`. Found by reading, not run. Lane 7, subphase 4.5.
+- [non-blocking] agent-agnostic/skills/review-pr/scripts/check-unfinished.sh:49-53 — `## ` sections between the Ask heading and `## Specs` now count as the user's words, even when marked otherwise. Real specs have them: `completed/art-guard-miss-12-26-26.spec.md:13,26` ("Not the user's words", "Orchestrator notes") and `completed/test-policy-affected-only-12-14-26.spec.md:16`. A decline quoting such a note would pass. 4.5 asks for exactly this end point, and the old script already counted `####` sections of the same kind, so this is a known limit, not a defect in the build. Worth a line in the saved items if the user wants it tighter.
+- [non-blocking] tests/check-unfinished.test.sh:209-240 — no case puts a `### ` heading inside an entry, though real specs do (`completed/look-only-guard-fp-12-18-26.spec.md:9`), and none quotes a `## Specs` line inside an entry. The code handles both as described above; the tests would not catch a later change that broke them. Lane 7, subphase 4.5.
+- [non-blocking] .artifacts/progress-log.md:47-52 — the two cc0372a records are in the `## Lanes` entry (:63), not in `## Tests`, where the next gate looks for them. For the orchestrator: append them there.
+
+### Open questions
+
+- None new. Round 1's three questions are outside this round's scope and still stand.

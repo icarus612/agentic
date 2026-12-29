@@ -2,7 +2,7 @@
 
 ## 12-29-26
 
-Plan `dae-simplify-12-20-26` (piece 0: the planner asks). All fifteen subphases shipped; specs S29, S30, S32, S41 and S50 to S62 are met. Code review round 1 was rejected (one blocking, the planner's options did not say what happens) and reworked; round 2 was tentative, proceed.
+Plan `dae-simplify-12-20-26` (piece 0: the planner asks). All sixteen subphases shipped; specs S29, S30, S32, S41 and S50 to S63 are met. Code review round 1 was rejected (one blocking, the planner's options did not say what happens) and reworked; rounds 2 and 3 were tentative, proceed.
 
 - Planner: asks instead of guessing. One questions file beside the plan (`proposals/<plan-id>.questions.md`, then `questions.md` in the plan's dir), one question shape (plain words, 2 to 3 options each saying what happens, "current guess" apart from "recommended"), a read-back of the ask before the first draft, may ask at any step, returns questions before a redraft when the blocking count did not drop, and breaks the ask into the smallest pieces first.
 - `dae`: one shared "ask the user" step; a wizard answer returned as skipped is asked again, never recorded as skipped; each answer is copied verbatim into the ask file.
@@ -10,6 +10,7 @@ Plan `dae-simplify-12-20-26` (piece 0: the planner asks). All fifteen subphases 
 - A progress page per run (asked, done, open), with a progress-log fallback; `cleanup-merged` hands it back for deletion.
 - Plan check: four named questions with evidence, enforced by `validate-report.sh --kind plan-review` (the default kind is unchanged). Live plans, diagnose reports and sync reports get the plan check. A plan may differ from the ask only with a dated user answer; every `Not planned:` line needs one.
 - `plan-lifecycle.sh`: knows the `questions` record kind (promote, check, archive, supersede).
+- `check-unfinished.sh`: reads the user's recorded words up to the Specs table, so a declined item quoted from anywhere in them is found.
 - Both size checks on the total of the always-on rules are removed (`tests/neutral-wording.test.sh`, `tests/agent-headers.test.sh`) on the user's 12-29-26 decision. The per-rule limit stays. A checksum lock is saved for the closed-shell piece.
 - Tests: new `tests/planner-asks.test.sh`, `tests/questions-record.test.sh`, `tests/dae-asking.test.sh`, `tests/dae-plan-check.test.sh`, `tests/review-plan-four-checks.test.sh`, `tests/review-plan-report-input.test.sh`, `tests/validate-report-four-questions.test.sh`, `tests/cleanup-merged-contract.test.sh`; each lane's named tests pass (records in the lane exit reports).
 - Docs: `docs/pipeline.md`, `docs/architecture.md`, `docs/known-issues.md`.

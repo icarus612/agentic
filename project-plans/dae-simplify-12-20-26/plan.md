@@ -25,7 +25,7 @@
   - [x] 4.2: Cleanup hands back the progress page                         (lane 3, after: 3.3)
   - [x] 4.3: A plan-review kind in the report check                       (lane 4, after: 4.1)
   - [x] 4.4: The report input of the plan check                           (lane 5, after: 4.1)
-  - [ ] 4.5: The saved-items check reads all of the user's recorded words (lane 7)
+  - [x] 4.5: The saved-items check reads all of the user's recorded words (lane 7)
 
 ## Goal & scope
 
