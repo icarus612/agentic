@@ -1610,6 +1610,69 @@ ui_check
 printf '# Unfinished items\n' >"$UI_PD/unfinished-items.md"
 ui_expect_fail "79b: check still fails for unfinished-items.md at the plans dir root"
 
+# Cases 80-82: a value flag refuses a next word that starts with --
+new_open_plan_repo() {
+  new_commit_repo
+  printf '# AR\n\n## Phase syllabus\n- [ ] Phase 1: Something\n  - [ ] 1.1: First subphase\n' >"$CM_PD/ar-01-01-26/plan.md"
+  printf '# Spec: ar\n\n## Specs\n\n| ID | Spec | Status |\n|----|------|--------|\n| S1 | thing works | `open` |\n' >"$CM_PD/ar-01-01-26/spec.md"
+  git -C "$CM_ROOT" add -A
+  git -C "$CM_ROOT" commit -q -m "open plan fixture"
+}
+
+dash_refusal_case() {
+  local label="$1" flag="$2"
+  local before
+  before=$(cm_count)
+  run_script archive "$CM_PD/ar-01-01-26" "$flag" --commit "${CM_FLAGS[@]}"
+  if [ "$CODE" -eq 1 ] \
+     && printf '%s' "$ERR" | grep -qF -- "plan-lifecycle: flag $flag requires a value" \
+     && [ -d "$CM_PD/ar-01-01-26" ] \
+     && [ -z "$(ls -A "$CM_PD/completed")" ] \
+     && [ "$(cm_count)" -eq "$before" ]; then
+    pass "$label"
+  else
+    fail "$label" "code=$CODE count=$(cm_count)/$before completed=[$(ls "$CM_PD/completed")] err=[$ERR]"
+  fi
+}
+
+new_open_plan_repo
+dash_refusal_case "80: archive --force-incomplete --commit refuses, plan unmoved, no commit" --force-incomplete
+
+new_open_plan_repo
+dash_refusal_case "81: archive --by --commit refuses with the flag named" --by
+
+new_open_plan_repo
+before=$(cm_count)
+run_script archive "$CM_PD/ar-01-01-26" --force-incomplete "a normal reason" "${CM_FLAGS[@]}"
+if [ "$CODE" -eq 0 ] && [ -f "$CM_PD/completed/ar-01-01-26.md" ] && [ ! -d "$CM_PD/ar-01-01-26" ]; then
+  pass "82: positive control, --force-incomplete with an ordinary reason still archives"
+else
+  fail "82: positive control, --force-incomplete with an ordinary reason still archives" "code=$CODE err=[$ERR]"
+fi
+
+for dv_flag in --plans-dir --root; do
+  new_open_plan_repo
+  before=$(cm_count)
+  run_script archive "$CM_PD/ar-01-01-26" "$dv_flag" --commit
+  if [ "$CODE" -eq 1 ] \
+     && printf '%s' "$ERR" | grep -qF -- "plan-lifecycle: flag $dv_flag requires a value" \
+     && [ -d "$CM_PD/ar-01-01-26" ] && [ "$(cm_count)" -eq "$before" ]; then
+    pass "83: archive $dv_flag --commit refuses with the flag named"
+  else
+    fail "83: archive $dv_flag --commit refuses with the flag named" "code=$CODE err=[$ERR]"
+  fi
+done
+
+for dv_flag in --run-dir --as --gate-record --assume-gated --explored-at --anchors; do
+  new_open_plan_repo
+  run_script adopt "$CM_PD/ar-01-01-26/plan.md" "$dv_flag" --dry-run "${CM_FLAGS[@]}"
+  if [ "$CODE" -eq 1 ] && printf '%s' "$ERR" | grep -qF -- "plan-lifecycle: flag $dv_flag requires a value"; then
+    pass "84: adopt $dv_flag --dry-run refuses with the flag named"
+  else
+    fail "84: adopt $dv_flag --dry-run refuses with the flag named" "code=$CODE err=[$ERR]"
+  fi
+done
+
 # ---------------------------------------------------------------------------
 # Summary
 # ---------------------------------------------------------------------------

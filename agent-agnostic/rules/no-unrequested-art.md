@@ -25,8 +25,8 @@ Re-cutting, resizing, recolouring or regenerating an existing image needs the sa
 
 ## Before a commit
 
-1. Show the user the original and the result side by side. Show a new image on its own.
-2. Ask through the question wizard. Put the tag `[art-ok files=<abs path>[,<abs path>...]]` in the question and label one option exactly `Approve art`.
+1. Before any approval question, run `art-preview.py` on the list and show the user the picture. Never put image path names in front of them. Show the original and the result side by side for a changed image, and a new image on its own.
+2. Ask through the question wizard with the list question the guard prints, `[art-ok manifest=<list path> sha256=<checksum>]`. Label one option exactly `Approve art`. The guard's message and the script's `--help` say how. The `files=` form still works and still needs a picture.
 3. A subagent does not ask. It returns the file list to its caller.
 
 Approval belongs to the exact bytes. Change the file again and you must ask again.

@@ -1,5 +1,38 @@
 # Changelog
 
+## 12-28-26
+
+Plan `finalize-guard-block-12-27-26`. All three subphases shipped; specs S1-S6 are met. Code review round 1 was tentative (proceed) and reworked once; round 2 was ready. Found in daedalus-games PR 105, where `push-pr --stage finalize` could not archive a plan.
+
+- `parent-tree-guard.sh`: a denied plans-dir change is forgotten once the file is back at its committed state (gone, or the same bytes as HEAD), so a reverted edit no longer blocks the next allowed agent making the same edit. Hiding a file from git does not clear it; a deny whose bytes stay in the tree still denies under every role.
+- `plan-lifecycle.sh`: a flag given where a value belongs is refused, so `archive <dir> --force-incomplete --commit` now errors instead of taking `--commit` as the reason.
+- `dae` and `document-local` skills: after the PR gate passes, the `documenter` is sent again to set spec rows that only the PR gate can prove, when the plan's `Not planned:` line names the PR or gates as evidence; it adds one Rounds row, then finalize archives with no `--force-incomplete`.
+- Tests: `tests/parent-tree-guard.test.sh` 129/0 (cases 82-90, via the sealed runner), `tests/parent-tree-guard-run-record.test.sh` 11/0, `tests/plan-lifecycle.test.sh` 117/0, `tests/dae-spec-wiring.test.sh` 53/0, `tests/test-scope-wiring.test.sh` 115/0.
+- Docs: `docs/known-issues.md`, `docs/pipeline.md`.
+
+## 12-27-26
+
+Plan `art-guard-miss-12-26-26`. All three subphases shipped; specs S1-S5 are met. Code review round 3 was tentative (proceed).
+
+- `art-approval-guard.sh`: a redirect's fd number (the `2` in `2>&1`, `1>&2`, `2>/dev/null`) is no longer read as a commit path. This let a commit of 1,336 unapproved PNGs through with no guard output; the gap is older than the list-form change. A quote-aware scanner strips a number only when it is unquoted, starts a word and directly touches `<` or `>`.
+- `art-approval-guard.sh`: a `git commit` whose named paths match no staged file is now judged against the whole staged set instead of passing unchecked.
+- `art-approval-guard.sh`: a separator glued to a redirect (`true;2>&1 git commit ...`, `&&`, `|`, `;>out`) is split, so the commit after it is judged. An old gap the new tests exposed.
+- `art-approval-guard.sh`: a ready flip with a PR number before a redirect is judged as that PR, not as the redirect's number.
+- Tests: `tests/art-approval-guard.test.sh` 172 to 269 cases, all passing; the previous guard fails 26 of them. `tests/art-list-approval.test.sh` passes. Expected verdicts for the new shell forms were derived by reading the shell rules, not run against bash.
+- `docs/known-issues.md`: art guard entry records this fix and one open gap (a commit inside `<(` or `>(` is not judged).
+
+## 12-26-26
+
+Plan `art-manifest-tag-12-24-26`. All eleven subphases shipped; specs S1-S15 are met. Three shipped differently, named below. Code review round 1 was tentative (proceed); its first finding was fixed and the second saved as an unfinished item.
+
+- A run can get one approval for a list of any number of images. The recorder accepts `[art-ok manifest=<abs path> sha256=<hex>]` (a list file, one full path per line, pinned by checksum) beside `[art-ok files=...]`. No cap. Its hook time limit goes from 30 to 300 seconds.
+- `art-approval-guard.sh`: reads all images in one batched git call (100,000 images: guard about 7 seconds, recorder about 10 seconds). A block always writes the list file and prints the count, the picture command and the list question; replaced-image notes go, with no cap, to `<list sha>.changed.txt`. A path with a newline or an unwritable list falls back to the `files=` question.
+- New `art-preview.py`: makes the approval picture from existing images only (chat for 1 or 2 sheets, a temporary artifact page for 3 or more; `--variants`; first frame of a strip).
+- Rule `no-unrequested-art` shortened: picture before any approval, never path names, use the guard's list question. Always-on byte cap in `tests/neutral-wording.test.sh` 66000 to 66300.
+- Shipped differently: the recorder's tests are in `tests/art-list-approval.test.sh` (a file named after the recorder cannot be run under the live guard); the check that the picture script never names the store was dropped (the guard's own scan enforces it); the scale test proves approval by the push verdict. Guard-refused tests run through the sealed runner.
+- Tests: guard 172/0, list approval 24/0, picture script 139/0, scale 9/0, `hook-registrations.test.sh` 148/0, `neutral-wording.test.sh` 69/0.
+- Docs: `docs/pipeline.md`, `docs/conventions.md`, `docs/known-issues.md`; `agent-agnostic/hooks/README.md` and `agent-agnostic/AGENTS.md` were written by a builder lane because they sit outside the docs root.
+
 ## 12-18-26
 
 Plan `look-only-guard-fp-12-18-26`. Both build subphases and the test run shipped; specs S1-S10 are met. Code review took three rounds (relative targets after `cd`, quote-split `cd`).

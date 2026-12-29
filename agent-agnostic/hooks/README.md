@@ -147,18 +147,33 @@ Source: `agent-specific/claude/hooks/art-approval-guard.sh` (Claude-only, instal
 - On `git push`, `gh pr create` and `gh pr ready` it checks every image added or modified between the merge base with `origin/<base>` and the commit being sent, so commits made inside scripts are caught. The base comes from `resolve-config.sh CLAUDE_BASE_BRANCH --base-branch-default`. When `origin/<base>` does not resolve it falls back in order: (1) if any `origin/*` ref exists, images already reachable from those refs pass and every other image in the pushed history needs approval; (2) with no origin ref, if the local base branch exists and does not already contain the pushed commit, it compares with the merge base against the local base and images already on it pass; (3) otherwise every image in the pushed history needs approval.
 - Image types: png, jpg, jpeg, gif, webp, bmp, ico, svg, aseprite, ase, psd, tga and `*.sprite.json`.
 - Allowed without approval: deletions, renames and copies, any file version already in the history of `origin/<base>`, and approved bytes.
-- A block lists each file and prints the exact question to ask.
+- It reads every image with one batched git call and has no cap on the number of images (100,000 images are checked in about 7 seconds in the scale test).
+- A block always writes the blocked list, one absolute path per line, to `${XDG_CACHE_HOME:-$HOME/.cache}/art-approval-lists/<sha>.txt` and prints the count, the `art-preview.py --list <list>` command to show the user, and the question `[art-ok manifest=<list> sha256=<hex>]`. The sha256 pins the list's exact bytes.
+- Replaced-image notes (changed images, with the git command that shows the original) have no cap and go to `<sha>.changed.txt` beside the list.
+- It falls back to the older question that names every file, `[art-ok files=...]`, when a path holds a newline, the list or notes file cannot be written, or the list path would sit inside the approvals store.
 - Fails closed: when it cannot read the repo or an image, it blocks and says why. It also blocks a command that writes an image and commits it, and one that runs a script or a merge and then pushes. Run those as separate commands.
 
 ### `art-approval-record.sh`
 Source: `agent-specific/claude/hooks/art-approval-record.sh` (Claude-only, installs to `~/.claude/hooks/`).
 
 `PostToolUse` hook on `AskUserQuestion`, main session only. Always exits 0.
-- The question carries one tag: `[art-ok files=<abs path>[,<abs path>...]]`. In a path, `%`, `,` and `]` are written `%25`, `%2C` and `%5D`; the guard prints them that way.
+- The question carries exactly one tag, in one of two forms. More than one tag in a question stores nothing.
+  - `[art-ok manifest=<abs path> sha256=<hex>]`: the list tag. The list file holds one absolute path per line, with no cap. The recorder checks the file's sha256 against the pin and stores nothing if the file changed or is missing. In the path, `%`, `,` and `]` are written `%25`, `%2C` and `%5D`.
+  - `[art-ok files=<abs path>[,<abs path>...]]`: still accepted, with the same escapes.
 - When the answer is exactly `Approve art`, it stores the sha256 of each file's current bytes in `~/.claude/art-approvals/<sha256>.json`, with the path, session id, tool use id and time.
+- For a list, it reports how many files it stored. For files it could not store, it names the first 20 bad lines and the total. 100,000 lines store in about 10 seconds, under the 300 second hook limit.
 - Any other answer, a subagent payload, a pre-filled answer, or a question missing from the session transcript stores nothing.
 - An approval does not expire. It covers those exact bytes only.
 - `art-approval-guard.sh` also denies agent writes to the store and direct runs of the recorder. It is registered on `Write|Edit|MultiEdit|NotebookEdit` for that. Read-only commands are allowed.
+
+### `art-preview.py`
+Never wired as a hook. The art guard prints its command so an agent can show the user the blocked images before asking. It only lays out existing files; it draws nothing.
+- `--list <file>` (required): one absolute path per line, each a `.png` or `.sprite.json` file.
+- `--variants a,b,c`: for colour variants, shows each base sprite once, plus one sprite in all its colours.
+- `--out-dir <dir>`: where the sheets are written. Default: the list file's folder.
+- Needs Pillow. Without it the script exits 1 with one plain line.
+- Each sheet holds up to 160 images, labelled by sprite name. A strip shows its first frame.
+- Output on stdout: `chat` then 1 or 2 PNG paths, or `artifact` then a page path and the PNG paths when there are 3 or more PNGs.
 
 ### `pgrep-loop-guard.sh`
 `PreToolUse` guard on Claude `Bash` and `Monitor` and Antigravity `run_command`, wired through `guard-run.sh`. Reads only `tool_input.command`; empty, non-JSON, or command-less payloads exit 0.

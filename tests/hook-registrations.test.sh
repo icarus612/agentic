@@ -54,7 +54,7 @@ ${POST_BASH}${T}${H}/guard-audit.sh${T}30
 ${POST_AGENT}${T}${H}/lane-bind-on-launch.sh${T}30
 ${POST_AGENT}${T}${H}/guard-audit.sh${T}30
 ${POST_ASK}${T}${H}/confirm-record.sh${T}30
-${POST_ASK}${T}${H}/art-approval-record.sh${T}30
+${POST_ASK}${T}${H}/art-approval-record.sh${T}300
 ${STOP}${T}${H}/ntfy-notifier.sh notification${T}30
 ${STOP}${T}${H}/parent-tree-guard.sh${T}60
 ${STOP}${T}${H}/workflow-diff-check.sh${T}600

@@ -18,6 +18,7 @@ mkdir -p "$HOME"
 unset CLAUDE_CONFIG_DIR CLAUDE_BASE_BRANCH
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 STORE="$HOME/.claude/art-""approvals"
+export XDG_CACHE_HOME="$ROOT/cache"
 
 pass() { echo "PASS: $1"; TOTAL_PASS=$((TOTAL_PASS + 1)); }
 fail() { echo "FAIL: $1 ($2)"; TOTAL_FAIL=$((TOTAL_FAIL + 1)); }
@@ -42,13 +43,20 @@ print(json.dumps(p))' "$@"
 
 blocks() { # <label> <cwd> <command> <needle> [agent]
   run_hook "$GUARD" "$(bash_payload "$2" "$3" ${5:+"$5"})"
-  if [ "$CODE" = 2 ] && [[ "$ERR" == *"$4"* ]]; then pass "$1"; else fail "$1" "code=$CODE err=[$ERR]"; fi
+  local listed=""
+  local lp
+  lp=$(list_path)
+  [ -n "$lp" ] && [ -f "$lp" ] && listed=$(cat "$lp")
+  if [ "$CODE" = 2 ] && [[ "$ERR"$'\n'"$listed" == *"$4"* ]]; then pass "$1"; else fail "$1" "code=$CODE err=[$ERR]"; fi
 }
 
 passes() { # <label> <cwd> <command> [agent]
   run_hook "$GUARD" "$(bash_payload "$2" "$3" ${4:+"$4"})"
   if [ "$CODE" = 0 ] && [ -z "$ERR" ]; then pass "$1"; else fail "$1" "code=$CODE err=[$ERR]"; fi
 }
+
+list_path() { printf '%s\n' "$ERR" | sed -n 's/.*art-preview\.py --list \([^ ]*\).*/\1/p' | head -n 1; }
+printed_sha() { printf '%s\n' "$ERR" | sed -n 's/.*sha256=\([0-9a-f]\{64\}\)\].*/\1/p' | head -n 1; }
 
 same() { if [ "$2" = "$3" ]; then pass "$1"; else fail "$1" "want=[$3] got=[$2]"; fi; }
 
@@ -114,7 +122,7 @@ W=$(new_repo)
 art "$W/art/new.png"
 git -C "$W" add art/new.png
 blocks "01 unapproved new png blocks on commit" "$W" 'git commit -m x' "$W/art/new.png"
-blocks "01b message carries the exact tag" "$W" 'git commit -m x' "[art-ok files=$W/art/new.png]"
+blocks "01b message asks the list question" "$W" 'git commit -m x' "Approve these 1 images? [art-ok manifest="
 blocks "01c message sends a subagent back to its caller" "$W" 'git commit -m x' "Return this list to your caller" coder
 blocks "01d git -C from elsewhere" "$ROOT" "git -C $W commit -m x" "new.png"
 blocks "01e leading cd" "$ROOT" "cd $W && git commit -m x" "new.png"
@@ -150,7 +158,10 @@ passes "05k approved bytes pass with add && commit" "$W" 'git add x.png && git c
 W=$(new_repo)
 art "$W/art/old.png"
 blocks "06 commit -am picks up a modified png" "$W" 'git commit -am x' "$W/art/old.png"
-blocks "06b names the original" "$W" 'git commit -am x' "show HEAD:art/old.png"
+run_hook "$GUARD" "$(bash_payload "$W" 'git commit -am x')"
+NF=$(list_path)
+NF="${NF%.txt}.changed.txt"
+if [ -f "$NF" ] && grep -qF "show HEAD:art/old.png" "$NF"; then pass "06b notes file names the original"; else fail "06b notes file names the original" "notes=[$NF]"; fi
 blocks "06c commit pathspec" "$W" 'git commit -m x art/old.png' "old.png"
 blocks "06d commit --all" "$W" 'git commit --all -m x' "old.png"
 passes "06e a message that looks like -a does not stage" "$W" 'git commit --allow-empty -m "-a"'
@@ -177,9 +188,136 @@ approve "$W/my art/a b.png"
 passes "09b path with spaces passes once approved" "$W" 'git commit -m x'
 art "$W/a,b[1].png"
 git -C "$W" add "a,b[1].png"
-blocks "09c comma and bracket are encoded" "$W" 'git commit -m x' "a%2Cb[1%5D.png"
+blocks "09c comma and bracket are listed raw" "$W" 'git commit -m x' "Approve these 1 images? [art-ok manifest="
+LF=$(list_path)
+if [ -f "$LF" ] && grep -qxF "$W/a,b[1].png" "$LF" && ! grep -qF '%2C' "$LF"; then pass "09c2 list file holds the raw path"; else fail "09c2 list file holds the raw path" "list=[$LF]"; fi
 approve "$W/a%2Cb[1%5D.png"
 passes "09d the encoded path records" "$W" 'git commit -m x'
+
+W=$(new_repo)
+art "$W/art/one.png"
+git -C "$W" add art/one.png
+run_hook "$GUARD" "$(bash_payload "$W" 'git commit -m x')"
+LF=$(list_path)
+SUM=$(printed_sha)
+if [ "$CODE" = 2 ]; then pass "11 one new image blocks"; else fail "11 one new image blocks" "code=$CODE"; fi
+same "11b list file holds exactly the path" "$(cat "$LF" 2>/dev/null)" "$W/art/one.png"
+same "11c printed sha256 equals the list bytes" "$SUM" "$(sha256sum "$LF" 2>/dev/null | cut -d' ' -f1)"
+if [[ "$ERR" == *"python3 ~/.claude/hooks/art-preview.py --list $LF"* ]]; then pass "11d picture command printed"; else fail "11d picture command printed" "err=[$ERR]"; fi
+if [[ "$ERR" != *"files="* ]]; then pass "11e no files= tag in the list form"; else fail "11e no files= tag in the list form" "err=[$ERR]"; fi
+if [[ "$ERR" == *"manifest="* && "$ERR" == *"sha256=$SUM]"* ]]; then pass "11f question carries manifest and sha256"; else fail "11f question carries manifest and sha256" "err=[$ERR]"; fi
+if [[ "$LF" == "$XDG_CACHE_HOME/art-approval-lists/$SUM.txt" ]]; then pass "11g list lives under the cache dir, named by sha256"; else fail "11g list lives under the cache dir, named by sha256" "list=[$LF]"; fi
+if [[ "$LF" != "$STORE"* && -z "$(find "$STORE" -name '*.txt' 2>/dev/null)" ]]; then pass "11h list is not under the approvals store"; else fail "11h list is not under the approvals store" "list=[$LF]"; fi
+
+W=$(new_repo)
+mkdir "$W/many"
+for i in $(seq 1 60); do art "$W/many/$(printf 'i%02d' "$i").png"; done
+git -C "$W" add many
+run_hook "$GUARD" "$(bash_payload "$W" 'git commit -m x')"
+LF=$(list_path)
+SUM=$(printed_sha)
+if [ "$CODE" = 2 ] && [[ "$ERR" == *"Approve these 60 images? [art-ok manifest="* ]]; then pass "12 sixty new images ask one list question"; else fail "12 sixty new images ask one list question" "code=$CODE"; fi
+same "12b list has sixty lines" "$(wc -l <"$LF" 2>/dev/null | tr -d ' ')" "60"
+same "12c list is the sorted paths" "$(cat "$LF" 2>/dev/null)" "$(for i in $(seq 1 60); do printf '%s/many/i%02d.png\n' "$W" "$i"; done | sort)"
+same "12d printed sha256 equals the list bytes" "$SUM" "$(sha256sum "$LF" 2>/dev/null | cut -d' ' -f1)"
+if [[ "$ERR" == *"art-preview.py --list $LF"* ]]; then pass "12e picture command printed"; else fail "12e picture command printed" "err=[$ERR]"; fi
+if [[ "$ERR" != *"many/i01.png"* ]]; then pass "12f no image path in the message"; else fail "12f no image path in the message" "err=[$ERR]"; fi
+
+W=$(new_repo)
+art "$W/nl"$'\n'"x.png"
+git -C "$W" add -A
+blocks "13 newline path falls back to the files= tag" "$W" 'git commit -m x' "[art-ok files="
+
+W=$(new_repo)
+art "$W/art/fb.png"
+git -C "$W" add art/fb.png
+SAVED_CACHE=$XDG_CACHE_HOME
+printf 'x' >"$ROOT/notadir"
+export XDG_CACHE_HOME="$ROOT/notadir"
+blocks "14 unwritable list folder falls back to the files= tag" "$W" 'git commit -m x' "[art-ok files="
+export XDG_CACHE_HOME=$STORE
+blocks "14b list path inside the store falls back to the files= tag" "$W" 'git commit -m x' "[art-ok files="
+same "14c nothing written into the store" "$(find "$STORE" -name '*.txt' 2>/dev/null | wc -l | tr -d ' ')" "0"
+export XDG_CACHE_HOME=$SAVED_CACHE
+
+echo "--- changed-image notes file"
+# mk_changed <count> [extra-new-count]: feature branch whose <count> base images (on origin/main) are all modified and staged
+mk_changed() {
+  local w i
+  w=$(new_repo)
+  (
+    cd "$w" || exit 1
+    git checkout -q main
+    for i in $(seq 1 "$1"); do printf 'BASE-%s' "$i" >"art/chg$(printf '%02d' "$i").png"; done
+    git add art
+    git commit -qm base2
+    git push -q origin main 2>/dev/null
+    git checkout -q feature/x
+    git merge -q --ff-only main
+  )
+  for i in $(seq 1 "$1"); do art "$w/art/chg$(printf '%02d' "$i").png"; done
+  for i in $(seq 1 "${2:-0}"); do art "$w/art/brandnew$i.png"; done
+  git -C "$w" add -A art
+  printf '%s' "$w"
+}
+
+SAVED_CACHE=$XDG_CACHE_HOME
+export XDG_CACHE_HOME="$ROOT/cache-notes"
+W=$(mk_changed 25 3)
+run_hook "$GUARD" "$(bash_payload "$W" 'git commit -m x')"
+LF=$(list_path)
+NF="${LF%.txt}.changed.txt"
+if [ "$CODE" = 2 ]; then pass "15 changed plus new images block"; else fail "15 changed plus new images block" "code=$CODE err=[$ERR]"; fi
+if [[ -n "$LF" && "$ERR" == *"$NF"* ]]; then pass "15b message names <list sha>.changed.txt beside the list"; else fail "15b message names <list sha>.changed.txt beside the list" "err=[$ERR]"; fi
+if [[ "$ERR" == *"Changed or mismatched images (25): the notes are in $NF"* ]]; then pass "15c message carries the count 25 and the notes path"; else fail "15c message carries the count 25 and the notes path" "err=[$ERR]"; fi
+if ! printf '%s\n' "$ERR" | grep -qE 'chg[0-9]+\.png \('; then pass "15d message holds no per-image note lines"; else fail "15d message holds no per-image note lines" "err=[$ERR]"; fi
+same "15e notes file has 25 lines" "$(wc -l <"$NF" 2>/dev/null | tr -d ' ')" "25"
+BADLINES=$(grep -cvE '^.+ \(.+\)$' "$NF" 2>/dev/null)
+same "15f every line is <path> (<reason>)" "$BADLINES" "0"
+same "15g one line per changed path, sorted" "$(sed -n 's/ (.*)$//p' "$NF" 2>/dev/null)" "$(for i in $(seq 1 25); do printf '%s/art/chg%02d.png\n' "$W" "$i"; done | sort)"
+same "15h new paths absent from the notes" "$(grep -c 'brandnew' "$NF" 2>/dev/null)" "0"
+same "15i list file still holds all 28 paths" "$(wc -l <"$LF" 2>/dev/null | tr -d ' ')" "28"
+same "15j nothing written into the store" "$(find "$STORE" -name '*.changed.txt' 2>/dev/null | wc -l | tr -d ' ')" "0"
+
+W=$(new_repo)
+art "$W/art/only-new.png"
+git -C "$W" add art/only-new.png
+run_hook "$GUARD" "$(bash_payload "$W" 'git commit -m x')"
+LF=$(list_path)
+if [ "$CODE" = 2 ] && [ -f "$LF" ]; then pass "16 only-new set blocks with a list"; else fail "16 only-new set blocks with a list" "code=$CODE err=[$ERR]"; fi
+same "16b no notes file for that list" "$(find "$(dirname "$LF")" -name "$(basename "${LF%.txt}").changed.txt" 2>/dev/null | wc -l | tr -d ' ')" "0"
+if [[ "$ERR" != *"Changed or mismatched"* ]]; then pass "16c no Changed or mismatched line"; else fail "16c no Changed or mismatched line" "err=[$ERR]"; fi
+
+W=$(mk_changed 3)
+export XDG_CACHE_HOME="$ROOT/notadir"
+blocks "17 unwritable cache with changed images gives the files= message" "$W" 'git commit -m x' "[art-ok files="
+
+export XDG_CACHE_HOME="$ROOT/cache-notes2"
+W=$(mk_changed 3)
+run_hook "$GUARD" "$(bash_payload "$W" 'git commit -m x')"
+NF="$(list_path)"
+NF="${NF%.txt}.changed.txt"
+rm -f "$NF"
+mkdir "$NF"
+blocks "17b notes write failure gives the files= message" "$W" 'git commit -m x' "[art-ok files="
+
+export XDG_CACHE_HOME="$ROOT/cache-notes3"
+W=$(mk_changed 2)
+mkdir -p "$W/nlx"
+printf 'BASE' >"$W/nlx/q"$'\n'"r.png"
+git -C "$W" add -A nlx
+git -C "$W" commit -qm nlbase
+git -C "$W" push -q origin feature/x:main 2>/dev/null
+printf 'CHANGED' >"$W/nlx/q"$'\n'"r.png"
+art "$W/art/chg01.png"
+git -C "$W" add -A
+blocks "18 newline path among changed images gives the files= message" "$W" 'git commit -m x' "[art-ok files="
+
+export XDG_CACHE_HOME=$STORE
+W=$(mk_changed 3)
+blocks "19 cache inside the store gives the files= message" "$W" 'git commit -m x' "[art-ok files="
+same "19b no notes file inside the store" "$(find "$STORE" -name '*.changed.txt' 2>/dev/null | wc -l | tr -d ' ')" "0"
+export XDG_CACHE_HOME=$SAVED_CACHE
 
 echo "--- push and PR"
 W=$(new_repo)
@@ -224,6 +362,197 @@ printf '#!/bin/sh\necho %s\n' "'{\"headRefOid\":\"${OID//[0-9]/a}\",\"files\":[{
 blocks "12d a PR head that is not local blocks when it has images" "$W" 'gh pr ready 7' "not in this checkout"
 printf '#!/bin/sh\necho %s\n' "'{\"headRefOid\":\"${OID//[0-9]/a}\",\"files\":[{\"path\":\"a.txt\"}]}'" >"$ROOT/bin/gh"
 passes "12e a PR head that is not local passes without images" "$W" 'gh pr ready 7'
+PATH=$OLDPATH
+
+echo "--- numbered redirects"
+W=$(new_repo)
+WT="$W-wt"
+git -C "$W" worktree add -q -b feature/wt "$WT" 2>/dev/null
+art "$WT/art/new.png"
+git -C "$WT" add art/new.png
+MSG='feat(assets): import Starter Village 16 and 32 px packs'
+blocks "50 exact miss command in a linked worktree" "$WT" "git commit -m \"$MSG\" 2>&1; echo \"exit \$?\"; git diff --cached --name-only | wc -l" "new.png"
+blocks "50b 2>/dev/null" "$WT" "git commit -m \"$MSG\" 2>/dev/null" "new.png"
+blocks "50c >/dev/null 2>&1" "$WT" "git commit -m \"$MSG\" >/dev/null 2>&1" "new.png"
+blocks "50d 2>&1 into a pipe" "$WT" 'git commit -qm x 2>&1 | tail -3' "new.png"
+blocks "50e 2> file" "$WT" "git commit -m x 2> $ROOT/errfile" "new.png"
+blocks "50f 1>&2" "$WT" 'git commit -m x 1>&2' "new.png"
+blocks "50g git -C from elsewhere with 2>&1" "$ROOT" "git -C $WT commit -m x 2>&1" "new.png"
+blocks "50h leading cd with 2>&1" "$ROOT" "cd $WT && git commit -m x 2>&1; echo done" "new.png"
+blocks "50i the whole stage is judged when the number matches nothing" "$WT" 'git commit -m x 2 >&1' "new.png"
+blocks "50j a pathspec that matches nothing checks the whole stage" "$WT" 'git commit -m x -- 2' "new.png"
+passes "50k a real pathspec still narrows with 2>&1" "$WT" 'git commit -m x -- note.txt 2>&1'
+W2=$(new_repo)
+art "$W2/art/new.png"
+git -C "$W2" add art/new.png
+blocks "50l exact miss command in a main checkout" "$W2" "git commit -m \"$MSG\" 2>&1; echo \"exit \$?\"" "new.png"
+approve "$WT/art/new.png"
+passes "50m approved bytes pass with 2>&1" "$WT" "git commit -m \"$MSG\" 2>&1"
+
+W3=$(new_repo)
+art "$W3/art/old.png"
+echo staged >>"$W3/note.txt"
+git -C "$W3" add note.txt
+passes "52 control: staged set holds no image" "$W3" 'git commit -m x'
+blocks "52a spaced redirect keeps the message 2 and the pathspec" "$W3" 'git commit -m 2 >out art/old.png' "old.png"
+blocks "52b quoted message and > out keep the pathspec" "$W3" 'git commit -m "2" > out art/old.png' "old.png"
+passes "52c the same redirect without the image path passes" "$W3" 'git commit -m 2 >out'
+W4=$(new_repo)
+art "$W4/art/new.png"
+git -C "$W4" add art/new.png
+blocks "52d attached 2>&1 after message 2" "$W4" 'git commit -m 2 2>&1' "new.png"
+blocks "52e attached 2>&1 after a message ending in a digit" "$W4" 'git commit -m "v2" 2>&1' "new.png"
+blocks "52f digits-only word before a spaced redirect" "$W4" 'git commit -m x 2 >&1' "new.png"
+echo t >"$W4/2"
+git -C "$W4" add 2
+passes "52g a real pathspec named 2 narrows before a spaced redirect" "$W4" 'git commit -m x 2 >&1'
+
+mk_a() {
+  local w
+  w=$(new_repo)
+  mkdir "$w/img2"
+  printf 'BASE' >"$w/img2/p.png"
+  git -C "$w" add img2
+  commit "$w" img2
+  printf 'ZZ-A-old' >"$w/art/old.png"
+  printf 'ZZ-A-p' >"$w/img2/p.png"
+  echo staged >>"$w/note.txt"
+  git -C "$w" add note.txt
+  printf '%s' "$w"
+}
+mk_c() {
+  local w
+  w=$(mk_a)
+  printf 'ZZ-C-1' >"$w/a 2>b.png"
+  printf 'ZZ-C-2' >"$w/a\"2>b.png"
+  printf 'ZZ-C-3' >"$w/a'2>b.png"
+  git -C "$w" add -N -- "a 2>b.png" "a\"2>b.png" "a'2>b.png"
+  printf '%s' "$w"
+}
+WA=$(mk_a)
+WB=$(new_repo)
+printf 'ZZ-B-b' >"$WB/art/b.png"
+git -C "$WB" add art/b.png
+WC=$(mk_c)
+blocks "54 C1 double-quoted pathspec with 2> inside" "$WC" 'git commit -m x "a 2>b.png"' "b.png"
+blocks "55 C2 single-quoted pathspec with 2> inside" "$WC" "git commit -m x 'a 2>b.png'" "b.png"
+blocks "56 C3 quoted pathspec then a real 2>&1" "$WC" 'git commit -m x "a 2>b.png" 2>&1' "b.png"
+blocks "57 C4 ANSI-C quoted pathspec" "$WC" $'git commit -m x $\'a 2>b.png\'' "b.png"
+blocks "58 C5 backslash-escaped pathspec" "$WC" 'git commit -m x a\ 2\>b.png' "b.png"
+blocks "59 C6 escaped double quote inside double quotes" "$WC" 'git commit -m x "a\"2>b.png"' "b.png"
+blocks "60 C7 escaped single quote inside ANSI-C quotes" "$WC" $'git commit -m x $\'a\\\'2>b.png\'' "b.png"
+blocks "61 C8 digits glued to a word are not an fd" "$WA" 'git commit -m x img2>&1' "p.png"
+blocks "62 C9 digits glued after a closing quote are not an fd" "$WA" 'git commit -m x "img"2>&1' "p.png"
+blocks "63a C10 2>&1 before the pathspec" "$WA" 'git commit -m x 2>&1 art/old.png' "old.png"
+blocks "63b C10 12>/dev/null" "$WA" 'git commit -m x 12>/dev/null art/old.png' "old.png"
+blocks "63c C10 2>>/dev/null" "$WA" 'git commit -m x 2>>/dev/null art/old.png' "old.png"
+blocks "63d C10 2>&-" "$WA" 'git commit -m x 2>&- art/old.png' "old.png"
+blocks "63e C10 2</dev/null" "$WA" 'git commit -m x 2</dev/null art/old.png' "old.png"
+blocks "63f C10 3>&1 4>/dev/null" "$WA" 'git commit -m x 3>&1 4>/dev/null art/old.png' "old.png"
+blocks "64 C11 tab before the fd" "$WA" $'git commit -m x\t2>&1 art/old.png' "old.png"
+blocks "65 C12 backslash is literal in single quotes" "$WA" $'git commit -m x \'a\\\'2>b.png art/old.png' "b.png"
+passes "66 C13 a non-image pathspec after 2>&1 passes" "$WA" 'git commit -m x 2>&1 note.txt'
+blocks "67 C14 redirect after -- leaves the whole stage judged" "$WB" 'git commit -m x -- 2>&1' "b.png"
+blocks '68a C15 commit inside a substitution with 2>&1' "$WA" 'echo "$(git commit -m x 2>&1 art/old.png)"' "old.png"
+blocks '68b C15 commit inside backticks with 2>&1' "$WA" 'echo `git commit -m x 2>&1 art/old.png`' "old.png"
+blocks "69 C16 fd right after an open paren" "$WA" '(2>&1 git commit -m x art/old.png)' "old.png"
+blocks "70 C17 quoted 2>&1 is a pathspec matching nothing" "$WB" 'git commit -m x "2>&1"' "b.png"
+blocks "71 C18 2>&1 then another command" "$WB" 'git commit -m x 2>&1; git status' "b.png"
+
+mk_a2() {
+  local w
+  w=$(mk_a)
+  mkdir "$w/ab2"
+  printf 'BASE' >"$w/ab2/p.png"
+  git -C "$w" add ab2
+  git -C "$w" commit -qm ab2 -- ab2
+  printf 'ZZ-A2-p' >"$w/ab2/p.png"
+  printf '%s' "$w"
+}
+mk_c2() {
+  local w
+  w=$(mk_a2)
+  printf 'ZZ-D-1' >"$w/a 2>b.png"
+  printf 'ZZ-D-2' >"$w/a\" 2>b.png"
+  printf 'ZZ-D-3' >"$w/a\"2>b.png"
+  printf 'ZZ-D-4' >"$w/x\"y.png"
+  printf 'ZZ-D-5' >"$w/it's.png"
+  git -C "$w" add -N -- "a 2>b.png" "a\" 2>b.png" "a\"2>b.png" "x\"y.png" "it's.png"
+  printf '%s' "$w"
+}
+WA2=$(mk_a2)
+WC2=$(mk_c2)
+blocks "72 R1 adjacent quoted parts join, digit glued" "$WA2" $'git commit -m x "a"\'b\'2>x' "p.png"
+blocks "73 R2 adjacent quoted parts join with 2>&1" "$WA2" $'git commit -m x "a"\'b\'2>&1' "p.png"
+blocks "74a R3 escaped quote then space in double quotes" "$WC2" 'git commit -m x "a\" 2>b.png"' "b.png"
+blocks "74b R3 the same with a trailing 2>&1" "$WC2" 'git commit -m x "a\" 2>b.png" 2>&1' "b.png"
+R4CMDS=($'git commit -m x \'x"y.png\'' 'git commit -m x "x\"y.png"' 'git commit -m x x\"y.png')
+i=0
+for c in "${R4CMDS[@]}"; do
+  i=$((i + 1))
+  blocks "75$i R4 form $i" "$WC2" "$c" "y.png"
+  blocks "75${i}b R4 form $i with trailing 2>&1" "$WC2" "$c 2>&1" "y.png"
+done
+R5CMDS=($'git commit -m x "it\'s.png"' $'git commit -m x it\\\'s.png' $'git commit -m x \'it\'\\\'\'s.png\'')
+i=0
+for c in "${R5CMDS[@]}"; do
+  i=$((i + 1))
+  blocks "76$i R5 form $i" "$WC2" "$c" "s.png"
+  blocks "76${i}b R5 form $i with trailing 2>&1" "$WC2" "$c 2>&1" "s.png"
+done
+blocks "77 R6 dollar double quoted word" "$WC2" 'git commit -m x $"a 2>b.png"' "b.png"
+blocks "78 R7 digit glued to an expansion" "$WA2" 'V=img; git commit -m x ${V}2>&1' "p.png"
+blocks "79 R8 expansion to 2 then a redirect" "$WB" 'V=2; git commit -m x $V>&1' "b.png"
+blocks "80a R9 arithmetic inside the message" "$WA2" 'git commit -m "$((2>1))" art/old.png' "old.png"
+blocks "80b R9 spaced arithmetic inside the message" "$WA2" 'git commit -m "$(( 2 > 1 ))" art/old.png' "old.png"
+blocks "80c R9 arithmetic as a pathspec" "$WB" 'git commit -m x $((2>1))' "b.png"
+blocks "81 R10 double bracket test then commit" "$WA2" '[[ 2 > 1 ]] && git commit -m x art/old.png' "old.png"
+blocks "82a R11 brace group with a trailing redirect" "$WA2" '{ git commit -m x art/old.png; } 2>&1' "old.png"
+blocks "82b R11 bang negation with a trailing redirect" "$WA2" '! git commit -m x art/old.png 2>&1' "old.png"
+blocks "83 R12 assignment glued to a redirect" "$WA2" 'x=2>f git commit -m x art/old.png' "old.png"
+blocks "84a R13 fd after an open brace" "$WA2" '{ 2>&1 git commit -m x art/old.png; }' "old.png"
+blocks "84b R13 fd after a bang" "$WA2" '! 2>&1 git commit -m x art/old.png' "old.png"
+blocks "85a R14 fd right after a semicolon" "$WA2" 'true;2>&1 git commit -m x art/old.png' "old.png"
+blocks "85b R14 fd right after &&" "$WA2" 'true&&2>&1 git commit -m x art/old.png' "old.png"
+blocks "85c R14 fd right after a pipe" "$WA2" 'true|2>&1 git commit -m x art/old.png' "old.png"
+blocks "86 R15 fd starting the second line" "$WA2" $'echo hi\n2>&1 git commit -m x art/old.png' "old.png"
+blocks "87a R16 trailing comment" "$WA2" 'git commit -m x art/old.png # 2>&1' "old.png"
+blocks "87b R16 comment line before the commit" "$WA2" $'# 2>&1\ngit commit -m x art/old.png' "old.png"
+blocks "87c R16 hash inside a word is no comment" "$WA2" 'git commit -m x art/old.png a#b 2>&1' "old.png"
+blocks "88a R17 heredoc body is stdin data" "$WA2" $'git commit -F - art/old.png <<EOF\nmsg 2>b.png\nmsg 2>&1\nEOF' "old.png"
+blocks "88b R17 dash heredoc with tab indent" "$WA2" $'git commit -F - art/old.png <<-EOF\n\tmsg 2>b.png\n\tmsg 2>&1\n\tEOF' "old.png"
+blocks "88c R17 quoted heredoc delimiter" "$WA2" $'git commit -F - art/old.png <<\'EOF\'\nmsg 2>b.png\nmsg 2>&1\nEOF' "old.png"
+blocks "89a R18 bash heredoc runs the commit" "$WA2" $'bash <<EOF\ngit commit -m x art/old.png 2>&1\nEOF' "old.png"
+blocks "89b R18 sh quoted heredoc runs the commit" "$WA2" $'sh <<\'EOF\'\ngit commit -m x art/old.png 2>&1\nEOF' "old.png"
+blocks "90a R19 unterminated single quote fails closed" "$WA2" $'echo \'oops; git commit -m x art/old.png 2>&1' "old.png"
+blocks "90b R19 trailing backslash fails closed" "$WA2" $'git commit -m x art/old.png 2>&1 \\' "old.png"
+blocks "91a R20 redirect then fd" "$WA2" 'git commit -m x art/old.png >out 2>&1' "old.png"
+blocks "91b R20 glued redirects" "$WA2" 'git commit -m x art/old.png >out2>&1' "old.png"
+blocks "91c R20 fd then redirect" "$WA2" 'git commit -m x art/old.png 2>&1>out' "old.png"
+blocks "91d R20 bare >&2" "$WA2" 'git commit -m x art/old.png >&2' "old.png"
+blocks "91e R20 two dup redirects" "$WA2" 'git commit -m x art/old.png 2>&1 1>&2' "old.png"
+blocks "92 R21 spaced 2 is a real pathspec" "$WA2" 'git commit -m x art/old.png 2 >&1' "old.png"
+
+W=$(new_repo)
+art "$W/art/new.png"
+git -C "$W" add art/new.png
+git -C "$W" commit -qm img
+OID=$(git -C "$W" rev-parse HEAD)
+git -C "$W" checkout -q main
+GHLOG="$ROOT/gh-args"
+printf '#!/bin/sh\necho "$@" >>%s\necho %s\n' "$GHLOG" "'{\"headRefOid\":\"$OID\",\"files\":[{\"path\":\"art/new.png\"}]}'" >"$ROOT/bin/gh"
+chmod +x "$ROOT/bin/gh"
+PATH="$ROOT/bin:$PATH"
+: >"$GHLOG"
+blocks "51 gh pr ready 2>&1 judges the branch PR" "$W" 'gh pr ready 2>&1' "new.png"
+case "$(cat "$GHLOG")" in
+  *"pr view --json"*) pass "51b the PR was viewed with no selector" ;;
+  *) fail "51b the PR was viewed with no selector" "log=[$(cat "$GHLOG")]" ;;
+esac
+: >"$GHLOG"
+blocks "53 gh pr ready 7 >/dev/null judges PR 7" "$W" 'gh pr ready 7 >/dev/null' "new.png"
+GHSEEN=$(cat "$GHLOG")
+if [[ "$GHSEEN" != *"pr view --json"* && "$GHSEEN" == *"pr view 7"* ]]; then pass "53b PR 7 was viewed"; else fail "53b PR 7 was viewed" "log=[$GHSEEN]"; fi
 PATH=$OLDPATH
 
 echo "--- allowed without approval"
@@ -427,6 +756,42 @@ record "$(ask_payload '{}' "Both? [art-ok files=$W/b.png,$W/gone.png]" "Approve 
 same "23 two files, one missing: the real one is stored" "$(stored)" 2
 [[ "$OUT" == *"gone.png"* ]] && pass "23b the missing one is named" || fail "23b the missing one is named" "$OUT"
 same "23c recorder exits 0" "$CODE" 0
+
+echo "--- end to end: question, picture, approval, pass"
+rm -rf "$STORE"
+PREVIEW="$REPO_ROOT/agent-agnostic/hooks/art-preview.py"
+png() { # <path> <seed>
+  python3 -c '
+import struct, sys, zlib
+def chunk(kind, body):
+    return struct.pack(">I", len(body)) + kind + body + struct.pack(">I", zlib.crc32(kind + body))
+seed = int(sys.argv[2]) % 256
+row = b"\x00" + bytes([seed, 40, 90, 255]) * 4
+data = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 4, 4, 8, 6, 0, 0, 0)) \
+    + chunk(b"IDAT", zlib.compress(row * 4)) + chunk(b"IEND", b"")
+open(sys.argv[1], "wb").write(data)' "$1" "$2"
+}
+W=$(new_repo)
+mkdir "$W/e2e"
+for i in 1 2 3 4 5; do png "$W/e2e/s$i.png" "$i"; done
+git -C "$W" add e2e
+blocks "40 five new images block" "$W" 'git commit -m x' "Approve these 5 images? [art-ok manifest="
+LF=$(list_path)
+QUESTION=$(printf '%s\n' "$ERR" | sed -n 's/^\(Approve these 5 images? \[art-ok manifest=[^]]*\]\)$/\1/p' | head -n 1)
+PICOUT=$(python3 "$PREVIEW" --list "$LF" --out-dir "$ROOT/pics" 2>/dev/null)
+same "40b picture output starts with chat" "$(printf '%s\n' "$PICOUT" | sed -n 1p)" "chat"
+PIC=$(printf '%s\n' "$PICOUT" | sed -n 2p)
+if [ -n "$PIC" ] && [ -f "$PIC" ] && [ "$(printf '%s\n' "$PICOUT" | wc -l | tr -d ' ')" = 2 ]; then pass "40c the one printed picture exists"; else fail "40c the one printed picture exists" "out=[$PICOUT]"; fi
+if [ -n "$QUESTION" ]; then pass "40d printed question found"; else fail "40d printed question found" "err=[$ERR]"; fi
+ASK=$((ASK + 1))
+record "$(ask_payload '{}' "$QUESTION" "Approve art")"
+same "40e recorder stored all five" "$(stored)" 5
+passes "41 the same commit passes after the list approval" "$W" 'git commit -m x'
+png "$W/e2e/s3.png" 77
+git -C "$W" add e2e
+blocks "42 one changed image blocks again" "$W" 'git commit -m x' "Approve these 1 images? [art-ok manifest="
+LF2=$(list_path)
+same "42b the new list holds only the changed image" "$(cat "$LF2" 2>/dev/null)" "$W/e2e/s3.png"
 
 echo "--- store protection"
 NAME="art-""approvals"

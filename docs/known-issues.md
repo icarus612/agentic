@@ -18,8 +18,16 @@ status (parked with a pointer / no plan / fixed and awaiting removal).
 - A git alias.
 - A git command held in a variable, or run from inside a python one-liner, is not seen at commit time. The later push or PR check still catches the image.
 - An agent that rewrites the `origin/<base>` refs or the `CLAUDE_BASE_BRANCH` setting, or builds the approval store path in pieces.
+- A commit inside a process substitution. `<(` and `>(` swallow the first word inside, so `cat <(git commit -m x art/b.png)` is not judged as a commit. Found by reading the code in code review round 3 of `art-guard-miss-12-26-26`; not run, and older than that change.
 
-Three more gaps are in the design:
+Fixed 12-27-26 (plan `art-guard-miss-12-26-26`): the guard read the fd number of a redirect (the `2` in `2>&1`) as a commit path. A real commit of 1,336 unapproved PNGs ended in `2>&1` and passed with no guard output (commit 16e7d36e7 in another repo). The hole is older than the list-form change. Now a number is stripped only when it is unquoted, starts a word and touches `<` or `>` directly. A commit whose named paths match no staged file is judged against the whole staged set. A separator glued to a redirect (`true;2>&1 git commit ...`, `&&`, `|`, `;>out`) is split, so the commit after it is judged; this was a second old gap that the new tests exposed. A `gh pr` ready flip with a PR number before a redirect is judged as that PR. `tests/art-approval-guard.test.sh` went from 172 to 269 cases; the previous guard fails 26 of them. The expected verdicts for the new shell forms were worked out by reading the shell rules, not run against bash.
+
+More gaps are in the design:
+- A list approval covers images the user did not each see, by the user's choice: the picture shows each base sprite once (plus one sprite in all its variants), not every image.
+- The list question's tag still carries the list's path, and the pin is only the list's checksum. An agent can still put extra files on the list before asking; that is the same trust as `files=`.
+- Guard-written lists and pictures under `~/.cache/art-approval-lists/` are never cleaned up.
+- The temporary picture page embeds every sheet, so a non-variant list of about 20,000 images may be too big to publish; not reproduced (saved as an unfinished item).
+- The art tests that name the store or the recorder cannot be run with a plain `bash`: the live guard refuses them. Run them with the sealed runner (`tests/run-isolated.sh --sha256 <hash> <abs path>`, see `conventions.md`). That is why the recorder's list tests are in `tests/art-list-approval.test.sh`, not in a file named after the recorder.
 - The approval hashes the file at the moment the user answers, so the file can change between showing it and the answer.
 - An image added and later removed stays in branch history, because only the net diff is checked.
 - Git calls can be slow on very large repos: the full-history listing runs whenever an image is in the diff.
@@ -114,6 +122,23 @@ the guard to credit a write made under a non-orchestrator agent identity.
 **Source.** `agent-agnostic/hooks/parent-tree-guard.sh` (the ledger lookup and the write; `role_allows`).
 
 **Status.** Resolved (agentic run `agentic-guard-fixes`, 2026-11-05). Ledger `src` lines are role-tagged and inherited under `plans_root`, so a pure move keeps its approval while a fresh-hash orchestrator write is still denied. A credit-only `PostToolUse` Write-family mode keyed on `agent_type` (`planner`, `documenter`) credits those agents' own writes, including the documenter's docs-root edits. Since `backlog-triage-12-14-26` the `dae-role` marker and the `push-main` skill named above no longer exist: the role comes from the harness `agent_type`, and every plan move uses `plan-lifecycle.sh --commit`.
+
+## `parent-tree-guard.sh`: a denied change stayed denied after it was undone (fixed), and what is left
+
+**Limitation (fixed).** A `deny` in the plans-ledger stuck to the content hash even after the denied file went back to its committed state. In daedalus-games PR 105, push-pr's `mark-spec.sh status ... S6 met` was denied (correct: it is judged as the orchestrator). The edit was reverted. The documenter then made the same edit, got the same bytes, and was denied again. A caller then ran `plan-lifecycle.sh archive <dir> --force-incomplete --commit`; `--commit` was taken as the reason, nothing was committed, and the moved plan was denied too, so `push-pr --stage finalize` could not archive the plan. Three causes: a spec row only the PR gate can prove was left `open` at Record (process gap), the sticky deny, and the swallowed flag.
+
+**Fix.** `plan-lifecycle.sh` refuses a flag value that starts with `--`. `parent-tree-guard.sh` writes a `clear <path>` ledger line when a denied path equals its state at HEAD (file gone where HEAD has none, or the same bytes as HEAD), and `ledger_verdict` reads only the lines after the last `clear` for that path. Hiding a file from git (`assume-unchanged`, `skip-worktree`) does not clear a deny. A deny whose bytes stay in the tree still denies under every role. The orchestrator and unknown agent types are still denied `plan.md` and `spec.md`. The dae Ship steps and `document-local` now send the `documenter` again after the PR gate passes, to set a row only the PR gate can prove (see `pipeline.md`).
+
+**Still open.**
+- `path_equals_head` compares content, not file type or mode: a symlink whose link text equals the committed bytes, or a mode-only change, counts as back at HEAD.
+- The plans-ledger file itself is not protected by name, so a forged `clear` line is possible. A forged `ok` line already was.
+- The post-gate `documenter` commit lands after the PR gate and is not re-reviewed.
+- A refused change that the orchestrator later commits becomes the accepted baseline, as before.
+- `clear_resolved_denies` still takes a status argument it no longer reads, and no case asserts a `clear` for the source side of a denied rename.
+
+**Source.** `agent-agnostic/hooks/parent-tree-guard.sh`, `agent-agnostic/hooks/plan-lifecycle.sh`; `project-plans/finalize-guard-block-12-27-26/code-review.md` (rounds 1 and 2).
+
+**Status.** Fixed in `finalize-guard-block-12-27-26`; the items above have no plan. After merge and install sync, the next guard run in the stuck game worktree clears its old deny.
 
 ## `parent-tree-guard.sh`: the named-worktree scan has three gaps
 

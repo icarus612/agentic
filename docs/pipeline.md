@@ -50,6 +50,9 @@ dae (/dae) ─resolve type/pipeline─┤
                      base; ready │ tentative │ rejected → replan / rebuild /
                      leave as draft + comment-pr)
                                                ▼
+                 documenter again (only if a spec row can be proved by the PR
+                 gate alone) → push-pr --stage update
+                                               ▼
                           push-pr --stage finalize (archive plan on branch, draft → ready)
 ```
 
@@ -507,9 +510,17 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   carries a new or changed image the user has not approved. On a commit it checks the staged images;
   on a push or PR call it checks every image added or modified since the merge base with
   `origin/<base>`. Deletions, renames, copies and any file version already in `origin/<base>`
-  history pass. The recorder stores the sha256 of each file in `~/.claude/art-approvals/` only when
-  the answer to a tagged question is exactly `Approve art`; an approval covers those bytes only and
-  does not expire. If `origin/<base>` does not resolve, images already in any origin ref pass; with
+  history pass. The guard reads all images in one batched git call (100,000 images in about 7
+  seconds), always writes the blocked files to a list file under `~/.cache/art-approval-lists/`, and
+  prints the count, the command that makes a picture of them (`art-preview.py`), and the question
+  to ask: `[art-ok manifest=<list> sha256=<hex>]`. Images that replace committed ones are named, with
+  no cap, in a `.changed.txt` file beside the list. A path with a newline, or a list that cannot be
+  written, falls back to the older `[art-ok files=...]` question. The recorder stores the sha256 of
+  each file (from the list, pinned by its checksum, or from `files=`) in `~/.claude/art-approvals/`
+  only when the answer to a tagged question is exactly `Approve art`; there is no cap on the list.
+  An approval covers those bytes only and does not expire. `art-preview.py` shows the user a
+  picture of the existing images first: in the chat for 1 or 2 sheets, as a temporary artifact page
+  for 3 or more. If `origin/<base>` does not resolve, images already in any origin ref pass; with
   no origin ref at all, the branch is compared with the local base branch. The first push of the
   base branch itself still needs approval for every image. The guard fails closed, and it also
   blocks a command that writes an image and commits it, or runs a script or merge and then pushes:
@@ -612,7 +623,10 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   active when it appears, and that verdict sticks to its content hash in
   `.artifacts/plans-ledger` — so a planner's proposal or a gate report is
   never re-flagged under the next role, and a denied edit is never laundered
-  by a later role; a denial that comes from the ledger says so in its message, naming
+  by a later role while its bytes stay in the tree (once the path is back at
+  its HEAD state, gone or the same bytes, the guard writes a `clear` line and
+  the next change is judged fresh by its own role; hiding a file from git
+  clears nothing); a denial that comes from the ledger says so in its message, naming
   the plans-ledger, rather than blaming the current role; ledger `src` lines
   are role-tagged and inherited under `plans_root`, so a moved plan keeps its
   approval), `allow-workflow-cleanup.sh` (`PreToolUse`; auto-allows the

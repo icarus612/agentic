@@ -220,18 +220,66 @@ in_ledger_scope() {
   return 1
 }
 
+# ledger_tail <abs>: the ledger lines after the last "clear <abs>" (all of it when none).
+ledger_tail() {
+  local n
+  [ -f "$ledger" ] || return 0
+  n=$(grep -nxF -- "clear $1" "$ledger" 2>/dev/null | tail -1 | cut -d: -f1)
+  if [ -n "$n" ]; then
+    tail -n "+$((n + 1))" -- "$ledger"
+  else
+    cat -- "$ledger"
+  fi
+}
+
 # Prints deny|ok|nothing. A non-absent hash: deny wins. absent: latest line wins.
+# Only lines after the path's last clear count.
 ledger_verdict() { # <hash> <abs>
+  local tail_lines
+  tail_lines=$(ledger_tail "$2")
   if [ "$1" = absent ]; then
-    grep -xF -e "ok $1 $2" -e "deny $1 $2" -- "$ledger" 2>/dev/null | tail -1 | cut -d' ' -f1
+    printf '%s\n' "$tail_lines" | grep -xF -e "ok $1 $2" -e "deny $1 $2" 2>/dev/null | tail -1 | cut -d' ' -f1
     return 0
   fi
-  if grep -qxF -- "deny $1 $2" "$ledger" 2>/dev/null; then
+  if printf '%s\n' "$tail_lines" | grep -qxF -- "deny $1 $2"; then
     printf 'deny\n'
-  elif grep -qxF -- "ok $1 $2" "$ledger" 2>/dev/null; then
+  elif printf '%s\n' "$tail_lines" | grep -qxF -- "ok $1 $2"; then
     printf 'ok\n'
   fi
   return 0
+}
+
+# path_equals_head <root> <abs>: the tree state of the path equals its HEAD state,
+# read from the real file and the HEAD tree (never git status or index flags).
+path_equals_head() {
+  local rel head_blob tree_blob
+  case "$2" in "$1"/*) rel="${2#"$1"/}" ;; *) return 1 ;; esac
+  head_blob=$(git -C "$1" rev-parse -q --verify "HEAD:$rel" 2>/dev/null) || head_blob=""
+  if [ ! -e "$2" ] && [ ! -L "$2" ]; then
+    [ -z "$head_blob" ]
+    return
+  fi
+  [ -n "$head_blob" ] || return 1
+  if [ -L "$2" ]; then
+    tree_blob=$(readlink -- "$2" | tr -d '\n' | git -C "$1" hash-object --stdin 2>/dev/null) || return 1
+  elif [ -f "$2" ]; then
+    tree_blob=$(git -C "$1" hash-object -- "$2" 2>/dev/null) || return 1
+  else
+    return 1
+  fi
+  [ "$tree_blob" = "$head_blob" ]
+}
+
+# clear_resolved_denies <root> <status>: a deny whose path is back at its HEAD state is cleared.
+clear_resolved_denies() {
+  local kind hash path
+  [ -f "$ledger" ] || return 0
+  while IFS=' ' read -r kind hash path; do
+    in_ledger_scope "$path" || continue
+    ledger_tail "$path" | grep -qxF -- "deny $hash $path" || continue
+    path_equals_head "$1" "$path" || continue
+    printf 'clear %s\n' "$path" >>"$ledger" 2>/dev/null
+  done < <(grep -E '^deny ' -- "$ledger" 2>/dev/null)
 }
 
 record_ok() { # <hash> <abs>
@@ -283,8 +331,9 @@ scan_root() {
   local mode="$3" named="$4" status line path abs in_plans hash base_merge=""
   local offenders=() ledger_offenders=()
   status=$(git -C "$marked" -c core.quotePath=false status --porcelain -uall 2>/dev/null) || return 0
-  [ -n "$status" ] || return 0
   set_roots
+  clear_resolved_denies "$marked" "$status"
+  [ -n "$status" ] || return 0
   while IFS= read -r line; do
   [ -n "$line" ] || continue
   path=$(dae_porcelain_path "$line") || continue
