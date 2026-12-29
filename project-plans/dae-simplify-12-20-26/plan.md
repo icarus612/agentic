@@ -7,24 +7,24 @@
 
 ## Phase syllabus
 - [ ] Phase 1: Planner instructions
-  - [ ] 1.1: Ask over assume, one question shape, one questions file   (lane 1)
-  - [ ] 1.2: Ask at any step, and ask when stuck                         (lane 1, after: 1.1)
-  - [ ] 1.3: Read-back before the first draft                            (lane 1, after: 1.2)
-  - [ ] 1.4: Divide and conquer                                          (lane 1, after: 1.3)
+  - [x] 1.1: Ask over assume, one question shape, one questions file   (lane 1)
+  - [x] 1.2: Ask at any step, and ask when stuck                         (lane 1, after: 1.1)
+  - [x] 1.3: Read-back before the first draft                            (lane 1, after: 1.2)
+  - [x] 1.4: Divide and conquer                                          (lane 1, after: 1.3)
 - [ ] Phase 2: Questions file as a plan record
-  - [ ] 2.1: Name the questions file in the plan and run-artifact rules  (lane 2)
-  - [ ] 2.2: Teach plan-lifecycle.sh the questions kind                  (lane 2, after: 2.1)
+  - [x] 2.1: Name the questions file in the plan and run-artifact rules  (lane 2)
+  - [x] 2.2: Teach plan-lifecycle.sh the questions kind                  (lane 2, after: 2.1)
 - [ ] Phase 3: Orchestrator
-  - [ ] 3.1: One shared "ask the user" step                              (lane 3)
-  - [ ] 3.2: The round rule for all three reviews                         (lane 3, after: 3.1)
-  - [ ] 3.3: The progress page                                            (lane 3, after: 3.2)
-  - [ ] 3.4: Live plans always get the plan check                         (lane 5, after: 3.1)
-  - [ ] 3.5: Diagnose and sync reports get the plan check                 (lane 5, after: 3.4, 4.4)
+  - [x] 3.1: One shared "ask the user" step                              (lane 3)
+  - [x] 3.2: The round rule for all three reviews                         (lane 3, after: 3.1)
+  - [x] 3.3: The progress page                                            (lane 3, after: 3.2)
+  - [x] 3.4: Live plans always get the plan check                         (lane 5, after: 3.1)
+  - [x] 3.5: Diagnose and sync reports get the plan check                 (lane 5, after: 3.4, 4.4)
 - [ ] Phase 4: Plan check and cleanup
-  - [ ] 4.1: The four questions in the plan check                         (lane 4)
-  - [ ] 4.2: Cleanup hands back the progress page                         (lane 3, after: 3.3)
-  - [ ] 4.3: A plan-review kind in the report check                       (lane 4, after: 4.1)
-  - [ ] 4.4: The report input of the plan check                           (lane 5, after: 4.1)
+  - [x] 4.1: The four questions in the plan check                         (lane 4)
+  - [x] 4.2: Cleanup hands back the progress page                         (lane 3, after: 3.3)
+  - [x] 4.3: A plan-review kind in the report check                       (lane 4, after: 4.1)
+  - [x] 4.4: The report input of the plan check                           (lane 5, after: 4.1)
 
 ## Goal & scope
 

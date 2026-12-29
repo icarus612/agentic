@@ -142,15 +142,20 @@ off to" or "is composed with."
   included — creates the parent worktree via `workflow-setup.sh`. Types
   carrying a `planner:` cell (every `pipeline: build` type, plus
   `diagnose` and `sync`) drive:
-  `planner` (‖ `init-workspace`) → `review-plan` (gate; capped; judges the
-  plan against the run's `spec.md` (the ask of record lives there, and an
-  unrecorded divergence routes `plan-wrong`); revisions via SendMessage to the warm planner) → approval →
+  `planner` (‖ `init-workspace`) → `review-plan` (gate; comes to the user after 3 rounds, or sooner when the
+  blocking count does not drop; judges the plan against the run's `spec.md`
+  (the ask of record lives there) and answers four questions in a
+  `### Four questions` section: do we understand the ask, is this what was
+  asked for, is there drift, is anything asked for missing; a divergence from
+  the user's words is `plan-wrong` unless a dated user answer in the Ask of
+  record accepts it, and every `Not planned:` line needs such an answer;
+  revisions via SendMessage to the warm planner) → approval →
   `push-pr --stage open-draft` (draft PR opens right after the gate) →
   `builder` lanes (event-driven dispatch; each in its own child worktree,
   running the packet model with `coder`/`contract-tester` sub-agents;
   merge-back + `push-pr --stage update` + cleanup per lane) → `review-code`
   (gate, run once every builder lane has merged, over the whole assembled
-  implementation — never scoped to one lane; capped; reason-code kickbacks).
+  implementation — never scoped to one lane; same round rule; reason-code kickbacks).
   The planner-less publish types (`document`, `analyze`) skip straight to
   a deep explore/report pass — no plan gate, no builder lanes, no
   `review-code`: nothing is committable before the record stage, so the

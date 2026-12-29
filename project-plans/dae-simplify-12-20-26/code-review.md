@@ -29,3 +29,29 @@ Verified met: S29, S30, S32, S41, S50, S52, S53, S54, S55, S56, S57, S58, S59, S
 - agent-agnostic/skills/dae/SKILL.md:135 — the orchestrator copies each answer into the run's ask file. Does `scope-writes.sh` allow that write for the main session on every path named (build middle-file ask file, ask-of-record path, `<run-dir>/asks/<n>.md`)? If not tested, the missing test case is "orchestrator appends a wizard answer to the ask file".
 - agent-agnostic/skills/review-plan/SKILL.md step 7 — at rigor med or high, how do committee members' `### Four questions` lines reach the single round that `validate-report.sh --kind plan-review` checks? The committee consolidation text did not change.
 - agent-agnostic/skills/dae/SKILL.md (Keep the progress page) — publishing and deleting the page needs the installed change; is a post-landing check for it wanted?
+
+## Round 2 — 12-29-26
+
+```
+verdict: tentative
+next: proceed
+blocking: 0
+non-blocking: 2
+```
+
+Reviewed `3e81691..c0a894e` and whether round 1's findings are closed, at rigor med (committee of 3; member claims, re-verification trace and consolidated artifact under the run dir's `committees/review-code/`).
+
+Tests: cited the integration record at 9860332 (16 files) and the four affected-file records at be085e5 (neutral-wording 68, agent-headers 52, planner-asks 39, review-plan-four-checks 20, all pass). `git diff --name-only be085e5..c0a894e` touches only plans-dir files, so nothing was run. The count drops (69 to 68; 52 pass plus 1 fail to 52 pass) equal the one deleted check in each file.
+
+Closed from round 1: the blocking S51 finding (`planner.md:18` now says "each saying what happens", with a test line); the `planner.md:13` gate-correction wording (one sentence now, with a `gone` check); the weak `has` checks in `tests/planner-asks.test.sh` (one kept by design, reason in `reports/l1-exit.md:25`, which holds); `review-plan/SKILL.md:46` (any one wrong line is blocking; test updated); `tests/agent-headers.test.sh:8` (deleted by the user's 12-29-26 decision "Delete both now (Recommended)", recorded verbatim in `spec.md`). The `neutral-wording.test.sh` deletion is clean: `fm_trigger` is still used and `RULE_MAX` stays in both files. Plan 2.1's amendment matches the code. The checksum lock is saved in `unfinished-items.md` and is not part of this run.
+
+### Findings
+
+- [non-blocking] tests/agent-headers.test.sh:45,65,73 — the embedded Python still sets `always_total`, adds to it and emits an `ALWAYS total` row, but no shell line reads it now. Plan 2.1's acceptance (`plan.md:217`) is met, since no check remains; these lines are dead leftover. Drop the three lines, or leave them for the checksum-lock piece. Lane 2, subphase 2.1.
+- [non-blocking] agent-agnostic/AGENTS.md:232,243 — "capped" does not contradict the 3.2 round rule: a gate still comes to the user after at most 3 rounds. It is loose, since the rule also stops sooner when blocking problems do not go down. The same loose word is at `agent-agnostic/skills/dae/SKILL.md:148` ("capped like the other gates") and `agent-agnostic/agents/committee.md:55` ("capped revision loop"). For the documenter: name the round rule at all four places.
+
+### Open questions
+
+- agent-agnostic/skills/dae/SKILL.md:135 — round 1's question stands: does `scope-writes.sh` allow the orchestrator's ask-file append on every named path? Nothing in this range touches it. Carry as a post-landing check.
+- agent-agnostic/skills/review-plan/SKILL.md step 7 — round 1's question stands: how do committee members' `### Four questions` lines reach the single round that `validate-report.sh --kind plan-review` checks? The committee text did not change in this range.
+- agent-agnostic/skills/dae/SKILL.md (Keep the progress page) — round 1's question stands: is a post-landing check wanted for publishing and deleting the page?
