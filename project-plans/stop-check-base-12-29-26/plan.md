@@ -10,20 +10,20 @@
 
 ## Phase syllabus
 - [ ] Phase 1: Stop check
-  - [ ] 1.1: Failing tests for the wrong base                         (lane 1, after: 3.1)
-  - [ ] 1.2: Compare with the run's real base                         (lane 1, after: 1.1)
-  - [ ] 1.3: Skip the tests for a look-only run                       (lane 1, after: 1.2)
+  - [x] 1.1: Failing tests for the wrong base                         (lane 1, after: 3.1)
+  - [x] 1.2: Compare with the run's real base                         (lane 1, after: 1.1)
+  - [x] 1.3: Skip the tests for a look-only run                       (lane 1, after: 1.2)
 - [ ] Phase 2: CHANGELOG false flag
-  - [ ] 2.1: Failing tests for "changelogs live in docs"              (lane 2, after: 3.1)
-  - [ ] 2.2: Refuse a builder any changelog                           (lane 2, after: 2.1)
-  - [ ] 2.3: Write the rule where agents read it                      (lane 2, after: 2.2)
-  - [ ] 2.4: Reject real changelogs and doc items outside docs        (lane 2, after: 2.3)
-  - [ ] 2.5: Say who moves a rejected file, and show the warnings     (lane 2, after: 2.4)
+  - [x] 2.1: Failing tests for "changelogs live in docs"              (lane 2, after: 3.1)
+  - [x] 2.2: Refuse a builder any changelog                           (lane 2, after: 2.1)
+  - [x] 2.3: Write the rule where agents read it                      (lane 2, after: 2.2)
+  - [x] 2.4: Reject real changelogs and doc items outside docs        (lane 2, after: 2.3)
+  - [x] 2.5: Say who moves a rejected file, and show the warnings     (lane 2, after: 2.4)
 - [ ] Phase 3: PR 34 review items
-  - [ ] 3.1: Base sync with merged PR 34                              (lane 3)
-  - [ ] 3.2: Main session may write the live-run ask files            (lane 4, after: 2.2, 3.1)
-  - [ ] 3.3: Plan check names the read-back's real place              (lane 4, after: 3.1)
-  - [ ] 3.4: Saved test-rules item says what "older" means            (after: 3.1)
+  - [x] 3.1: Base sync with merged PR 34                              (lane 3)
+  - [x] 3.2: Main session may write the live-run ask files            (lane 4, after: 2.2, 3.1)
+  - [x] 3.3: Plan check names the read-back's real place              (lane 4, after: 3.1)
+  - [x] 3.4: Saved test-rules item says what "older" means            (after: 3.1)
 
 ## Goal & scope
 
@@ -184,6 +184,7 @@ Not planned: S15 — declined by the user, 12-29-26: "No claim needed (current g
   - Existing cases stay unchanged.
 - Tests: `tests/docs-outside-root.test.sh`, `tests/check-diff-hygiene.test.sh`, `tests/pr-ready-hygiene-guard.test.sh`, `tests/caveman-vendored.test.sh`, `tests/neutral-wording.test.sh`.
 - Test oracle: `new contract tests`.
+- Shipped: only a file name with no extension or a text extension counts as a changelog or README, so `readme.ts` stays code. The integration base comes from the run's `- Base:` line, else the resolved base with the main checkout as root (code gate round 1, finding 2).
 
 ### 2.5 Say who moves a rejected file, and show the warnings
 - **Settled, not a pick.** The option the user chose ("a but warn when b", 12-29-26) reads "that run must move the file into docs and leave a link", and the user said "the document our own owns that" about the changelog. The guards let only the docs agent write the docs root (`scope-writes.sh:222-236`). So the builder steps aside and the docs agent moves the file later in the same run. When a file is rejected (Q8) does not change.
@@ -205,6 +206,7 @@ Not planned: S15 — declined by the user, 12-29-26: "No claim needed (current g
   - Text checks: `builder.md`, `documenter.md`, `build.md`, `review-code`, `document-local` and `review-pr` each name `## Docs to move`; `build.md` and `review-code` say it counts as delivered; `document-local` says to merge with an existing page.
 - Tests: `tests/docs-outside-root-handoff.test.sh`, `tests/docs-outside-root.test.sh`, `tests/changelog-in-docs.test.sh`, `tests/review-gates-spec.test.sh`, `tests/build-dispatch-verify-scope.test.sh`, `tests/test-scope-wiring.test.sh`, `tests/dae-spec-wiring.test.sh`, `tests/mark-spec.test.sh`, `tests/neutral-wording.test.sh`.
 - Test oracle: `new contract tests`.
+- Shipped: the `review-pr` scan passes `--repo-dir <checkout of the reviewed branch>`; with no checkout the round says the scan was not run (code gate round 1, finding 1).
 
 ## Phase 3: PR 34 review items
 
@@ -246,6 +248,7 @@ Not planned: S15 — declined by the user, 12-29-26: "No claim needed (current g
 - Acceptance: a search for the quoted words finds exactly that one line; no other line of the file changes.
 - Tests: `tests/check-unfinished.test.sh`.
 - Test oracle: `existing suite`.
+- Shipped at commit `4234742`, which also saved the test-picker item the user asked for at the plan gate.
 
 ## Risks, open questions, decision points
 

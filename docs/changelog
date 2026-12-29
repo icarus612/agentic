@@ -2,6 +2,18 @@
 
 ## 12-29-26
 
+Plan `stop-check-base-12-29-26` (bug fix). All twelve subphases shipped; specs S1 to S14 and S16 to S21 are met, S15 was declined. Code review rounds 1 and 2 were tentative, proceed; the two main round 1 findings were fixed.
+
+- Stop check (`workflow-diff-check.sh`): compares with the run's `- Base:` line, else the resolved base branch, never a fixed `main`. With no base it checks only uncommitted files. A look-only session runs no tests.
+- All changelogs live in the docs root; anywhere else only a link. `scope-writes.sh` refuses builders and coders any changelog, except to settle a merge conflict. The rule is in `doc-format` and `document-local`.
+- `check-diff-hygiene.sh`, new `docs` scope: rejects a real changelog, project README, or page in another `docs/` folder outside the docs root that a run adds or changes (builder finish, PR review, before ready). Ones merely present get a warning naming each. The PR review report and its comment show the warnings.
+- Docs-to-move hand-off: the builder takes a rejected file out of its lane and lists it under `## Docs to move`; the documenter moves it into the docs root and leaves a link.
+- The main session may write `<run-dir>/asks/<number>.md`.
+- `review-plan` reads the read-back from the plan's questions file.
+- Saved: what "older" tests means, and a script that picks this repo's tests from changed files.
+- Tests: new `tests/workflow-diff-check-base.test.sh`, `tests/changelog-in-docs.test.sh`, `tests/docs-outside-root.test.sh`, `tests/docs-outside-root-handoff.test.sh`; the tests the plan names pass (records in the lane exit reports).
+- Docs: `docs/pipeline.md`, `docs/architecture.md`, `docs/known-issues.md`.
+
 Plan `dae-simplify-12-20-26` (piece 0: the planner asks). All sixteen subphases shipped; specs S29, S30, S32, S41 and S50 to S63 are met. Code review round 1 was rejected (one blocking, the planner's options did not say what happens) and reworked; rounds 2 and 3 were tentative, proceed.
 
 - Planner: asks instead of guessing. One questions file beside the plan (`proposals/<plan-id>.questions.md`, then `questions.md` in the plan's dir), one question shape (plain words, 2 to 3 options each saying what happens, "current guess" apart from "recommended"), a read-back of the ask before the first draft, may ask at any step, returns questions before a redraft when the blocking count did not drop, and breaks the ask into the smallest pieces first.

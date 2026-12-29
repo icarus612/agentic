@@ -97,6 +97,22 @@ helpers `dae_base_merge_running`, `dae_merge_conflict_path` and
 are in [`known-issues.md`](known-issues.md). Contract tests:
 `tests/base-sync-docs-conflict.test.sh`.
 
+**Changelogs and doc files live in the docs root.** Every changelog is under it
+(the project-wide one at `<docs root>/changelog`, one per app or package in its
+mirrored folder); anywhere else there is only a symlink. In a lane,
+`scope-writes.sh` refuses any changelog outside the docs root too, except one
+in conflict during a base merge. `check-diff-hygiene.sh --scope docs` (part of
+`all`) rejects a real changelog, a `README` below the top folder, or a
+`.md`/`.txt`/`.rst` page in another `docs/` folder that the run adds or
+changes. It runs when a builder finishes, at the PR review (blocking) and
+before the PR is marked ready. Such files merely present get a `WARNING:` line
+each, which never blocks; the review report and PR comment list them. Skipped:
+the top `README`, `AGENTS.md`, `CLAUDE.md`, skill folders, the plans dir,
+third-party code, and files identical to the base. A rejected builder saves the
+text as a note, takes the change out of its lane and lists it under
+`## Docs to move` in its exit report (`- <path> -> <note path>`); that counts
+as delivered. The `documenter` moves it into the docs root and leaves a link.
+
 **Base race quick check.** When the base moves after a passing `review-pr`
 round (`origin/<base>` no longer an ancestor of the parent branch, or
 `finalize` refused), the router invokes the cold `review-race` skill before
@@ -262,7 +278,9 @@ into lanes. Whenever the planner returns, and after every plan review round,
 dae puts every open question to the user as a wizard (one shared "ask the
 user" step), copies each answer verbatim into the run's ask file, and sends
 the path to the planner. A wizard answer returned as skipped is asked again
-in a fresh wizard, never recorded as skipped.
+in a fresh wizard, never recorded as skipped. In a live run the main session
+writes each ask to `<run-dir>/asks/<number>.md`; no subagent may. The plan check
+reads the read-back from the questions file.
 
 The orchestrator keeps one progress page per run (asked, done, open), as an
 artifact page the user can open on a phone, or a `Progress table` section of
@@ -417,7 +435,8 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   `parent-tree-guard.sh` stay byte-identical. A `builder`, `coder` or
   `contract-tester` Write-family call outside a lane worktree is denied, except
   the bound builder's own contract and exit report in the parent's run dir. The
-  per-role path rules are unchanged. `--worktree none` no longer exists, and a
+  per-role path rules are unchanged, except that a lane also refuses a changelog
+  outside the docs root. `--worktree none` no longer exists, and a
   main-checkout `builder` is no longer accepted; the `ship: chat` scratch dir is
   unchanged.
 - The plan gate and the guard-hook warning: the planner puts a big heading plus
@@ -563,11 +582,14 @@ Bash, applying to a **consuming** project, not to `agentic` (except
 - Wired: `workflow-diff-check.sh` (`Stop`, global via `settings.json`;
   self-scoped to a dae run's own parent worktree via the same parent-worktree
   marker walk as its two neighbors below — inert everywhere else, including
-  inside a lane child), `scope-writes.sh`
+  inside a lane child; it takes changed files against the run's `- Base:` line,
+  else the resolved base branch (`origin/` copy first), checks only uncommitted
+  files when neither exists, and runs nothing for a session whose run record is
+  look-only), `scope-writes.sh`
   (`PreToolUse`; per-role write-scope guard — the orchestrator is denied
   everywhere except this run's own gate reports (`*-review.md`/
   `sync-report.md`) under the resolved plans dir, its own run dir's
-  `explore-map-*.md`, and a committee's own `claims-c<n>.md`/`accepted.md`/
+  `explore-map-*.md` and, main session only, `asks/<number>.md`, and a committee's own `claims-c<n>.md`/`accepted.md`/
   `reverify.md`; nothing under the docs root, self-configured from a
   parent-worktree marker — no env var; a builder's allowance to write its own
   lane's contract and exit report is keyed on `agent_type=builder` plus the

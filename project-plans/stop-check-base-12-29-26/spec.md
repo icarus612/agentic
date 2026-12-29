@@ -30,27 +30,27 @@
 
 | ID | Spec | Status |
 |----|------|--------|
-| S1 | `workflow-diff-check.sh` takes its committed-changes list from the run's real base, never a fixed `main`. In a repo that has both `main` and `dev`, with base `dev`, a run branch whose own change is one docs file runs no test and exits `0`, even when `dev` holds failing code that `main` does not. | `open` |
-| S2 | In a marked main checkout on the base branch `dev`, with a clean tree and no unpushed commits, `workflow-diff-check.sh` runs no test and exits `0`. | `open` |
-| S3 | `workflow-diff-check.sh` still exits `2` when a test fails on the run's own code change, committed or not, compared with a `dev` base. | `open` |
-| S4 | A look-only run (map, analyze, prove) is not blocked by failing tests when its session stops: the tests are skipped for that session. | `open` |
-| S5 | `verify-run-scope.sh` does not report `UNCLAIMED` for a changelog the docs step wrote: a changelog anywhere under the docs root passes, and so does a link elsewhere that points to it, including when a real changelog was moved into the docs root and replaced by a link. | `open` |
-| S6 | The rule "every changelog lives in the docs root; anywhere else only a link to it" is written in `doc-format` (always read) and in `document-local`, which also says to move a real changelog found elsewhere into the docs root and leave a link. | `open` |
-| S7 | `verify-run-scope.sh` still reports `UNCLAIMED` and exits `1` for a real changelog outside the docs root that nobody claims, and for any other unclaimed product file. | `open` |
-| S8 | In a live run, the main session can Write and Edit `<run-dir>/asks/<n>.md`; `scope-writes.sh` still refuses that path to every subagent, and still refuses other new paths under the run dir. | `open` |
-| S9 | `review-plan/SKILL.md` says the read-back is in the plan's questions file and names that file before and after approval; it no longer says "the spec's read-back". | `open` |
-| S10 | The saved test-rules item in `unfinished-items.md` says what "older" tests means, in the user's words: "tests from current base branch (we branch off dev not main most of the time)". | `open` |
-| S11 | No role gains a write to a changelog outside the docs root; the documenter is still refused a Write or Edit of a real one there. | `open` |
-| S12 | A project may have several changelogs, for example one per game, each under the docs root in the folder that mirrors its project; the project-wide one stays `<docs root>/changelog`. | `open` |
-| S13 | `scope-writes.sh` refuses a builder and a coder a Write or Edit of any changelog in a lane, in the docs root or outside it, except a changelog git lists as in conflict during a base merge. | `open` |
-| S14 | The agents now working in the game repo or any other monorepo are told: "changelogs live in docs. you may LINK TO THEM, but all changelogs live in docs." | `open` |
+| S1 | `workflow-diff-check.sh` takes its committed-changes list from the run's real base, never a fixed `main`. In a repo that has both `main` and `dev`, with base `dev`, a run branch whose own change is one docs file runs no test and exits `0`, even when `dev` holds failing code that `main` does not. | `met` |
+| S2 | In a marked main checkout on the base branch `dev`, with a clean tree and no unpushed commits, `workflow-diff-check.sh` runs no test and exits `0`. | `met` |
+| S3 | `workflow-diff-check.sh` still exits `2` when a test fails on the run's own code change, committed or not, compared with a `dev` base. | `met` |
+| S4 | A look-only run (map, analyze, prove) is not blocked by failing tests when its session stops: the tests are skipped for that session. | `met` |
+| S5 | `verify-run-scope.sh` does not report `UNCLAIMED` for a changelog the docs step wrote: a changelog anywhere under the docs root passes, and so does a link elsewhere that points to it, including when a real changelog was moved into the docs root and replaced by a link. | `met` |
+| S6 | The rule "every changelog lives in the docs root; anywhere else only a link to it" is written in `doc-format` (always read) and in `document-local`, which also says to move a real changelog found elsewhere into the docs root and leave a link. | `met` |
+| S7 | `verify-run-scope.sh` still reports `UNCLAIMED` and exits `1` for a real changelog outside the docs root that nobody claims, and for any other unclaimed product file. | `met` |
+| S8 | In a live run, the main session can Write and Edit `<run-dir>/asks/<n>.md`; `scope-writes.sh` still refuses that path to every subagent, and still refuses other new paths under the run dir. | `met` |
+| S9 | `review-plan/SKILL.md` says the read-back is in the plan's questions file and names that file before and after approval; it no longer says "the spec's read-back". | `met` |
+| S10 | The saved test-rules item in `unfinished-items.md` says what "older" tests means, in the user's words: "tests from current base branch (we branch off dev not main most of the time)". | `met` |
+| S11 | No role gains a write to a changelog outside the docs root; the documenter is still refused a Write or Edit of a real one there. | `met` |
+| S12 | A project may have several changelogs, for example one per game, each under the docs root in the folder that mirrors its project; the project-wide one stays `<docs root>/changelog`. | `met` |
+| S13 | `scope-writes.sh` refuses a builder and a coder a Write or Edit of any changelog in a lane, in the docs root or outside it, except a changelog git lists as in conflict during a base merge. | `met` |
+| S14 | The agents now working in the game repo or any other monorepo are told: "changelogs live in docs. you may LINK TO THEM, but all changelogs live in docs." | `met` |
 | S15 | The documenter writes its own claim for each changelog update it makes. | `dropped` |
-| S16 | `check-diff-hygiene.sh` rejects (exit `1`, naming the file) a branch that adds or changes a real changelog outside the docs root, whoever wrote it and with whatever tool. A link to the docs copy passes. | `open` |
-| S17 | The same check rejects doc items outside the docs root: a `README` below the repo's top folder, and a written page (`.md`, `.txt`, `.rst`) in a `docs/` folder outside the docs root. Not doc items: the top `README`, `AGENTS.md`, `CLAUDE.md`, skill, rule and agent files, plan files, third-party code. | `open` |
-| S18 | The rejection happens when a builder finishes, as a blocking finding at the PR review, and again before the PR is marked ready. | `open` |
-| S19 | A file that already sits outside the docs root on the base branch is rejected only when the run changes it, not for merely being there. | `open` |
-| S20 | When such files are merely present in the repo, the check prints a warning that lists them and still passes; the PR review report, which the user reads, carries that warning as a note that never blocks. | `open` |
-| S21 | A run that adds or changes such a file can finish: the builder takes the change out of its lane and hands the text over in its exit report, and the documenter puts it in the docs root and leaves a link at the old path, in the same run. No builder gains a write to the docs root. | `open` |
+| S16 | `check-diff-hygiene.sh` rejects (exit `1`, naming the file) a branch that adds or changes a real changelog outside the docs root, whoever wrote it and with whatever tool. A link to the docs copy passes. | `met` |
+| S17 | The same check rejects doc items outside the docs root: a `README` below the repo's top folder, and a written page (`.md`, `.txt`, `.rst`) in a `docs/` folder outside the docs root. Not doc items: the top `README`, `AGENTS.md`, `CLAUDE.md`, skill, rule and agent files, plan files, third-party code. | `met` |
+| S18 | The rejection happens when a builder finishes, as a blocking finding at the PR review, and again before the PR is marked ready. | `met` |
+| S19 | A file that already sits outside the docs root on the base branch is rejected only when the run changes it, not for merely being there. | `met` |
+| S20 | When such files are merely present in the repo, the check prints a warning that lists them and still passes; the PR review report, which the user reads, carries that warning as a note that never blocks. | `met` |
+| S21 | A run that adds or changes such a file can finish: the builder takes the change out of its lane and hands the text over in its exit report, and the documenter puts it in the docs root and leaves a link at the old path, in the same run. No builder gains a write to the docs root. | `met` |
 
 ## Rounds
 
@@ -67,3 +67,4 @@
 | 12-29-26 | S17, S18, S19 settled by the user answers of 12-29-26 (Q7 to Q9), wording unchanged, old status: OPEN, user to pick. S20 added from the typed answer: a but warn when b | S17, S18, S19, S20 open |
 | 12-29-26 | Plan check round 1 (rejected, 3 blocking). S21 added: who moves a rejected file, from the user answer of 12-29-26 (that run must move the file into docs and leave a link). S20 wording unchanged; the plan now lists every file as S20 says | S20, S21 open |
 | 12-29-26 | Plan check round 2 (rejected, 1 blocking). Plan 2.4 and 2.5 amended: a Docs to move note counts as delivered; no spec row changed | S17, S21 open |
+| 12-29-26 | Record pass: built subphases 1.1 to 3.4 recorded; S14 met from the progress log (rule sent to six sessions, three delivered, three queued) | S1 to S14 and S16 to S21 met; S15 dropped |
