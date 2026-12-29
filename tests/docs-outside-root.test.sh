@@ -489,5 +489,5 @@ run_log dev
 local_base main
 expect_base_skip "lane, progress log wins over settings"
 
-echo"$TOTAL_PASS passed, $TOTAL_FAIL failed"
+echo "$TOTAL_PASS passed, $TOTAL_FAIL failed"
 [ "$TOTAL_FAIL" -eq 0 ]

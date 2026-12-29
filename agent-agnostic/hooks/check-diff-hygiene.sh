@@ -43,6 +43,27 @@ root_dir() {
   raw=$(printf '%s' "$raw" | sed -E 's/^\.?\///; s/\/+$//')
   realpath -m -- "$TOP/$raw" 2>/dev/null || printf '%s/%s' "$TOP" "$raw"
 }
+# Same resolution order as run_base in workflow-diff-check.sh.
+run_base() {
+  local log="$TOP/.artifacts/progress-log.md" name="" gcd ref
+  [ -f "$log" ] || { [[ $TOP =~ -l[0-9]+$ ]] && log="${TOP%-l*}/.artifacts/progress-log.md"; }
+  if [ -f "$log" ]; then
+    name=$(awk '/^## /{exit} /^- Base:/{sub(/^- Base:[ \t]*/,""); print; exit}' "$log" 2>/dev/null) || name=""
+    name="${name//\`/}"
+    name="${name#"${name%%[![:space:]]*}"}"
+    name="${name%"${name##*[![:space:]]}"}"
+  fi
+  if [ -z "$name" ]; then
+    gcd=$(git -C "$TOP" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
+    name=$("$hookdir/resolve-config.sh" CLAUDE_BASE_BRANCH --base-branch-default \
+      --root "$(dirname -- "$gcd")" 2>/dev/null) || return 1
+  fi
+  case "$name" in "" | -*) return 1 ;; esac
+  for ref in "origin/$name" "$name"; do
+    git -C "$TOP" rev-parse --verify -q "$ref^{commit}" >/dev/null 2>&1 && { printf '%s\n' "$ref"; return 0; }
+  done
+  return 1
+}
 GHR=()
 [ -n "$GHREPO" ] && GHR=(-R "$GHREPO")
 D=$(mktemp -d)
@@ -105,11 +126,7 @@ else
       TOP=$(git -C "$DIR" rev-parse --show-toplevel 2>/dev/null) || { echo "check-diff-hygiene: not a work tree: $DIR" >&2; exit 2; }
       DOCS=$(root_dir CLAUDE_DOCS_DIR /docs)
       PLANS=$(root_dir CLAUDE_PROJECT_PLANS_DIR /project-plans/)
-      if b=$("$hookdir/resolve-config.sh" CLAUDE_BASE_BRANCH --base-branch-default --root "$TOP" 2>/dev/null); then
-        for ref in "origin/$b" "$b"; do
-          git -C "$TOP" rev-parse --verify -q "$ref^{commit}" >/dev/null 2>&1 && { IBASE="$ref"; break; }
-        done
-      fi
+      IBASE=$(run_base) || IBASE=""
       ;;
   esac
 fi
