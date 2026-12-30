@@ -32,7 +32,7 @@ agentic/
 │       └── skills/
 ├── tests/                     ← plan-lifecycle.sh's fixture test (repo-root, D4)
 ├── .github/                   ← workflows/publish-docs.yml — canonical; docs→Confluence CI (no-op here)
-└── scripts/                   ← publish-docs.yml symlinks → .github/workflows/ (CI templates for consumers)
+└── scripts/                   ← pick-tests.py; publish-docs.yml symlinks → .github/workflows/
 ```
 
 ## `domain:` — the only classifier
@@ -110,3 +110,15 @@ every time, mechanically"* → hook.
 Guides: [`agent-agnostic/AGENTS.md`](agent-agnostic/AGENTS.md) (the dae pipeline,
 the tier model, the workers, and the global layer), [`tool-based/AGENTS.md`](tool-based/AGENTS.md)
 (the tech layers).
+
+## Picking tests
+
+This is this repo's selector for `test-scope`:
+`python3 scripts/pick-tests.py --since <ref>`, or with file paths in place of
+`--since <ref>`.
+
+- It prints test files. Run each printed file with `bash <file>`; for one the
+  shell guard refuses, see `docs/conventions.md` (the sealed runner).
+- Copy each `skipped:` line it prints, as a bullet (`- skipped: ...`), into the
+  run's test record (the exit report's `## Tests` section, or the progress log's
+  `Tests` section).
