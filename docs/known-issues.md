@@ -536,7 +536,7 @@ Plan `type-binding-12-17-26`. A session that resolves a type through `resolve-ty
 - **Building runs can drop their own record.** `resolve-type.sh --end` clears a building record once its worktree exists. If a session forgets, the main checkout stays write-limited for that session until 12 idle hours pass.
 - **A reboot drops every record.** `XDG_RUNTIME_DIR` is cleared, and a missing record fails open to "no record".
 - **Your own edits can be flagged.** If you edit the main checkout yourself during a building run, your new edits are flagged in that session.
-- **The chat scratch marker can stay armed after a crash,** and `workflow-diff-check.sh` arms on it and assumes `main` (audit M1, M2). This plan did not change them.
+- **The chat scratch marker can stay armed after a crash,** and `workflow-diff-check.sh` still arms on it (audit M1). It no longer assumes `main`; it uses the resolved base branch (`stop-check-base-12-29-26`).
 
 **Post-landing checks** (after merge and `sync-install.sh`; none has run yet):
 - In a new session run `/dae --type map` on a small question. Confirm a record appears under `$XDG_RUNTIME_DIR/dae-run/` with the `TYPE=` and `PIPELINE=` lines (proves A5), that `python3 -c` and a Write to the session scratchpad are refused, and that switching with `resolve-type.sh --type feature` refuses a Write to the main checkout without flagging setup's `.gitignore` append.
@@ -555,7 +555,7 @@ Four specs of plan `type-binding-12-17-26` were cut when the user narrowed the a
 - **Middle-file read lock.** Until a session had read the middle file its pipeline names, it could not write, spawn agents or run commands outside a read-only list.
 - **Pending state after a typed `/dae`.** Only reads and `resolve-type.sh` would be allowed until a type resolved.
 - **Crashed chat run release (audit M1).** A chat scratch marker left by a crash should stop restricting the main checkout after the idle limit, and ending a chat run should release it mechanically.
-- **`workflow-diff-check.sh` base (audit M2).** It should stay inert on a chat scratch marker alone and take its base from the run, not a hard-coded `main`.
+- **`workflow-diff-check.sh` on a chat marker (audit M2).** It should stay inert on a chat scratch marker alone. The other half, a base taken from the run instead of a hard-coded `main`, was fixed in `stop-check-base-12-29-26`.
 
 **Status.** No plan. The user said a run sticking to its type was never the ask, and asked for a separate audit of dae after this lands.
 
@@ -601,7 +601,7 @@ Saved from: type-binding-12-17-26 S11
 - **Dead `always_total` lines.** `tests/agent-headers.test.sh:45,65,73` still set and add to `always_total` and print an `ALWAYS total` row. No check reads it since the always-on size checks were deleted. Drop the three lines, or leave them for the checksum-lock piece.
 - **Lane worktree removal still prompts the user.** Removing a lane's child worktree after merge-back still asks for approval. Cause not known.
 - **"Capped" wording.** `agent-agnostic/AGENTS.md:232,243`, `agent-agnostic/skills/dae/SKILL.md:148` and `agent-agnostic/agents/committee.md:55` still say "capped" for the review loops. The round rule (3 rounds, or sooner when the blocking count does not drop) is not named there. Loosely true, not wrong; the docs under `docs/` are already updated.
-- **Open question: ask-file writes.** Does `scope-writes.sh` allow the orchestrator to append a wizard answer to the ask file on every path `dae/SKILL.md:135` names (the build middle file's ask file, the ask-of-record path, `<run-dir>/asks/<n>.md`)? Untested.
+- **Open question: ask-file writes.** `<run-dir>/asks/<n>.md` is allowed for the main session since `stop-check-base-12-29-26`. The other paths `dae/SKILL.md:135` names (the build middle file's ask file, the ask-of-record path) are still untested.
 - **Open question: committee and the four questions.** At rigor med or high, how do committee members' `### Four questions` lines reach the single round that `validate-report.sh --kind plan-review` checks? The committee text did not change.
 - **Open question: progress page.** Publishing, updating and deleting the page (3.3, 4.2) needs the installed change; whether any hook refuses the main session's artifact-tool calls is untested.
 - **Saved-items check: Specs above the ask.** `check-unfinished.sh` stops reading the user's words only at `## Specs`. A spec that puts Specs above the Ask of record would let any decline pass. `spec-format` fixes the order, so this needs a malformed spec.
@@ -609,3 +609,19 @@ Saved from: type-binding-12-17-26 S11
 - **Saved-items check: two untested cases.** No test yet puts a level-3 heading, or quotes a `## Specs` line, inside an ask entry.
 
 **Status.** No plan. The plan's own post-landing checks (in `project-plans/dae-simplify-12-20-26/plan.md`, run after `sync-install.sh`) cover the three open questions; none has run yet.
+
+## `stop-check-base-12-29-26` (stop check, docs in the docs root): what the run leaves open
+
+- **Base lookup exists three times:** `workflow-diff-check.sh`, `dae-run-detect.sh` and `check-diff-hygiene.sh`. Keep them in step, or move one shared function into `dae-run-detect.sh`.
+- **A lane can name its own base.** `check-diff-hygiene.sh` reads a lane worktree's own `.artifacts/progress-log.md` before the parent's. A builder that writes one with the Write tool could skip its exit check. The PR review and the ready guard run from the parent and still reject.
+- **A docs-only failure prints extra advice.** It also prints the attribution and comment rules, which did not fail.
+- **The changelog refusal judges Write and Edit only.** A shell write is caught by the diff scan when the builder finishes, not at write time.
+- **The PR review's doc scan needs a checkout of the reviewed branch.** Without one the round says the scan was not run.
+- **The ready flip from a machine with no checkout does not scan doc files;** that mode checks attribution only.
+- **Marked main checkout, no run worktree:** the write guard lets any writer, subagents included, write under `.artifacts/`, `asks/` too. Older behavior.
+- **This repo's three READMEs outside the docs root** (`agent-agnostic/hooks/`, `scripts/`, `tool-based/confluence/ci/`) now get a warning. The next run that changes one must move it into the docs root and leave a link; for the hooks one, check the link does not break the install.
+- **Stale test labels.** The header and `[RED]`/`[GREEN]` labels in `tests/changelog-in-docs.test.sh` describe the state before the change.
+
+**Source.** `project-plans/stop-check-base-12-29-26/code-review.md` and the lane exit reports.
+
+**Status.** No plan.

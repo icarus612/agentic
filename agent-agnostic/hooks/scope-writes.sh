@@ -234,6 +234,15 @@ case "$role" in
       echo "scope-writes: DENIED — $tool to '$path' is inside a builder's excluded roots (this is the builder write-scope guard). Denied roots: '$plans_root', '$docs_root'. A lane builds product code only; plans/docs changes belong to the planner/orchestrator, not a lane — report the scope gap instead of working around it. Exception: a docs file git lists as in conflict during a base merge may be written by a builder or coder until the merge commit." >&2
       exit 2
     fi
+    base=$(basename -- "$path")
+    if [[ "${base,,}" =~ ^changelog(\.(md|markdown|txt|rst|adoc|asciidoc))?$ ]]; then
+      if { [ "$agent_type" = "builder" ] || [ "$agent_type" = "coder" ]; } \
+         && dae_merge_conflict_path "$marked" "$path"; then
+        exit 0
+      fi
+      echo "scope-writes: DENIED — $tool to '$path' is a changelog outside the docs root (this is the builder write-scope guard). Changelogs live in the docs root, '$docs_root', and only the docs agent writes them — report the scope gap instead of working around it. Exception: a changelog git lists as in conflict during a base merge may be written by a builder or coder until the merge commit." >&2
+      exit 2
+    fi
     exit 0
     ;;
   planner)
@@ -300,6 +309,11 @@ case "$role" in
     if [ "$(dirname -- "$path")" = "$artifacts_root" ] && [[ "$base" == explore-map-*.md ]]; then
       exit 0
     fi
+    # The user's words: main session only.
+    if [ "$role" = "orchestrator" ] && [ -z "$agent_id" ] \
+       && [ "$(dirname -- "$path")" = "$artifacts_root/asks" ] && [[ "$base" =~ ^[0-9]+\.md$ ]]; then
+      exit 0
+    fi
     # (Fix C) Plus a committee's own claims/accepted/reverify files, below.
     committees_root=$(realpath -m -- "$marked/.artifacts/committees" 2>/dev/null || printf '%s/.artifacts/committees' "$marked")
     committees_root="${committees_root%/}"
@@ -311,7 +325,7 @@ case "$role" in
         && { [[ "$base" == *-review.md ]] || [ "$base" = "sync-report.md" ]; }; then
       exit 0
     fi
-    echo "scope-writes: DENIED — $tool to '$path' is outside the orchestrator's allowed write scope (this is the orchestrator write-scope guard). Zero outside this run's own gate reports: '*-review.md' or 'sync-report.md' under '$plans_root'. Use progress-log.sh, plan-lifecycle.sh, or report-verdict.sh for the orchestrator's other artifact mutations instead of a direct write — the plan file's own syllabus is never the orchestrator's to touch, at any stage: that write belongs to the documenter agent at Record, via mark-syllabus.sh.${lane_note:+ Lane-file write refused: $lane_note.}" >&2
+    echo "scope-writes: DENIED — $tool to '$path' is outside the orchestrator's allowed write scope (this is the orchestrator write-scope guard). Zero outside this run's own gate reports: '*-review.md' or 'sync-report.md' under '$plans_root'. The user's words go in '$artifacts_root/asks/<number>.md', main session only. Use progress-log.sh, plan-lifecycle.sh, or report-verdict.sh for the orchestrator's other artifact mutations instead of a direct write — the plan file's own syllabus is never the orchestrator's to touch, at any stage: that write belongs to the documenter agent at Record, via mark-syllabus.sh.${lane_note:+ Lane-file write refused: $lane_note.}" >&2
     exit 2
     ;;
 esac

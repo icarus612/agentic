@@ -37,6 +37,9 @@ has "picks bounded to what the user gets" "a choice the user's words do not fix 
 has "pick with no answer is blocking" "A pick with no such answer makes the line \`yes\`"
 lacks "max_iterations gone" "max_iterations"
 has "round rule pointer" "the Gates section of the \`dae\` skill"
+has "proposal questions file path" "proposals/<plan-id>.questions.md"
+has "questions file wording" "questions file"
+lacks "spec read-back gone" "the spec's read-back"
 
 echo "pass=$PASS fail=$FAIL"
 [ "$FAIL" -eq 0 ]

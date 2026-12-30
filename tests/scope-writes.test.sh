@@ -773,6 +773,31 @@ case_marker() {
 }
 case_marker
 
+case_asks() {
+  local f t tool at
+  fixture asks
+  for tool in Write Edit; do
+    for f in 1.md 12.md; do
+      chk "A1 [$tool]: main session, asks/$f -> allow" a "$PARENT/.artifacts/asks/$f" "" "" "" "$tool"
+    done
+    for f in notes.md sub/1.md 1.txt; do
+      chk "A2 [$tool]: main session, asks/$f -> deny" d "$PARENT/.artifacts/asks/$f" "" "" "" "$tool"
+    done
+
+    t="$PARENT/.artifacts/asks/1.md"
+    chk "A3 [$tool]: agent_id, no agent_type, asks/1.md -> deny" d "$t" "" "$A1" "" "$tool"
+    chk "A3 [$tool]: agent_id, agent_type=general-purpose, asks/1.md -> deny" d "$t" general-purpose "$A1" "" "$tool"
+    for at in builder planner documenter committee; do
+      chk "A4 [$tool]: agent_type=$at, asks/1.md -> deny" d "$t" "$at" "$A1" "" "$tool"
+    done
+  done
+
+  t="$PARENT/.artifacts/asks/notes.md"
+  run_hook "$(mk_payload Write "$t")"
+  expect_deny "A5: main session deny message under the run dir" "$t" "asks/<number>.md"
+}
+case_asks
+
 echo "$TOTAL_PASS passed, $TOTAL_FAIL failed"
 if [ "$TOTAL_FAIL" -eq 0 ]; then
   exit 0

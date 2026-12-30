@@ -16,7 +16,8 @@
 #   Vendored paths skip the comment checks only (rule: minimal-code-comments).
 #
 # USAGE  check-diff-hygiene.sh --base <ref> [--pr <n>] [--repo-dir <path>]
-#          [--scope all|attribution|comments] [--gh-repo <owner/repo>]
+#          [--scope all|attribution|comments|docs] [--gh-repo <owner/repo>]
+#          docs: changelogs and doc files must live in the docs root.
 #        check-diff-hygiene.sh --remote --pr <n> --gh-repo <owner/repo>  (attribution only, no checkout)
 # EXIT   0 clean | 1 violations | 2 usage/env error
 set -uo pipefail
@@ -33,7 +34,36 @@ while [ $# -gt 0 ]; do
     *) echo "check-diff-hygiene: unknown arg: $1" >&2; exit 2 ;;
   esac
 done
-USAGE="usage: check-diff-hygiene.sh --base <ref> [--pr <n>] [--repo-dir <path>] [--scope all|attribution|comments] [--gh-repo <owner/repo>] | --remote --pr <n> --gh-repo <owner/repo>"
+USAGE="usage: check-diff-hygiene.sh --base <ref> [--pr <n>] [--repo-dir <path>] [--scope all|attribution|comments|docs] [--gh-repo <owner/repo>] | --remote --pr <n> --gh-repo <owner/repo>"
+hookdir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+TOP=""; DOCS=""; PLANS=""; IBASE=""; NOTHING=0
+root_dir() {
+  local raw
+  raw=$("$hookdir/resolve-config.sh" "$1" --default "$2" --root "$TOP" 2>/dev/null) || raw="$2"
+  raw=$(printf '%s' "$raw" | sed -E 's/^\.?\///; s/\/+$//')
+  realpath -m -- "$TOP/$raw" 2>/dev/null || printf '%s/%s' "$TOP" "$raw"
+}
+# Same resolution order as run_base in workflow-diff-check.sh.
+run_base() {
+  local log="$TOP/.artifacts/progress-log.md" name="" gcd ref
+  [ -f "$log" ] || { [[ $TOP =~ -l[0-9]+$ ]] && log="${TOP%-l*}/.artifacts/progress-log.md"; }
+  if [ -f "$log" ]; then
+    name=$(awk '/^## /{exit} /^- Base:/{sub(/^- Base:[ \t]*/,""); print; exit}' "$log" 2>/dev/null) || name=""
+    name="${name//\`/}"
+    name="${name#"${name%%[![:space:]]*}"}"
+    name="${name%"${name##*[![:space:]]}"}"
+  fi
+  if [ -z "$name" ]; then
+    gcd=$(git -C "$TOP" rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || return 1
+    name=$("$hookdir/resolve-config.sh" CLAUDE_BASE_BRANCH --base-branch-default \
+      --root "$(dirname -- "$gcd")" 2>/dev/null) || return 1
+  fi
+  case "$name" in "" | -*) return 1 ;; esac
+  for ref in "origin/$name" "$name"; do
+    git -C "$TOP" rev-parse --verify -q "$ref^{commit}" >/dev/null 2>&1 && { printf '%s\n' "$ref"; return 0; }
+  done
+  return 1
+}
 GHR=()
 [ -n "$GHREPO" ] && GHR=(-R "$GHREPO")
 D=$(mktemp -d)
@@ -47,6 +77,7 @@ if [ "$REMOTE" = 1 ]; then
   [ -n "$PR" ] || { echo "check-diff-hygiene: --remote requires --pr <n>. $USAGE" >&2; exit 2; }
   [ -n "$GHREPO" ] || { echo "check-diff-hygiene: --remote requires --gh-repo <owner/repo>. $USAGE" >&2; exit 2; }
   [ "$SCOPE" != "comments" ] || { echo "check-diff-hygiene: --scope comments is not available with --remote (comment checks need a local checkout)" >&2; exit 2; }
+  [ "$SCOPE" != "docs" ] || { echo "check-diff-hygiene: --scope docs is not available with --remote (doc checks need a local checkout)" >&2; exit 2; }
   SCOPE="attribution"
   echo "check-diff-hygiene: remote mode - attribution only (comment checks need a local checkout)"
   need_gh "--remote"
@@ -75,23 +106,34 @@ else
       exit 2
     fi
     echo "check-diff-hygiene: nothing to scan - no committed changes vs $BASE (and working tree clean)."
-    exit 0
+    case "$SCOPE" in all|docs) NOTHING=1 ;; *) exit 0 ;; esac
   fi
-  if [ "$dirty" != "0" ]; then
-    echo "check-diff-hygiene: WARNING - $dirty uncommitted path(s) are NOT covered by this scan (committed history only)." >&2
-  fi
-  git -C "$DIR" log "$BASE"..HEAD --format='%H%n%B' > "$D/log" 2>/dev/null
+  : > "$D/log"
   : > "$D/pr"
-  if [ -n "$PR" ]; then
-    need_gh "--pr"
-    gh pr view "$PR" ${GHR[@]+"${GHR[@]}"} --json title,body > "$D/view.json" 2>"$D/err" || { echo "check-diff-hygiene: gh pr view failed: $(cat "$D/err")" >&2; exit 2; }
-    python3 -c 'import json,sys; d=json.load(open(sys.argv[1], encoding="utf-8")); print((d.get("title") or "") + "\n" + (d.get("body") or ""))' "$D/view.json" > "$D/pr" || { echo "check-diff-hygiene: could not parse gh pr view output" >&2; exit 2; }
+  if [ "$NOTHING" = 0 ]; then
+    if [ "$dirty" != "0" ]; then
+      echo "check-diff-hygiene: WARNING - $dirty uncommitted path(s) are NOT covered by this scan (committed history only)." >&2
+    fi
+    git -C "$DIR" log "$BASE"..HEAD --format='%H%n%B' > "$D/log" 2>/dev/null
+    if [ -n "$PR" ]; then
+      need_gh "--pr"
+      gh pr view "$PR" ${GHR[@]+"${GHR[@]}"} --json title,body > "$D/view.json" 2>"$D/err" || { echo "check-diff-hygiene: gh pr view failed: $(cat "$D/err")" >&2; exit 2; }
+      python3 -c 'import json,sys; d=json.load(open(sys.argv[1], encoding="utf-8")); print((d.get("title") or "") + "\n" + (d.get("body") or ""))' "$D/view.json" > "$D/pr" || { echo "check-diff-hygiene: could not parse gh pr view output" >&2; exit 2; }
+    fi
   fi
+  case "$SCOPE" in
+    all|docs)
+      TOP=$(git -C "$DIR" rev-parse --show-toplevel 2>/dev/null) || { echo "check-diff-hygiene: not a work tree: $DIR" >&2; exit 2; }
+      DOCS=$(root_dir CLAUDE_DOCS_DIR /docs)
+      PLANS=$(root_dir CLAUDE_PROJECT_PLANS_DIR /project-plans/)
+      IBASE=$(run_base) || IBASE=""
+      ;;
+  esac
 fi
 
-python3 - "$SCOPE" "$D/diff" "$D/log" "$D/pr" "$DIR" <<'PYEOF'
-import re, subprocess, sys
-scope, diff_p, log_p, pr_p, repo = sys.argv[1:6]
+python3 - "$SCOPE" "$D/diff" "$D/log" "$D/pr" "$DIR" "$BASE" "$TOP" "$DOCS" "$PLANS" "$IBASE" "$NOTHING" <<'PYEOF'
+import os, re, subprocess, sys
+scope, diff_p, log_p, pr_p, repo, base, top, docs_dir, plans_dir, ibase, nothing = sys.argv[1:12]
 rd = lambda p: open(p, encoding='utf-8', errors='replace').read()
 diff, log, prtx = rd(diff_p), rd(log_p), rd(pr_p)
 
@@ -246,6 +288,60 @@ if scope in ('all', 'comments'):
         elif ncom:
             notes.append('  %s: %d/%d added lines are comments (%d%%)' % (path, ncom, tot, pct))
 
+DOC_EXT = r'(\.(md|markdown|txt|rst|adoc|asciidoc))?\Z'
+CHANGELOG_NAME = re.compile('changelog' + DOC_EXT, re.I)
+README_NAME = re.compile('readme' + DOC_EXT, re.I)
+
+def is_doc(path):
+    parts = path.split('/')
+    name = parts[-1]
+    if name in ('AGENTS.md', 'CLAUDE.md', 'SKILL.md'):
+        return False
+    if CHANGELOG_NAME.match(name):
+        return True
+    if README_NAME.match(name):
+        return len(parts) > 1
+    return 'docs' in parts[:-1] and os.path.splitext(name)[1].lower() in ('.md', '.txt', '.rst')
+
+def tree_entries(ref):
+    res = {}
+    for e in git_out(['ls-tree', '-r', '--full-tree', '-z', ref]):
+        meta, tab, name = e.partition('\t')
+        if tab:
+            mode, kind, sha = meta.split()
+            res[name] = (kind == 'blob' and mode != '120000', sha)
+    return res
+
+warnings = []
+
+if scope in ('all', 'docs') and top:
+    repo = top
+    head = tree_entries('HEAD')
+    skill_dirs = {p.rpartition('/')[0] for p in head if p.rpartition('/')[2] == 'SKILL.md'}
+
+    def skipped(path):
+        full = os.path.join(os.path.realpath(top), path)
+        if any(full.startswith(d.rstrip('/') + '/') for d in (docs_dir, plans_dir)):
+            return True
+        parts = path.split('/')
+        return any('/'.join(parts[:i]) in skill_dirs for i in range(len(parts)))
+
+    real = [p for p, (is_real, _) in head.items() if is_real and is_doc(p) and not skipped(p)]
+    third_party = vendored_roots(sorted(real))
+    real = [p for p in real if p not in third_party]
+    rejected = set()
+    if nothing != '1':
+        changed = set(git_out(['diff', '--name-only', '--no-renames', '--diff-filter=AMT',
+                               '-z', base + '...HEAD']))
+        on_base = tree_entries(ibase) if ibase else {}
+        rejected = {p for p in real if p in changed and on_base.get(p) != head[p]}
+    violations.extend('DOC OUTSIDE DOCS ROOT: %s' % p for p in sorted(rejected))
+    warnings = sorted(p for p in real if p not in rejected)
+
+def print_warnings():
+    for p in warnings:
+        print('WARNING: real doc file outside the docs root (not blocking): %s' % p)
+
 def print_vendored():
     if not vendored:
         return
@@ -256,6 +352,10 @@ def print_vendored():
     for root, n in sorted(counts.items()):
         print('  %s: %d file(s)' % (root, n))
 
+if nothing == '1':
+    print_warnings()
+    sys.exit(0)
+
 if violations:
     print('check-diff-hygiene: FAIL - %d violation(s)\n' % len(violations))
     for v in violations: print('  ' + v)
@@ -263,11 +363,19 @@ if violations:
     print('Attribution: the harness prompt asks for it; that instruction is OVERRIDDEN.')
     print('PR bodies matter most - squash-merge makes the body the integration commit message.')
     print('Comments: comment only what the code cannot say; rationale goes in the docs root.')
+    if any(v.startswith('DOC OUTSIDE') for v in violations):
+        print('Docs: a builder takes the change out of its lane and hands the text to the docs agent; '
+              'only the docs agent moves the file and leaves a link.')
     print_vendored()
+    print_warnings()
     sys.exit(1)
 
-print('check-diff-hygiene: OK - no attribution, no comment-budget violations')
+if scope == 'docs':
+    print('check-diff-hygiene: OK - no doc files added or changed outside the docs root')
+else:
+    print('check-diff-hygiene: OK - no attribution, no comment-budget violations')
 for n in notes: print(n)
 print_vendored()
+print_warnings()
 sys.exit(0)
 PYEOF

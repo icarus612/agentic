@@ -147,7 +147,7 @@ walk as its neighbors below — inert everywhere else, including inside a lane c
 check per lane instead), `scope-writes.sh` (`PreToolUse` on `Write|Edit|MultiEdit|NotebookEdit`;
 per-role write-scope guard — the orchestrator is denied everywhere except
 this run's own gate reports (`*-review.md`/`sync-report.md`) under the
-plans root, its own run dir's `explore-map-*.md`, and a committee's own
+plans root, its own run dir's `explore-map-*.md`, `asks/<n>.md` (main session only), and a committee's own
 `claims-c<n>.md`/`accepted.md`/`reverify.md`; nothing under the docs root
 at all — self-configured from a parent-worktree marker —
 `.artifacts/progress-log.md` — with no env var), `parent-tree-guard.sh`
