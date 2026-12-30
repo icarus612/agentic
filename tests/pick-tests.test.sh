@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Contract test: scripts/pick-tests.py and the AGENTS.md section that names it.
+# shellcheck disable=SC2016
 
 set -uo pipefail
 
@@ -81,7 +81,6 @@ no_skips() { [ "$RC" -eq 0 ] && ! grep -q '^skipped:' "$SCRATCH/err"; }
 plain() { echo "skipped: $1 -> no test names this file"; }
 wide() { echo "skipped: $1 -> no test names this file; $2 folder-wide tests picked"; }
 
-# 1: by name, sorted, each once
 mkrepo byname
 files data/alpha.conf data/beta.conf
 mk b-two 'cat data/alpha.conf'
@@ -108,7 +107,6 @@ check "CLI: a symlink argument is not followed" out_is d-link
 run data/nobody.txt
 check "CLI: exit 0 and empty stdout when nothing is picked" out_is
 
-# 2: tests are read, never run
 mkrepo norun
 files data/alpha.conf
 MARK="$SCRATCH/norun-marker"
@@ -117,7 +115,6 @@ run data/alpha.conf
 check "2: the marker test is picked" out_is marker
 check "2: the marker test was not run" test ! -e "$MARK"
 
-# 3: whole-word boundaries
 mkrepo words
 files lib/foo.sh
 mk hit 'bash lib/foo.sh'
@@ -136,7 +133,6 @@ mk in-comment '# reads alpha.conf'
 run data/alpha.conf
 check "A: a name in a comment counts" out_is in-comment
 
-# Reading a test: expansion
 mkrepo expand
 files data/alpha.conf
 mk e-plain 'N=alpha' 'cat "$N.conf"'
@@ -154,7 +150,6 @@ mk selfref 'P="$P:x"' 'A="$B"' 'B="$A"' 'echo "$P $A $B"' 'cat data/alpha.conf'
 run data/alpha.conf
 check "read: self-referring values terminate" out_is selfref
 
-# 4: common names need the parent folder
 mkrepo skillmd
 files skills/a/SKILL.md skills/b/SKILL.md
 mk a-direct 'cat a/SKILL.md'
@@ -201,7 +196,6 @@ for name in SKILL.md AGENTS.md README.md; do
   check "A: top-level $name matches only \$REPO_ROOT/ or \$ROOT/" out_is r-repo-root r-root
 done
 
-# 5: a changed test
 mkrepo self
 mk z-self 'true'
 mk caller 'bash tests/z-self.test.sh'
@@ -226,7 +220,6 @@ printf 'cat data/alpha.conf\n' >"$R/tests/helper.sh"
 run data/alpha.conf
 check "tests: only tests/*.test.sh directly in tests/" out_is top
 
-# 6: by folder
 crepo() {
   mkrepo "$1"
   shift
@@ -314,7 +307,6 @@ run tests/fixtures/q.txt
 check "C: tests/ is not a covering folder" out_is
 check "C: tests/ fixture reported as unnamed" err_has "$(plain tests/fixtures/q.txt)"
 
-# 7: the script's own test
 own_lines=('cat lib/lonely.md' 'find "$REPO_ROOT/lib"' 'python3 scripts/pick-tests.py' 'cat "$REPO_ROOT/AGENTS.md"')
 
 mkrepo own
@@ -338,7 +330,6 @@ mk not-own "${own_lines[@]}"
 run lib/lonely.md
 check "7 control: the same text in another test does pick" out_is not-own
 
-# 8: skipped lines
 mkrepo skipped
 files lib/a.md other/none.txt data/alpha.conf
 mk named 'cat data/alpha.conf'
@@ -352,7 +343,6 @@ check "8: no skipped line for the named file" no_skip_for data/alpha.conf
 run "$R/other/none.txt"
 check "8: skipped path is relative to the repo root" err_has "$(plain other/none.txt)"
 
-# 9: docs and plans
 mkrepo docs
 files docs/guide.md project-plans/p/plan.md data/alpha.conf
 mk names-docs 'cat docs/guide.md project-plans/p/plan.md' 'find "$REPO_ROOT/docs"'
@@ -367,7 +357,6 @@ check "9: other files still picked beside docs" out_is named
 run data/alpha.conf
 check "9: no docs line without docs files" no_skips
 
-# 10: --since
 mkrepo since
 files data/kept.txt data/dirty.txt data/oldname.txt data/gone.txt data/stagedold.txt \
   data/onbase.txt data/still.txt
@@ -399,7 +388,6 @@ check "10: same list from inside another repo" out_is "${since[@]}"
 run_in "$R/data" "$R/scripts/pick-tests.py" --since main
 check "10: same list from a subfolder" out_is "${since[@]}"
 
-# 11: exit 2
 refuses() {
   local label="$1"
   shift
@@ -418,7 +406,6 @@ refuses "unknown ref" --since no-such-ref
 refuses "absolute path outside the repo" "$SCRATCH/elsewhere/a.txt"
 refuses "relative path outside the repo" ../outside.txt
 
-# 12: this repo
 row() {
   local file="$1" kind="$2" n
   shift 2
@@ -446,11 +433,9 @@ row agent-agnostic/skills/dae/SKILL.md named \
   dae-asking dae-spec-wiring push-pr-confirmation push-pr-gate-refusal review-gates-spec \
   test-scope-wiring agy-port caveman-vendored neutral-wording
 
-# 13
 real docs/changelog
 check "13: docs/changelog picks no test" out_is
 
-# 1.2
 has_text() { grep -Fq -e "$1" "$REPO_ROOT/AGENTS.md"; }
 RC=0
 : >"$SCRATCH/out"

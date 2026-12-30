@@ -30,7 +30,7 @@ def fail(message):
 
 
 def git(*args):
-    return subprocess.run(["git", "-C", ROOT, *args], capture_output=True)
+    return subprocess.run(["git", "-C", ROOT, *args], capture_output=True, check=False)
 
 
 def git_paths(*args):
@@ -53,7 +53,9 @@ def changed_since(ref):
 def repo_path(given):
     path = os.path.normpath(os.path.join(ROOT, given))
     if not path.startswith(ROOT + os.sep):
-        path = os.path.join(os.path.realpath(os.path.dirname(path)), os.path.basename(path))
+        path = os.path.join(
+            os.path.realpath(os.path.dirname(path)), os.path.basename(path)
+        )
     if not given or not path.startswith(ROOT + os.sep):
         fail(f"not a file inside the repo: {given!r}")
     return os.path.relpath(path, ROOT)
@@ -88,7 +90,9 @@ def folder_paths(lines, top_dirs):
 class Test:
     def __init__(self, path, top_dirs):
         self.path = path
-        with open(os.path.join(ROOT, path), encoding="utf-8", errors="replace") as handle:
+        with open(
+            os.path.join(ROOT, path), encoding="utf-8", errors="replace"
+        ) as handle:
             self.plain = handle.read()
         variables = {}
         expanded = []
@@ -101,7 +105,11 @@ class Test:
                 variables[name] = expand(re.sub("[\"']", "", value), variables)
             filled = expand(line, variables)
             expanded.append(filled)
-            if not (assignment or line.lstrip().startswith("#") or re.search(r"\bmkdir\b", line)):
+            if not (
+                assignment
+                or line.lstrip().startswith("#")
+                or re.search(r"\bmkdir\b", line)
+            ):
                 commands.append(filled)
         self.expanded = "\n".join(expanded)
         self.folders = folder_paths(commands, top_dirs)
@@ -156,7 +164,9 @@ def pick(changed_files):
             docs += 1
             continue
         searched = [
-            test for test in tests if test.path != SELF_TEST or changed in SELF_TEST_FILES
+            test
+            for test in tests
+            if test.path != SELF_TEST or changed in SELF_TEST_FILES
         ]
         named = {test.path for test in searched if test.names(changed)}
         if changed in test_paths:
@@ -181,8 +191,12 @@ def main():
         prog="pick-tests",
         description="Print the tests a set of changed files reaches.",
     )
-    parser.add_argument("--since", metavar="ref", help="files changed since the merge-base with ref")
-    parser.add_argument("files", nargs="*", help="changed files, relative to the repo root")
+    parser.add_argument(
+        "--since", metavar="ref", help="files changed since the merge-base with ref"
+    )
+    parser.add_argument(
+        "files", nargs="*", help="changed files, relative to the repo root"
+    )
     args = parser.parse_args()
     if (args.since is None) == (not args.files):
         parser.error("give either --since <ref> or file paths")
