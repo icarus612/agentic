@@ -266,6 +266,13 @@ should_skip_test_requirement() {
     return 1
 }
 
+in_session_tmp() {
+    local root="${TMPDIR:-/tmp}/claude-$(id -u)" path
+    root=$(realpath -m -- "$root" 2>/dev/null || printf '%s' "$root")
+    path=$(realpath -m -- "$1" 2>/dev/null || printf '%s' "$1")
+    [[ "$path" == "$root"/* ]]
+}
+
 # ============================================================================
 # TEST OUTPUT FORMATTING
 # ============================================================================
@@ -428,7 +435,7 @@ run_go_tests() {
     
     # Check if we should require tests (only for specific files, not package paths)
     local require_tests=false
-    if [[ "$is_package_path" == "false" ]] && ! should_skip_test_requirement "$target"; then
+    if [[ "$is_package_path" == "false" ]] && ! should_skip_test_requirement "$target" && ! in_session_tmp "$target"; then
         require_tests=true
     fi
     
@@ -580,7 +587,7 @@ run_python_tests() {
     if [[ "$base" =~ ^(__init__|__main__|setup|setup.py|conf|config|settings)$ ]]; then
         require_tests=false
     fi
-    if [[ "$dir" =~ /(migrations|scripts|docs|examples)(/|$) ]]; then
+    if [[ "$dir" =~ /(migrations|scripts|docs|examples)(/|$) ]] || in_session_tmp "$file"; then
         require_tests=false
     fi
     
@@ -790,7 +797,7 @@ run_javascript_tests() {
         require_tests=false
     fi
     # Skip declaration files
-    if [[ "$file" =~ \.d\.ts$ ]]; then
+    if [[ "$file" =~ \.d\.ts$ ]] || in_session_tmp "$file"; then
         require_tests=false
     fi
 
