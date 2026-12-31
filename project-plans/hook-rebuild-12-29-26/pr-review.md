@@ -140,3 +140,82 @@ skipped: full suite -> test-scope: affected-only
 - None bars the verdict.
 - S23 asks that a guard that times out refuses the call. Nobody checked whether Claude Code allows that. The planner of that PR should check first.
 - Whether `~/.claude/hooks/remove-lane.py <path>` runs with no prompt can only be seen after the install.
+
+## Round 3 — 12-30-26
+
+```
+verdict: tentative
+next: proceed
+blocking: 0
+non-blocking: 11
+base: 1f5283757846d96ddb31922c7ef370d8123ff469
+head: 3e58cbb9b7a16878f9f17d2f8c1d28cd46b3a740
+```
+
+Reviewed: the whole branch diff against `main` (36 files), with the reading effort on `d5dfdc3..3e58cbb`: four files in `docs/`, the closed-shell proposal pair and the round 2 report. Three new members, all three reported. Severity profile: none.
+
+Round 2 findings: 1 to 11 are fixed as asked. Four of the fixes or older lines still say something untrue (first four findings). 12 waits for finalize.
+
+No finding blocks. None touches code, tests, guards or settings, no ask is lost, and every wrong sentence is in a limits list or a proposal that gets planned again. The first one also stands beside a sentence that names one of the writes it leaves out.
+
+### Findings: false statements
+
+- [non-blocking] `docs/known-issues.md:667`: "Two writes to the progress log are not seen" is too few. The guard looks at redirects, `tee`, `cp`/`mv`/`install`/`ln`/`rsync`, `sed -i`, `perl -i`, `truncate` and `dd` (`lane-artifact-shell-guard.sh:520-575`). `sort -o <log>`, `curl -o <log>` and `git diff --output=<log>` never reach a check. For the same reason "After that `cd`, a write to `progress-log.md` is refused" holds only for the forms the guard looks at. The two named forms themselves are right. Fix: "Among the writes to the progress log that are not seen:" and "a redirect to `progress-log.md` is refused".
+- [non-blocking] `closed-shell-12-30-26.md:63`: "nobody has checked whether Claude Code lets a guard that timed out refuse the call." It was checked in Claude Code's docs on 11-05-26: a timed-out guard lets the call through unless its entry sets `onFailure: "block"` (`completed/hook-timeouts-and-if-scoping-11-05-26.md:46-47`). `agent-specific/claude/settings.json:171` sets it on the look-only guard, and `docs/known-issues.md:234` lists it as the open option for the others. The mistake comes from this report's round 2 open question. Fix: name `onFailure: "block"`, and say no live timeout test is on record.
+- [non-blocking] `closed-shell-12-30-26.md:179`: the plan reviewer did not suggest a match "by its exact path". The words were "a path that ends in `tests/confirm-record.test.sh`" (`plan-review.md:184,202`). "The recorder's test" also points at no file, now that two are named. Fix: quote the reviewer and say that file does not exist.
+- [non-blocking] `closed-shell-12-30-26.spec.md:106`: "so no ask is held only by a bullet" is still untrue. Two user answers have no row: a sneaky command becomes a permanent test (`closed-shell-12-30-26.md:79`, 12-27-26), and test files are found by common name patterns that cover the user's stacks (`:153`, 12-21-26). Both are saved, in the bullets and in the Ask of record. Round 2 finding 6 named two others and missed these. Fix: add two rows.
+
+### Findings: wording only
+
+- [non-blocking] `closed-shell-12-30-26.spec.md:99` (S25) leaves out "a missing script never stops a run", part of the option the user picked (`:41`). It can be tested, and no row holds it. Fix: add it to S25.
+- [non-blocking] `closed-shell-12-30-26.spec.md:91` (S17): "No other hook counts toward the three and five" is not in old S38. Read literally, the new guards that replace the family would not count. Fix: "Only these hooks and what replaces them count."
+- [non-blocking] `closed-shell-12-30-26.md:57`: "today the user's yes/no list decides that (S8)" is not the whole story. S11 already deletes the guards that read command text and S6 replaces `scope-writes.sh`, as `:67` says.
+- [non-blocking] `closed-shell-12-30-26.md:57`: the rest of old S38 is not only in S11. "Each rule is a table line rather than nested code" is there too, and S20 carries it.
+- [non-blocking] `docs/antigravity-port.md:48`: "needs the runner for this reason:" can be read as the reason just before it. `docs/architecture.md:198-199` says it clearly with "because".
+- [non-blocking] `docs/changelog:13` lists the docs this PR changed but not the root `README.md`, which loses the `allow-workflow-cleanup.sh` setup part.
+
+### Finding for finalize
+
+- [non-blocking] The PR 36 body still ends "The draft holds only the plan for now." That is no longer true. Finalize rewrites it.
+
+### The closed-shell rows S13 to S25
+
+- S14 and S19 are old S23 and S45 word for word. S22 has both lost phrases back.
+- S13, S15, S16, S18, S20, S21 and S23 keep the meaning of their sources.
+- S24 matches the user's two answers of 12-27-26. S25 and S17: see the findings.
+- The user quotes and the old values in the Rounds rows are word for word. Every row is linked to at least one step, and the warning block names the launch guard.
+
+### Verified
+
+- `d5dfdc3..3e58cbb` changes no code, test, hook or settings file. What rounds 1 and 2 verified about them stands.
+- Specs: S1 to S4 and S10 `met`, the other 15 `dropped` and saved.
+- `verify-run-scope.sh`: `OK: all 36 changed files claimed by 2 exit report(s) or harness-owned`.
+- `check-diff-hygiene: OK - no attribution, no comment-budget violations`. Docs scope: `OK - no doc files added or changed outside the docs root`.
+
+### Tests
+
+Cited: `ran:` @ 6f4a286 (22 files), @ c11aa37 (8 files) and @ 474246e (3 files, round 1), all pass and all ancestors of the head. The changes since reach no test: they are in `docs/` and `project-plans/`, and tests use made-up copies of those files. This rests on searches, not on reading all 110 files.
+
+skipped: all test files -> d5dfdc3..3e58cbb changes only docs/ and project-plans/, which no test reads
+skipped: full suite -> test-scope: affected-only
+
+### Doc files outside the docs root
+
+- agent-agnostic/hooks/README.md (older, not touched here)
+- scripts/README.md (older, not touched here)
+- tool-based/confluence/ci/README.md (older, not touched here)
+
+### Unfinished items
+
+`check-unfinished.sh`: `OK: 15 dropped, 15 saved, 0 declined`
+
+- S5 to S9 and S12 to S18: `project-plans/proposals/closed-shell-12-30-26.md`
+- S11: `project-plans/proposals/rule-file-lock-12-30-26.md`
+- S19, S20 and the user's question about them: `project-plans/proposals/version-tied-approval-12-30-26.md`
+- Questions to the user are hard to read, and two open questions on the PR review and the auditor: `project-plans/proposals/unfinished-items.md`
+
+### Open questions
+
+- None bars the verdict.
+- Whether `onFailure: "block"` really stops a call on this machine when a guard times out rests on Claude Code's docs. No live test was found.
+- Whether `~/.claude/hooks/remove-lane.py <path>` runs with no prompt can only be seen after the install.
