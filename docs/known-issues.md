@@ -619,9 +619,50 @@ Saved from: type-binding-12-17-26 S11
 - **The PR review's doc scan needs a checkout of the reviewed branch.** Without one the round says the scan was not run.
 - **The ready flip from a machine with no checkout does not scan doc files;** that mode checks attribution only.
 - **Marked main checkout, no run worktree:** the write guard lets any writer, subagents included, write under `.artifacts/`, `asks/` too. Older behavior.
-- **This repo's three READMEs outside the docs root** (`agent-agnostic/hooks/`, `scripts/`, `tool-based/confluence/ci/`) now get a warning. The next run that changes one must move it into the docs root and leave a link; for the hooks one, check the link does not break the install.
+- **This repo's two READMEs outside the docs root** (`agent-agnostic/hooks/`, `tool-based/confluence/ci/`) now get a warning. The next run that changes one must move it into the docs root and leave a link; for the hooks one, check the link does not break the install.
 - **Stale test labels.** The header and `[RED]`/`[GREEN]` labels in `tests/changelog-in-docs.test.sh` describe the state before the change.
 
 **Source.** `project-plans/stop-check-base-12-29-26/code-review.md` and the lane exit reports.
+
+**Status.** No plan.
+
+## `pipeline.md` calls unchanged doc files "skipped"
+
+**Limitation.** The paragraph "Changelogs and doc files live in the docs root" in `pipeline.md` lists files identical to the base as "Skipped". They are not rejected, but each still gets a `WARNING:` line.
+
+**Source.** `pipeline.md`; `agent-agnostic/hooks/check-diff-hygiene.sh` (the `rejected` and `warnings` lists).
+
+**Status.** No plan. A leftover of PR 35; the sentence is not changed. Saved from: test-picker-12-30-26 S6
+
+## `lane-artifact-shell-guard.sh` refused a harmless `check-diff-hygiene.sh` command
+
+**Limitation.** The guard refused `bash <path>/check-diff-hygiene.sh ...`, because it reads the script's text and finds the progress log named there. In the same run (`stop-check-base-12-29-26`) it also refused a reviewer's scan command and a documenter heredoc. This comes from that run's report and was not reproduced in `test-picker-12-30-26`.
+
+**Source.** `agent-agnostic/hooks/lane-artifact-shell-guard.sh`; `agent-agnostic/hooks/check-diff-hygiene.sh`.
+
+**Status.** No plan. A leftover of PR 35. Saved from: test-picker-12-30-26 S6
+
+## `scripts/pick-tests.py`: what it misses and what it picks too often
+
+Missed:
+
+- A test that goes to the repo's top and takes everything, so no folder is written down for that step. `tests/caveman-vendored.test.sh` and `tests/ask-via-wizard-rule.test.sh` copy the whole repo and run the full install sync on the copy. They are picked only when their names or folders match.
+- A file name put together in a way the script cannot fill in, such as the output of a command, when no folder is written either.
+- A script used only by another script. If `a.sh` calls `b.sh`, a test of `a.sh` is not picked for a change to `b.sh` unless it names `b.sh` or its folder.
+- A folder used on a line that also holds the word `mkdir`. The folder rule ignores the whole line.
+
+Picked too often:
+
+- A test that only uses a file's name or folder in a made-up example or as search text. The file then counts as named, so it gets no `skipped:` line.
+- A `mkdir` command continued with a backslash: only its first line is ignored, so a test can be picked for folders it only creates.
+- Naming is a loose match on purpose, so a large change can still pick many tests.
+
+Also:
+
+- No CI job runs the tests, so nothing else catches a missed one.
+- `tests/pick-tests.test.sh` checks picks against real file and test names. A rename or removal of one breaks it, and the script does not pick it for that change. Whoever renames one updates the test.
+- The `skipped:` lines live in the run's exit report and progress log, which are removed with the run after the merge.
+
+**Source.** `scripts/pick-tests.py`; `project-plans/test-picker-12-30-26/plan.md` (Risks) and `code-review.md`.
 
 **Status.** No plan.

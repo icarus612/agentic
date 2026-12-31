@@ -2,10 +2,10 @@
 
 ## Phase syllabus
 - [ ] Phase 1: The script
-  - [ ] 1.1: Write `scripts/pick-tests.py` and its test
-  - [ ] 1.2: Name it in `AGENTS.md`                          (after: 1.1)
+  - [x] 1.1: Write `scripts/pick-tests.py` and its test
+  - [x] 1.2: Name it in `AGENTS.md`                          (after: 1.1)
 - [ ] Phase 2: Record
-  - [ ] 2.1: Save the leftovers and the auditor item         (after: 1.2)
+  - [x] 2.1: Save the leftovers and the auditor item         (after: 1.2)
 
 ## Goal & scope
 

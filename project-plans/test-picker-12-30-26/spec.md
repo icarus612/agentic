@@ -24,18 +24,20 @@
 
 **12-30-26 — wizard answer, the plan gate** (approve / rework / disapprove; the question listed the three steps, the plan check result, and that this repo has no CI that runs the tests): "approve"
 
+**12-30-26 — wizard answer** — open the draft pull request for the test picker (approve / not now): "Approve"
+
 ## Specs
 
 | ID | Spec | Status |
 |----|------|--------|
-| S1 | Given changed files, the script prints the path of each `tests/*.test.sh` that names any of them, one per line, each once, and runs none of them. A changed test file is printed too. | `open` |
-| S2 | The script also prints each test that scans a changed file's whole folder without naming the file. It works this out from the test files themselves. | `open` |
-| S3 | For each changed file that no test names, outside docs and plans, the script prints a line `skipped: <path> -> <reason>`, prints the tests found for the other files as usual, asks nothing and exits `0`. The line is printed even when folder-wide tests were picked for that file. | `open` |
-| S4 | Changed files under `docs/` and `project-plans/` pick no tests, and the script says so. A docs-only change prints no test. | `open` |
-| S5 | The repo's `AGENTS.md` names the script as the command that picks this repo's tests, and says to copy its `skipped:` lines into the run's test record. | `open` |
-| S6 | Both PR 35 leftovers are written in `docs/known-issues.md`, and neither is fixed: the wrong sentence in `docs/pipeline.md`, and the guard that refuses a harmless `check-diff-hygiene.sh` command. | `open` |
-| S7 | `unfinished-items.md` has a line for the auditor piece: it collects the "no test names this file" records, so the auditor or the user can decide whether tests should be made. | `open` |
-| S8 | It ships as one PR that holds only this work, with nothing of the session status page. | `open` |
+| S1 | Given changed files, the script prints the path of each `tests/*.test.sh` that names any of them, one per line, each once, and runs none of them. A changed test file is printed too. | `met` |
+| S2 | The script also prints each test that scans a changed file's whole folder without naming the file. It works this out from the test files themselves. | `met` |
+| S3 | For each changed file that no test names, outside docs and plans, the script prints a line `skipped: <path> -> <reason>`, prints the tests found for the other files as usual, asks nothing and exits `0`. The line is printed even when folder-wide tests were picked for that file. | `met` |
+| S4 | Changed files under `docs/` and `project-plans/` pick no tests, and the script says so. A docs-only change prints no test. | `met` |
+| S5 | The repo's `AGENTS.md` names the script as the command that picks this repo's tests, and says to copy its `skipped:` lines into the run's test record. | `met` |
+| S6 | Both PR 35 leftovers are written in `docs/known-issues.md`, and neither is fixed: the wrong sentence in `docs/pipeline.md`, and the guard that refuses a harmless `check-diff-hygiene.sh` command. | `met` |
+| S7 | `unfinished-items.md` has a line for the auditor piece: it collects the "no test names this file" records, so the auditor or the user can decide whether tests should be made. | `met` |
+| S8 | It ships as one PR that holds only this work, with nothing of the session status page. | `met` |
 
 ## Rounds
 
@@ -44,3 +46,4 @@
 | 12-30-26 | S1 to S8 written after the user confirmed the read-back and answered Q1 to Q3 | S1 to S8 open |
 | 12-30-26 | Plan check round 1 (rejected, 2 blocking). Plan 1.1 rules A and C rewritten: variables are filled in before names are matched, and a test that uses a folder covers the files in it. No spec row changed | S1, S2 open |
 | 12-30-26 | Plan check round 2 (rejected, 1 blocking). Plan 1.1 amended: the script's own test does not count as naming a file, except for the script and `AGENTS.md`. No spec row changed | S3, S7 open |
+| 12-30-26 | Record pass, PR 37: subphases 1.1, 1.2 and 2.1 done; code review round 1 tentative, proceed | S1 to S8 met |

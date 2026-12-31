@@ -1,5 +1,16 @@
 # Changelog
 
+## 12-30-26
+
+Plan `test-picker-12-30-26` (PR 37). Subphases 1.1, 1.2 and 2.1 shipped. Code review round 1 was tentative, proceed, with no blocking finding.
+
+- New `scripts/pick-tests.py`: prints the `tests/*.test.sh` files a change reaches, by file name, by the test file itself, and by the folders a test uses. It runs no test.
+- A changed file that no test names prints a `skipped:` line. Changes under `docs/` and `project-plans/` pick no tests.
+- `AGENTS.md` names the script as this repo's `test-scope` selector and says to copy its `skipped:` lines into the run's test record.
+- Tests: new `tests/pick-tests.test.sh`, 148 passed and 0 failed at `5094836`.
+- Saved, not fixed: the two PR 35 leftovers and the script's limits (`docs/known-issues.md`), and the auditor's use of the `skipped:` lines (`project-plans/proposals/unfinished-items.md`).
+- Docs: `docs/architecture.md`, `docs/known-issues.md`; `scripts/README.md` moved to `docs/scripts/README.md` with a link left in its place.
+
 ## 12-29-26
 
 Plan `stop-check-base-12-29-26` (bug fix). All twelve subphases shipped; specs S1 to S14 and S16 to S21 are met, S15 was declined. Code review rounds 1 and 2 were tentative, proceed; the two main round 1 findings were fixed.
