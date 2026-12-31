@@ -88,13 +88,15 @@ Copied word for word from the spec of `hook-rebuild-12-29-26`. Only the entries 
 | S14 | A run with no plan can merge a moved base into its branch: a base-sync lane may launch without a plan approval, and it may write only files the merge left in conflict. | `open` |
 | S15 | An analyze run can copy or delete files inside its own report folder, through a listed script, and nowhere else. | `open` |
 | S16 | Look-only runs can still measure without writing, through listed scripts: time a command that changes nothing, find files by name, show folder sizes, join files side by side, and pick lines or columns out of a file. | `open` |
-| S17 | Fewer hooks: the Claude settings wire at most 26 hook entries, and the hooks that limit what an agent may touch are at most three entries and five files. | `open` |
+| S17 | Fewer hooks: the Claude settings wire at most 26 hook entries. The old write-limit family, eleven entries and ten files (`scope-writes.sh`, `look-only-shell-guard.sh`, `lane-artifact-shell-guard.sh`, `parent-tree-guard.sh`, `builder-launch-guard.sh`, `dae-run-record.sh`, `lane-bind-on-launch.sh`, `confirm-record.sh`, `lane-bind.sh`, `plan-gate-warning.sh`), shrinks to at most three entries and five guard files. No other hook counts toward the three and five. | `OPEN, user to pick` |
 | S18 | The read limits hold for Read, Grep and Glob, and a Grep of a folder that holds a blocked file is refused. Only coders and testers pay for the read check. | `open` |
 | S19 | A builder launch is refused unless its prompt names `lane-id:` and the run's own `run-dir:`. | `open` |
 | S20 | A new protection is one new line in an agent's list, with no change to guard code. No allow or block list is written inside guard code. | `open` |
 | S21 | An agent's write list can hold allowed places, blocked places, or both. An agent with no write list can write nothing. | `open` |
-| S22 | A written checklist lists every protection the current Claude guards give, taken from their code and tests. Each one has a test that passes on what replaces it, and every changed test is listed with its reason. | `open` |
+| S22 | A written checklist lists every protection the current Claude guards give, taken from their code and tests. Each one has a new test that passes on what replaces it, and the rest of the existing suite passes. Every changed test is listed with its reason. | `open` |
 | S23 | If a guard that runs before a tool call crashes or times out, the call is refused. The only way back in is starting Claude with `DAE_GUARD_OFF=1`, which no agent can set for its own session. | `open` |
+| S24 | One script runs a project's named test, build or install step, read from the project's own instruction file. For tests it runs only what the changed files reach: each tech names its own "affected only" command, and a project adds its own only where it differs. If neither exists it stops and asks, and never falls back to everything. | `open` |
+| S25 | A task that needs a script that does not exist yet lists it in its plan. The user's plan approval covers it, it is built first in that run, and agents may use it in the same run. | `open` |
 
 ## Rounds
 
@@ -102,3 +104,6 @@ Copied word for word from the spec of `hook-rebuild-12-29-26`. Only the entries 
 |------|--------|--------|
 | 12-30-26 | Saved from hook-rebuild-12-29-26, wording unchanged: S1 to S5 are its S5 to S9, S6 to S12 are its S12 to S18. | saved, not planned |
 | 12-30-26 | S13 to S23 added, so no ask is held only by a bullet. S13 is the run part of each agent's own file (user 12-29-26: "In each agent's own file (Recommended)"). S14 to S23 come from rows of `dae-simplify-12-20-26`, reworded without the dropped sandbox and table; the plan's Goal & scope maps each one. | PR review round 1, non-blocking |
+| 12-30-26 | S17 changed, status `open` to `OPEN, user to pick`: the user never picked the numbers. Old value: "Fewer hooks: the Claude settings wire at most 26 hook entries, and the hooks that limit what an agent may touch are at most three entries and five files." | PR review round 2, non-blocking |
+| 12-30-26 | S22 changed: "a new test" and "the rest of the existing suite passes" are back from the older row. Old value: "A written checklist lists every protection the current Claude guards give, taken from their code and tests. Each one has a test that passes on what replaces it, and every changed test is listed with its reason." | PR review round 2, non-blocking |
+| 12-30-26 | S24 and S25 added. They were held only by bullets. User 12-27-26: "option a... but how do we make sure tests can be run with presision instead of blanket tests", "Each tech names its own 'affected only' command; a project adds its own only where it differs (current guess) (Recommended)" and "Planner lists it in the plan; usable in the same run (Recommended)". | PR review round 2, non-blocking |

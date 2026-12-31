@@ -10,7 +10,7 @@ Plan `hook-rebuild-12-29-26`, the first small PR of the hook rebuild. Subphases 
 - `smart-test.sh` no longer asks for a test for a script inside the session's temporary folder.
 - Approvals, the lane-files guard, the PR-ready guard and the look-only guard are unchanged.
 - Tests: new `tests/remove-lane.test.sh` and `tests/smart-test-session-tmp.test.sh`; the tests the plan names pass (records in the lane exit reports).
-- Docs: `docs/pipeline.md`, `docs/known-issues.md`, `docs/antigravity-known-items.md`, `docs/architecture.md`, `docs/README.md`.
+- Docs: `docs/pipeline.md`, `docs/known-issues.md`, `docs/antigravity-known-items.md`, `docs/antigravity-port.md`, `docs/architecture.md`, `docs/README.md`.
 
 ## 12-29-26
 

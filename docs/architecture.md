@@ -192,11 +192,12 @@ off to" or "is composed with."
   it ships as a working, copyable reference for consuming projects. Still
   no build system, license, `CONTRIBUTING.md`, or `CHANGELOG`. `tests/`
   holds 110 contract-test files (plain Bash) — no test framework. The one runner is
-  `tests/run-isolated.sh`, a sealed runner for test files whose text names a run
-  file, which the live shell guard refuses to run plainly. The guard skips a
-  script unchanged from the base branch, so most are refused only when new or
-  changed (`art-approval-guard.test.sh` also needs the runner because its fake
-  payloads contain the PR ready command; see [`antigravity-port.md`](antigravity-port.md)).
+  `tests/run-isolated.sh`, a sealed runner for test files whose text holds the
+  path of a run file under `.artifacts/`, which the live shell guard refuses to
+  run plainly. The guard skips a script unchanged from the base branch, so most
+  are refused only when new or changed (`art-approval-guard.test.sh` needs the
+  runner because its fake payloads contain the PR ready command; see
+  [`antigravity-port.md`](antigravity-port.md)).
 
 ## Wizard-only questions and Caveman
 

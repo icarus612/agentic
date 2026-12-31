@@ -664,7 +664,7 @@ Each of the last three needs an unusual step inside a lane.
 
 **Limitation.** The plan checks of `hook-rebuild-12-29-26` found forms that already passed, by reading the code. The guards were not probed, and that run did not edit them.
 
-- `lane-artifact-shell-guard.sh`: some of its known readers can write or run something (`cat <(...)`, `git diff --output=`, `rg --pre`, `less -o`). A quoted `;`, `$_` or an unset variable before an option, a line break inside an option, and `"${_@P}"` can hide one. A hidden write that names the progress log through a variable, after `cd`, or through `/proc/self/cwd` is not seen. A plain one is refused.
+- `lane-artifact-shell-guard.sh`: some of its known readers can write or run something (`cat <(...)`, `git diff --output=`, `rg --pre`, `less -o`). A quoted `;`, `$_` or an unset variable before an option, a line break inside an option, and `"${_@P}"` can hide one. Two writes to the progress log are not seen: `p=<log>; echo x > $p`, and a write to `/proc/self/cwd/progress-log.md` after `cd <run>/.artifacts`. After that `cd`, a write to `progress-log.md` is refused, and so is a write to `$DIR/progress-log.md`.
 - `pr-ready-hygiene-guard.sh`: `printf -v 'a[$(...)]'` can run a ready flip inside a mention.
 - `look-only-shell-guard.sh`: quotes, braces, variables and loop values can hide an option of `sed`, `find`, `sort`, `rg`, `less`, `ugrep`, `date` or `file`. A quote inside a `#` comment hides the next line.
 
