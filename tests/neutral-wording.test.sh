@@ -162,7 +162,7 @@ path_check "$SANDBOX/pc" >/dev/null && bad "control: path check fails on an empt
 grep -qE 'Bash\(~/\.claude/hooks/[^:)]+' "$REPO_ROOT/agent-specific/claude/settings.json" \
   && ok "control: settings.json has Bash(~/.claude/hooks/...) entries" || bad "control: settings.json has Bash(~/.claude/hooks/...) entries"
 
-for x in workflow-setup.sh validate-report.sh verify-scope.sh verify-run-scope.sh check-diff-hygiene.sh progress-log.sh; do
+for x in workflow-setup.sh validate-report.sh verify-scope.sh verify-run-scope.sh check-diff-hygiene.sh progress-log.sh remove-lane.py; do
   grep -qF -- "~/.claude/hooks/$x" "$CRT" 2>/dev/null && ok "claude-runtime.md lists ~/.claude/hooks/$x" || bad "claude-runtime.md lists ~/.claude/hooks/$x"
 done
 
