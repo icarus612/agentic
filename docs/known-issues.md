@@ -219,8 +219,8 @@ narrow most hooks. Probed on Claude Code 2.1.318 (2026-11-05):
   script's own trigger set with nothing detecting it. `parent-tree-guard`, `scope-writes`,
   `lane-artifact-shell-guard` and all `Stop` hooks are unscoped by design.
 
-Only `allow-workflow-cleanup.sh` carries `if` values. `if` is also best-effort by Claude Code's
-own statement, so a narrowed guard is never relied on to be the only check.
+No hook carries an `if` value. `if` is also best-effort by Claude Code's own statement, so a
+narrowed guard would never be relied on to be the only check.
 
 **smart-test coupling.** Its hook `timeout` must exceed modes × (`CLAUDE_HOOKS_TEST_TIMEOUT` +
 `CLAUDE_HOOKS_TEST_KILL_GRACE`); see `pipeline.md`.
@@ -599,7 +599,7 @@ Saved from: type-binding-12-17-26 S11
 ## `dae-simplify-12-20-26` (the planner asks): what the run leaves open
 
 - **Dead `always_total` lines.** `tests/agent-headers.test.sh:45,65,73` still set and add to `always_total` and print an `ALWAYS total` row. No check reads it since the always-on size checks were deleted. Drop the three lines, or leave them for the checksum-lock piece.
-- **Lane worktree removal still prompts the user.** Removing a lane's child worktree after merge-back still asks for approval. Cause not known.
+- **Lane worktree removal prompted the user (fixed in `hook-rebuild-12-29-26`, awaiting removal).** The settings `ask` entry for `git worktree remove` prompts even when a hook allows the call. A finished lane is now removed by `remove-lane.py`. The live check runs after the install sync.
 - **"Capped" wording.** `agent-agnostic/AGENTS.md:232,243`, `agent-agnostic/skills/dae/SKILL.md:148` and `agent-agnostic/agents/committee.md:55` still say "capped" for the review loops. The round rule (3 rounds, or sooner when the blocking count does not drop) is not named there. Loosely true, not wrong; the docs under `docs/` are already updated.
 - **Open question: ask-file writes.** `<run-dir>/asks/<n>.md` is allowed for the main session since `stop-check-base-12-29-26`. The other paths `dae/SKILL.md:135` names (the build middle file's ask file, the ask-of-record path) are still untested.
 - **Open question: committee and the four questions.** At rigor med or high, how do committee members' `### Four questions` lines reach the single round that `validate-report.sh --kind plan-review` checks? The committee text did not change.
@@ -625,3 +625,49 @@ Saved from: type-binding-12-17-26 S11
 **Source.** `project-plans/stop-check-base-12-29-26/code-review.md` and the lane exit reports.
 
 **Status.** No plan.
+
+## `remove-lane.py`: content that `git status` hides goes with the lane
+
+**Limitation.** The script removes a lane when `git status` in it is empty. Whatever git does not show there is removed with the worktree, with no message:
+
+- ignored files (accepted in the plan);
+- another worktree nested in an ignored folder of the lane, with its unsaved files;
+- an edit hidden with `skip-worktree` or `assume-unchanged`. Plain `git worktree remove` without force does the same with `skip-worktree`;
+- a started merge whose status is empty.
+
+Each of the last three needs an unusual step inside a lane.
+
+**Source.** `agent-agnostic/hooks/remove-lane.py`; the code review of `hook-rebuild-12-29-26`, kept in the commits of [PR 36](https://github.com/icarus612/agentic/pull/36).
+
+**Status.** No plan.
+
+## `git -C <dir> worktree remove` does not prompt
+
+**Limitation.** The settings `ask` entry is `Bash(git worktree remove:*)`. `git -C <dir> worktree remove <path>` does not match it and passes under `Bash(git:*)`. So it does not prompt, before or after `hook-rebuild-12-29-26`.
+
+**Source.** `agent-specific/claude/settings.json` (`permissions`).
+
+**Status.** No plan.
+
+## `smart-test.sh`: two cases where a throwaway script still fails
+
+**Limitation.**
+
+- The session's temporary folder is built from `TMPDIR` only. `CLAUDE_CODE_TMPDIR`, which also moves that folder, is ignored. With it set, a throwaway script is asked for a test again. The error is on the strict side.
+- In the opt-in `package` test mode, a throwaway Python file whose folder has no tests at all still fails with `Package tests failed`, because pytest exits non-zero when it finds none. This is older behaviour. The default mode is `focused`.
+
+**Source.** `agent-agnostic/hooks/smart-test.sh`.
+
+**Status.** No plan.
+
+## Three guards that read command text: older holes
+
+**Limitation.** The plan checks of `hook-rebuild-12-29-26` found forms that already passed, by reading the code. The guards were not probed, and that run did not edit them.
+
+- `lane-artifact-shell-guard.sh`: some of its known readers can write or run something (`cat <(...)`, `git diff --output=`, `rg --pre`, `less -o`). A quoted `;`, `$_` or an unset variable before an option, a line break inside an option, and `"${_@P}"` can hide one. Two writes to the progress log are not seen: `p=<log>; echo x > $p`, and a write to `/proc/self/cwd/progress-log.md` after `cd <run>/.artifacts`. After that `cd`, a write to `progress-log.md` is refused, and so is a write to `$DIR/progress-log.md`.
+- `pr-ready-hygiene-guard.sh`: `printf -v 'a[$(...)]'` can run a ready flip inside a mention.
+- `look-only-shell-guard.sh`: quotes, braces, variables and loop values can hide an option of `sed`, `find`, `sort`, `rg`, `less`, `ugrep`, `date` or `file`. A quote inside a `#` comment hides the next line.
+
+**Source.** The three guards under `agent-agnostic/hooks/`; the plan review of `hook-rebuild-12-29-26`, kept in the commits of [PR 36](https://github.com/icarus612/agentic/pull/36).
+
+**Status.** Meant to end with the closed shell, a later PR of the hook rebuild that deletes these guards. Their false refusals go on until then.

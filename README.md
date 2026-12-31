@@ -133,31 +133,6 @@ every time, mechanically"* → hook.
    worktree happens to be — a project-scoped grant leaves the same prompt
    waiting in the next project.
 
-   Optionally wire `allow-workflow-cleanup.sh` (installed with the hooks in
-   step 3) so lane cleanup stops prompting — it auto-allows only safe
-   `git branch -d` of workflow-namespace branches tied to the project's
-   workflows dir and plain `git worktree remove` of lane-child worktrees
-   (`-l<n>` under the workflows dir; parent worktrees still prompt), and has
-   no opinion on anything else:
-
-   ```jsonc
-   "hooks": {
-     "PreToolUse": [
-       {
-         "matcher": "Bash",
-         "hooks": [
-           { "type": "command",
-             "command": "~/.claude/hooks/allow-workflow-cleanup.sh",
-             "if": "Bash(git branch:*)" },
-           { "type": "command",
-             "command": "~/.claude/hooks/allow-workflow-cleanup.sh",
-             "if": "Bash(git worktree remove:*)" }
-         ]
-       }
-     ]
-   }
-   ```
-
 ### Caveman voice and CLI
 
 Run `agent-agnostic/hooks/sync-install.sh` once from the main checkout. That one run installs the vendored `caveman`, `ultracave` and `megacave` skills and the `caveman-activate` rule, then installs the `caveman` CLI with pnpm: telemetry off, cloud routing skipped, no agent wired.
