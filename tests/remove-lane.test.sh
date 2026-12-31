@@ -206,6 +206,10 @@ printf '{"env": {"CLAUDE_WORKFLOWS_DIR": "trees"}}\n' >"$MAIN/.claude/settings.j
 add_lane 1
 expect_removed "07: configured relative workflows folder is honoured" "$LANE"
 
+finished
+CWD="$LANE"
+expect_removed "08: run from inside the lane" "$LANE"
+
 # --- check 0: usage ---
 
 finished
@@ -257,6 +261,10 @@ expect_refused "17a: branch without -l<n>" "not a lane" "$LANE"
 finished
 must git -C "$LANE" checkout -q -b feature/job-l2
 expect_refused "17b: branch ends in another lane number" "not a lane" "$LANE"
+
+finished
+must git -C "$LANE" checkout -q --detach
+expect_refused "17c: detached HEAD" "not a lane" "$LANE"
 
 # --- check 3: parent worktree ---
 
