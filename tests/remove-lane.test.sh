@@ -383,6 +383,53 @@ else
   pass "$label"
 fi
 
+# --- end to end: flat install, real setup and launch binding ---
+
+HOOKS_SRC="$REPO_ROOT/agent-agnostic/hooks"
+
+new_repo
+must git -C "$MAIN" worktree remove "$PARENT"
+must git -C "$MAIN" branch -q -d feature/job
+INSTALL="$T/hooks"
+mkdir -p "$INSTALL"
+must cp -p "$SCRIPT" "$HOOKS_SRC/resolve-config.sh" "$HOOKS_SRC/lane-bind.sh" \
+  "$REPO_ROOT/agent-specific/claude/hooks/lane-bind-on-launch.sh" "$INSTALL/"
+SCRIPT="$INSTALL/remove-lane.py"
+(cd "$MAIN" && must "$HOOKS_SRC/workflow-setup.sh" --type feature --name job) || exit 2
+(cd "$MAIN" && must "$HOOKS_SRC/workflow-setup.sh" --parent feature/job --type feature --name job-l1) || exit 2
+LANE="$WF/job-l1"
+BRANCH="feature/job-l1"
+
+launch() {
+  printf '{"tool_input":{"subagent_type":"builder","prompt":"lane-id: l1\\nrun-dir: %s"},"tool_response":{"agentId":"%s"}}' \
+    "$PARENT/.artifacts" "$1" | must "$INSTALL/lane-bind-on-launch.sh" || exit 2
+  [ "$(cat "$PARENT/.artifacts/lanes/l1.agent")" = "$1" ] || exit 2
+}
+
+real_report() {
+  local sha
+  sha=$(git -C "$LANE" rev-parse --short HEAD)
+  mkdir -p "$PARENT/.artifacts/reports"
+  printf '# Exit report\n\n```\nstatus: success\nsubphases: 1.1\n```\n\n## Files touched\n\n- work.txt\n\n## Tests\n\n- ran: true @ %s -> pass\n\n## Evidence\n\nok\n' \
+    "$sha" >"$PARENT/.artifacts/reports/l1-exit.md"
+  must "$HOOKS_SRC/validate-report.sh" --kind exit "$PARENT/.artifacts/reports/l1-exit.md"
+}
+
+launch first
+echo work >"$LANE/work.txt"
+must git -C "$LANE" add work.txt
+must git -C "$LANE" commit -q -m work
+must git -C "$PARENT" merge -q "$BRANCH"
+real_report
+CWD="$PARENT"
+set_times 1 '2020-01-01 00:00:00' '2020-01-02 00:00:00' '2020-01-03 00:00:00'
+launch second
+expect_refused "26: a relaunched lane is unfinished until it reports again" "older than" "$LANE"
+real_report
+stamp "$PARENT/.artifacts/reports/l1-exit.md" 'now + 1 minute'
+expect_removed "27: installed script removes a lane made and bound by the real scripts" "$LANE"
+SCRIPT="$REPO_ROOT/$REL"
+
 # --- source ---
 
 if [ -f "$SCRIPT" ]; then
