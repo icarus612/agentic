@@ -41,11 +41,6 @@
           },
           {
             "type": "command",
-            "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/guard-run.sh ~/.gemini/config/hooks/allow-workflow-cleanup.sh",
-            "timeout": 30
-          },
-          {
-            "type": "command",
             "command": "~/.gemini/config/hooks/agy-hook-adapter.sh ~/.gemini/config/hooks/guard-run.sh ~/.gemini/config/hooks/branch-squash-guard.sh",
             "timeout": 30
           },

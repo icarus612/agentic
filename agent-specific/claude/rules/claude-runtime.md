@@ -20,7 +20,7 @@ Shared text uses neutral terms. On Claude Code, use these tools:
 
 ## Installed scripts
 
-Run installed scripts as `~/.claude/hooks/<script>`, with `~` as written and the script as the first word. These six run without a permission prompt when written exactly like this (they are in `permissions.allow`); every other installed script is called the same way but may prompt:
+Run installed scripts as `~/.claude/hooks/<script>`, with `~` as written and the script as the first word. These seven run without a permission prompt when written exactly like this (they are in `permissions.allow`); every other installed script is called the same way but may prompt:
 
 - `~/.claude/hooks/workflow-setup.sh`
 - `~/.claude/hooks/validate-report.sh`
@@ -28,6 +28,7 @@ Run installed scripts as `~/.claude/hooks/<script>`, with `~` as written and the
 - `~/.claude/hooks/verify-run-scope.sh`
 - `~/.claude/hooks/check-diff-hygiene.sh`
 - `~/.claude/hooks/progress-log.sh`
+- `~/.claude/hooks/remove-lane.py`
 
 ## Claude-only facts
 

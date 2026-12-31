@@ -62,7 +62,7 @@
 #
 # DESCRIPTION
 #   Conservative by design, matching this repo's other Bash-parsing
-#   PreToolUse hooks (allow-workflow-cleanup.sh, scope-writes.sh): anything
+#   PreToolUse hooks (scope-writes.sh): anything
 #   this script cannot confidently reason about — no git repo, detached HEAD,
 #   an unresolvable base branch, substitutions on the text-split fallback — gets NO OPINION
 #   (exit 0) rather than a block. A wrongly-blocked command is worse than a
@@ -95,7 +95,7 @@ set -uo pipefail
 input=$(cat 2>/dev/null || true)
 [ -n "$input" ] || exit 0
 
-# flat JSON field extraction, same style as allow-workflow-cleanup.sh /
+# flat JSON field extraction, same style as
 # scope-writes.sh — no jq dependency. Works regardless of nesting depth
 # (tool_input.command for Claude, arguments.command for the AGY-translated
 # payload) since it just scans the whole payload text for the key.
