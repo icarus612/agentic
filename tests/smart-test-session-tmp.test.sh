@@ -230,6 +230,20 @@ make_js "$d/mod.js"
 run_hook "$d" "$d/mod.js"
 expect_missing "12c project .js without test still fails" 'No test runner configured and no tests found'
 
+mkdir -p "/tmp/claude-$(id -u)"
+if d=$(mktemp -d "/tmp/claude-$(id -u)/smart-test.XXXXXX"); then
+  trap 'rm -rf "$ROOT" "$d"' EXIT
+  make_py "$d/mod.py"
+  payload "$d/mod.py" "$d" >"$ROOT/payload.json"
+  (cd "$d" && env -u TMPDIR CLAUDE_HOOKS_TEST_MODES=focused \
+    timeout 120 bash "$SCRIPT" <"$ROOT/payload.json" >"$ROOT/out.log" 2>&1)
+  CODE=$?
+  OUT=$(cat "$ROOT/out.log")
+  expect_exempt "13 TMPDIR unset, file under /tmp/claude-<uid> is exempt"
+else
+  fail "13 TMPDIR unset, file under /tmp/claude-<uid> is exempt" "mktemp failed"
+fi
+
 echo "$TOTAL_PASS passed, $TOTAL_FAIL failed"
 [ "$TOTAL_FAIL" -eq 0 ] || exit 1
 exit 0
