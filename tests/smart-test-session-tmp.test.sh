@@ -46,11 +46,11 @@ print(json.dumps({"tool_name": "Edit", "file_path": sys.argv[1], "cwd": sys.argv
 
 CODE=0
 OUT=""
-# run_hook <cwd> <file> [tmpdir]
+# run_hook <cwd> <file> [tmpdir] [modes]
 run_hook() {
-  local dir="$1" file="$2" tmp="${3:-$ROOT}"
+  local dir="$1" file="$2" tmp="${3:-$ROOT}" modes="${4:-focused}"
   payload "$file" "$dir" >"$ROOT/payload.json"
-  (cd "$dir" && PATH="$STUBS:$PATH" TMPDIR="$tmp" CLAUDE_HOOKS_TEST_MODES=focused,package \
+  (cd "$dir" && PATH="$STUBS:$PATH" TMPDIR="$tmp" CLAUDE_HOOKS_TEST_MODES="$modes" \
     timeout 120 bash "$SCRIPT" <"$ROOT/payload.json" >"$ROOT/out.log" 2>&1)
   CODE=$?
   OUT=$(cat "$ROOT/out.log")
@@ -66,6 +66,14 @@ has_missing() {
 
 expect_exempt() {
   if [ "$CODE" -eq 0 ] && ! has_missing; then
+    pass "$1"
+  else
+    fail "$1" "code=$CODE out=[$OUT]"
+  fi
+}
+
+expect_no_missing_message() {
+  if ! has_missing; then
     pass "$1"
   else
     fail "$1" "code=$CODE out=[$OUT]"
@@ -127,6 +135,8 @@ d="$SESSION/c01"
 make_py "$d/mod.py"
 run_hook "$d" "$d/mod.py"
 expect_exempt "01 session folder .py without test is exempt"
+run_hook "$d" "$d/mod.py" "$ROOT" focused,package
+expect_no_missing_message "01 package mode reports no missing test"
 
 d="$SESSION/c02"
 make_js "$d/mod.js"
@@ -142,6 +152,8 @@ d="$SESSION/c04"
 make_py_script "$d/tool"
 run_hook "$d" "$d/tool"
 expect_exempt "04 session folder python shebang script without test is exempt"
+run_hook "$d" "$d/tool" "$ROOT" focused,package
+expect_no_missing_message "04 package mode reports no missing test"
 
 d="$SESSION/c05"
 make_py "$d/tool.py"
