@@ -637,7 +637,7 @@ Saved from: type-binding-12-17-26 S11
 
 Each of the last three needs an unusual step inside a lane.
 
-**Source.** `agent-agnostic/hooks/remove-lane.py`; `project-plans/hook-rebuild-12-29-26/code-review.md`.
+**Source.** `agent-agnostic/hooks/remove-lane.py`; the code review of `hook-rebuild-12-29-26`, kept in the commits of [PR 36](https://github.com/icarus612/agentic/pull/36).
 
 **Status.** No plan.
 
@@ -664,10 +664,10 @@ Each of the last three needs an unusual step inside a lane.
 
 **Limitation.** The plan checks of `hook-rebuild-12-29-26` found forms that already passed, by reading the code. The guards were not probed, and that run did not edit them.
 
-- `lane-artifact-shell-guard.sh`: some of its known readers can write or run something (`cat <(...)`, `git diff --output=`, `rg --pre`, `less -o`). A quoted `;`, `$_` or an unset variable before an option, a line break inside an option, and `"${_@P}"` can hide one. A write that names the file through a variable, after `cd`, or through `/proc/self/cwd` is not seen for the progress log.
+- `lane-artifact-shell-guard.sh`: some of its known readers can write or run something (`cat <(...)`, `git diff --output=`, `rg --pre`, `less -o`). A quoted `;`, `$_` or an unset variable before an option, a line break inside an option, and `"${_@P}"` can hide one. A hidden write that names the progress log through a variable, after `cd`, or through `/proc/self/cwd` is not seen. A plain one is refused.
 - `pr-ready-hygiene-guard.sh`: `printf -v 'a[$(...)]'` can run a ready flip inside a mention.
 - `look-only-shell-guard.sh`: quotes, braces, variables and loop values can hide an option of `sed`, `find`, `sort`, `rg`, `less`, `ugrep`, `date` or `file`. A quote inside a `#` comment hides the next line.
 
-**Source.** The three guards under `agent-agnostic/hooks/`; `project-plans/hook-rebuild-12-29-26/plan-review.md`.
+**Source.** The three guards under `agent-agnostic/hooks/`; the plan review of `hook-rebuild-12-29-26`, kept in the commits of [PR 36](https://github.com/icarus612/agentic/pull/36).
 
 **Status.** Meant to end with the closed shell, a later PR of the hook rebuild that deletes these guards. Their false refusals go on until then.

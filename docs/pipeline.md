@@ -462,11 +462,12 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   defines an optional `## Post-landing checks` section outside the syllabus and
   Specs table, where any check that can only pass after landing and install is
   written.
-- `smart-test.sh` classifies an extensionless file by its shebang (python, node,
-  bash/sh) and applies the matching test requirement. A Go, Python or
+- `smart-test.sh` classifies an extensionless file by its shebang (python or
+  node) and applies the matching test requirement. A Go, Python or
   JavaScript file inside the session's temporary folder
   (`${TMPDIR:-/tmp}/claude-<user id>`, links resolved) needs no test; a test
-  that does sit beside it still runs. `smart-lint.sh` runs
+  that does sit beside it still runs (for JavaScript, only with a `package.json`
+  that has a test script above it). `smart-lint.sh` runs
   `shellcheck` on a written `*.sh` file at `CLAUDE_HOOKS_SHELLCHECK_SEVERITY`
   (default `error`) when it is on the PATH, and prints one install hint without
   failing when it is not.

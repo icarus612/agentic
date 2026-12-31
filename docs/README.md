@@ -44,8 +44,10 @@ don't exist, so they refer to each other by name and to bindings by `domain:`.
 ## At a glance
 
 - **Not a runtime project.** No manifest, lockfile, or build system. The
-  only executable code is the Bash and Python under `agent-agnostic/hooks/`
-  (runs inside *consuming* projects), plus `tests/`
+  executable code is Bash and Python: under `agent-agnostic/hooks/` and a few
+  skills' `scripts/` dirs (runs inside *consuming* projects), the tool-specific
+  scripts under `agent-specific/claude/hooks/` and `agent-specific/antigravity/`,
+  plus `tests/`
   (110 contract-test files exercising those hooks against this repo itself —
   still no test framework or runner beyond that).
 - **Everything else is markdown.**

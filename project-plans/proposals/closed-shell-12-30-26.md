@@ -44,15 +44,25 @@ Saved, not planned. This file keeps the asks safe until their own runs plan them
 - S10 — Saved from: hook-rebuild-12-29-26 S16
 - S11 — Saved from: hook-rebuild-12-29-26 S17
 - S12 — Saved from: hook-rebuild-12-29-26 S18
+- S13 — Saved from: hook-rebuild-12-29-26 ask 12-29-26 (each agent's own file says what it may run)
 
-**Two lines of `unfinished-items.md` moved here:** "12-21-26, dae simplifier piece 2: who-can-touch-what table and file-tool guard" and "12-23-26, dae simplifier: closed shell (decision for piece 2)". Their own sources: Saved from: dae-simplify-12-20-26 ask 12-23-26, and Saved from: dae-simplify-12-20-26 S2, S3, S4, S5, S23, S24, S25, S28, S36, S38, S43, S45. Those rows are in `project-plans/completed/dae-simplify-12-20-26.spec.md`. They were written for a sandbox and one table file. The user has since dropped the sandbox (12-22-26: "Drop it entirely (Recommended)") and the table (12-29-26: "In each agent's own file (Recommended)"). Still to be weighed from them:
-- a written checklist of every protection the old guards give, each with a test on the new guard (S28);
-- a guard that crashes or times out refuses the call, and the only way back is starting Claude with `DAE_GUARD_OFF=1` (S36);
-- fewer hook entries: at most 26, from 34 when that was written; the count today was not taken again (S38);
-- the read check costs only coders and testers, and a Grep of a folder that holds a blocked file is refused (S43);
-- a builder launch is refused unless its prompt names `lane-id:` and `run-dir:` (S45);
-- a base-sync lane may write only the files the merge left in conflict (S23);
-- an analyze run can copy or delete files in its own report folder (S24), and read-only measuring works in look-only runs (S25).
+**Two lines of `unfinished-items.md` moved here:** "12-21-26, dae simplifier piece 2: who-can-touch-what table and file-tool guard" and "12-23-26, dae simplifier: closed shell (decision for piece 2)". The second one is Saved from: dae-simplify-12-20-26 ask 12-23-26. The first one points at older rows in `project-plans/completed/dae-simplify-12-20-26.spec.md`. They were written for a sandbox and one table file. The user has since dropped the sandbox (12-22-26: "Drop it entirely (Recommended)") and the table (12-29-26: "In each agent's own file (Recommended)"), so the rows here are worded without both.
+
+Older rows that got a row of their own:
+- S14 — Saved from: dae-simplify-12-20-26 S23
+- S15 — Saved from: dae-simplify-12-20-26 S24
+- S16 — Saved from: dae-simplify-12-20-26 S25
+- S17 — Saved from: dae-simplify-12-20-26 S38. The user asked for simpler hooks; the numbers came from the old plan and are not the user's. On 12-30-26 the settings file wires 32 entries. The rest of the old row, that no guard reads command text, is in S11.
+- S18 — Saved from: dae-simplify-12-20-26 S43. Who may not read what is in S7; this row adds the tools it holds for and who pays.
+- S19 — Saved from: dae-simplify-12-20-26 S45. `builder-launch-guard.sh` does this today; the row keeps it through the rebuild.
+- S20 — Saved from: dae-simplify-12-20-26 S2. What each agent may write and read is in S6 and S7.
+- S21 — Saved from: dae-simplify-12-20-26 S4. Old S4 was one shared "block writes" helper that takes an allow list, a block list or both, and blocks every write when given no list. The write list in each agent's own file replaces it (S6); S21 keeps the list kinds and the "no list" rule.
+- S22 — Saved from: dae-simplify-12-20-26 S28. S6 says no protection is lost; this row adds the checklist and its tests, for all guards that go.
+- S23 — Saved from: dae-simplify-12-20-26 S36. S6 names a crash and an off switch for the write guard; this row covers every guard that runs before a call, a timeout, and that no agent can turn it off.
+
+Older rows that need no new row:
+- Saved from: dae-simplify-12-20-26 S5. It was the same helper for reads, and blocked every read when given no list. The read list in each agent's own file replaces it (S7, S18). The "no list" rule for reads is left out: the user later chose "Check only coders and testers (Recommended)" (12-21-26), so other agents are not checked. That is our reading.
+- Saved from: dae-simplify-12-20-26 S3. It deleted ten old guard and helper files. Held by S11 (command-reading guards go, result checks stay), S6 (`scope-writes.sh` is replaced) and S8 (the user says keep, drop or merge for every script). Its fixed list of ten files no longer stands.
 
 **Out.** The sandbox. The rules on who writes tests and the coder's test wrapper: they are piece 6 in `unfinished-items.md`. The checksum lock and the version-tied approval: own proposals.
 
@@ -73,7 +83,7 @@ Saved, not planned. This file keeps the asks safe until their own runs plan them
 It refuses nothing new, so the scripts get tried out before they are the only way.
 
 ### 1.1: The user's two yes/no lists, and the new scripts in Python
-- **Specs:** S8, S9, S10
+- **Specs:** S8, S9, S10, S15, S16
 - **File scope:** not decided. Still needs planning.
 - **Fixed by the user:**
   - Two lists: existing scripts first (keep, drop or merge), then new ones. Each item is described in plain words with no code, and gets the user's yes or no.
@@ -88,9 +98,9 @@ It refuses nothing new, so the scripts get tried out before they are the only wa
 ## Phase 2: The closing PR
 
 ### 2.1: Close the shell and delete the old command-reading guards
-- **Specs:** S1, S2, S3, S4, S5, S6, S11, S12
+- **Specs:** S1, S2, S3, S4, S5, S11, S12, S13, S15, S16, S17, S19, S20, S22, S23
 - **File scope:** a start, not complete: `lane-artifact-shell-guard.sh`, `pr-ready-hygiene-guard.sh` and `look-only-shell-guard.sh` in `agent-agnostic/hooks/`, `agent-agnostic/hooks/parent-tree-guard.sh`, `agent-specific/claude/hooks/art-approval-guard.sh`, `agent-specific/claude/settings.json`, and the agent files. Which other guards also read command text still needs a check.
-- **Fixed by the user:** anything that is not one plain call to a listed script is refused. The run part of each agent's list sits in that agent's own file, and one small guard reads it (S6, run part only). Guards that check the result stay.
+- **Fixed by the user:** anything that is not one plain call to a listed script is refused. The run part of each agent's list sits in that agent's own file, and one small guard reads it (S13). Guards that check the result stay.
 - **Our choice, in the approved plan:** `scope-writes.sh` keeps guarding the file tools until the write lists replace it.
 - **The rows S1 to S5 need new wording.** They were written for loosening three guards that this PR deletes. The needs behind them stay; the answers below say what they are.
 - **Known gaps to close (S12):** `docs/known-issues.md`, the entries on `art-approval-guard.sh`, `parent-tree-guard.sh` and "Three guards that read command text: older holes". Two were named to the user for the art guard: it can miss a commit by name, and a commit inside `<( )`. Two for the main-worktree guard: its own record file can be edited, and a second session can be blamed.
@@ -128,7 +138,7 @@ It refuses nothing new, so the scripts get tried out before they are the only wa
 ## Phase 3: Lists for the file tools
 
 ### 3.1: Write lists in each agent's own file
-- **Specs:** S6
+- **Specs:** S6, S14, S17, S20, S21, S22, S23
 - **File scope:** the agent files in `agent-agnostic/agents/`, one new Python guard, and `agent-agnostic/hooks/scope-writes.sh`, which it replaces. Still needs planning.
 - **Fixed by the user:** no separate table file. No protection of today is lost. A crash refuses. There is a start-up off switch.
 - **Acceptance:** still needs planning.
@@ -136,7 +146,7 @@ It refuses nothing new, so the scripts get tried out before they are the only wa
 - **Test approach:** still needs planning.
 
 ### 3.2: Read lists in each agent's own file
-- **Specs:** S7
+- **Specs:** S7, S18, S20, S23
 - **File scope:** the same agent files and guard as 3.1. Still needs planning.
 - **Fixed by the user:** only coders and testers are checked (12-21-26: "Check only coders and testers (Recommended)"). Coders see only older tests, meaning tests from the current base branch (12-28-26). Test files are found by common name patterns that clearly cover the user's tech stacks (12-21-26).
 - **Acceptance:** still needs planning.
@@ -165,6 +175,8 @@ It refuses nothing new, so the scripts get tried out before they are the only wa
 1. **Where does the run list live for those with no agent file of ours?** These are the main session (the orchestrator) and Claude's built-in helpers such as Explore. The user chose "In each agent's own file (Recommended)", which does not cover them. Never asked.
 2. **The two yes/no lists** themselves. The user has not seen either yet.
 3. **May agents run the recorder's own test file?** It runs the recorder on made-up data, and the user's answer was "reading and naming only". A plan reviewer suggested yes, for a path that ends in `tests/confirm-record.test.sh`. Never asked.
+4. **How many hooks at most?** S17 carries the old plan's numbers (26 entries; three entries and five files for the "who may touch what" hooks). The user never picked them.
+5. **May a listed script show a coder or tester a file its read list blocks?** S18 covers only Read, Grep and Glob. Never asked.
 
 **Risks.**
 - The three guards' false refusals go on until the closing PR. The user chose this.

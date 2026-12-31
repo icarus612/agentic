@@ -84,9 +84,21 @@ Copied word for word from the spec of `hook-rebuild-12-29-26`. Only the entries 
 | S10 | The Python scripts are simpler and need not copy the bash structure: same end result, not same inner workings. | `open` |
 | S11 | The shell is closed: one step is one plain call to one listed script, anything else is refused, agents type no bash, and the guards that read command text are deleted while the result checks stay. | `open` |
 | S12 | The known gaps of the art guard and of the guard that checks the main worktree are closed. | `open` |
+| S13 | Each agent's own file lists what that agent may run, and one small guard reads that list. A script that is not on the acting agent's list is refused. | `open` |
+| S14 | A run with no plan can merge a moved base into its branch: a base-sync lane may launch without a plan approval, and it may write only files the merge left in conflict. | `open` |
+| S15 | An analyze run can copy or delete files inside its own report folder, through a listed script, and nowhere else. | `open` |
+| S16 | Look-only runs can still measure without writing, through listed scripts: time a command that changes nothing, find files by name, show folder sizes, join files side by side, and pick lines or columns out of a file. | `open` |
+| S17 | Fewer hooks: the Claude settings wire at most 26 hook entries, and the hooks that limit what an agent may touch are at most three entries and five files. | `open` |
+| S18 | The read limits hold for Read, Grep and Glob, and a Grep of a folder that holds a blocked file is refused. Only coders and testers pay for the read check. | `open` |
+| S19 | A builder launch is refused unless its prompt names `lane-id:` and the run's own `run-dir:`. | `open` |
+| S20 | A new protection is one new line in an agent's list, with no change to guard code. No allow or block list is written inside guard code. | `open` |
+| S21 | An agent's write list can hold allowed places, blocked places, or both. An agent with no write list can write nothing. | `open` |
+| S22 | A written checklist lists every protection the current Claude guards give, taken from their code and tests. Each one has a test that passes on what replaces it, and every changed test is listed with its reason. | `open` |
+| S23 | If a guard that runs before a tool call crashes or times out, the call is refused. The only way back in is starting Claude with `DAE_GUARD_OFF=1`, which no agent can set for its own session. | `open` |
 
 ## Rounds
 
 | Date | Change | Result |
 |------|--------|--------|
 | 12-30-26 | Saved from hook-rebuild-12-29-26, wording unchanged: S1 to S5 are its S5 to S9, S6 to S12 are its S12 to S18. | saved, not planned |
+| 12-30-26 | S13 to S23 added, so no ask is held only by a bullet. S13 is the run part of each agent's own file (user 12-29-26: "In each agent's own file (Recommended)"). S14 to S23 come from rows of `dae-simplify-12-20-26`, reworded without the dropped sandbox and table; the plan's Goal & scope maps each one. | PR review round 1, non-blocking |
