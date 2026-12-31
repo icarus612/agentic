@@ -133,6 +133,19 @@ else
   bad "05e raw git worktree remove absent or without the user condition: ${UNGATED:-none found}"
 fi
 
+CALL=""
+[ -n "$rm_ln" ] && CALL="$(sed -n "${rm_ln}p" "$DOC")"
+missing=""
+has() { printf '%s' "$CALL" | grep -qE -- "$2" || missing="$missing [$1]"; }
+has branch-delete-failure '([Cc]ould not|[Cc]annot|[Ff]ail[a-z]*( to)?)[^.]{0,20}delet[^.]{0,40}branch|[Bb]ranch[- ]delet[a-z]*[^.]{0,20}fail|[Bb]ranch[^.]{0,30}(could not|cannot|was not|is not)[^.]{0,10}delet'
+has 'git branch -d' 'git branch -d([^a-zA-Z-]|$)'
+has never-D '[Nn]ever[^.]{0,30}-D([^a-zA-Z-]|$)'
+if [ -z "$missing" ]; then
+  ok "05f the call line covers a failed branch delete: git branch -d, never -D"
+else
+  bad "05f call line missing:$missing"
+fi
+
 if grep -qF 'still running' "$BUILDER" 2>/dev/null; then
   ok "05c builder.md exit report lists agent ids still running"
 else
