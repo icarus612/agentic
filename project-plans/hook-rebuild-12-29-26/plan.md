@@ -8,11 +8,11 @@
 
 ## Phase syllabus
 - [ ] Phase 1: Finished builder worktrees
-  - [ ] 1.1: A script that removes one finished lane             (lane 1)
-  - [ ] 1.2: Allow the script, delete the old helper hook        (lane 1, after: 1.1)
-  - [ ] 1.3: Use the script in the merge-back step               (lane 1, after: 1.2)
+  - [x] 1.1: A script that removes one finished lane             (lane 1)
+  - [x] 1.2: Allow the script, delete the old helper hook        (lane 1, after: 1.1)
+  - [x] 1.3: Use the script in the merge-back step               (lane 1, after: 1.2)
 - [ ] Phase 5: Test hook
-  - [ ] 5.1: No test needed for throwaway scripts                (lane 3)
+  - [x] 5.1: No test needed for throwaway scripts                (lane 3)
 
 ## Goal & scope
 
@@ -135,6 +135,8 @@ Why the prompt appears: the settings `ask` list holds `Bash(git worktree remove:
 - **Acceptance:** the merge-back text names the script, comes after "stop that agent" and before the clean check on the parent, and names the raw `git worktree remove` only as the step the user must ask for after a refusal. The deleted hook is named nowhere outside `docs/`, `project-plans/` and the test lines that assert it is gone.
 - **Test oracle:** new contract tests
 - **Test approach:** `tests/build-dispatch-verify-scope.test.sh:88-102` looks for the script call in place of the raw command, checks the same order, and adds one case for the refusal text. Also run the other tests that read this file: `push-pr-confirmation`, `test-scope-wiring`, `workflow-setup-reuse`, `builder-launch-guard`. `report-middle-contract` reads `report.md` and `spec-format` reads `agent-agnostic/AGENTS.md`; run both.
+
+*Shipped with two differences:* the sentence on `remove-lane.py` in `agent-agnostic/AGENTS.md` sits in the Helpers paragraph, because the deleted hook's place lists wired hooks only; and, from code review, the merge-back text also says to run `git branch -d` when the worktree is removed but the branch delete fails.
 
 The unedited lane-files guard does not stand in the way of this call. It opens a script only when a shell or an interpreter is given one, or when the command starts with `./` (`lane-artifact-shell-guard.sh:375-409`).
 

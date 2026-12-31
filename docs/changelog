@@ -1,5 +1,17 @@
 # Changelog
 
+## 12-30-26
+
+Plan `hook-rebuild-12-29-26`, the first small PR of the hook rebuild. Subphases 1.1, 1.2, 1.3 and 5.1 shipped; specs S1 to S4 and S10 are met. S5 to S9 and S11 to S20 are not in this PR (dropped here, carried to later PRs). Code review round 1 was tentative, proceed.
+
+- New `remove-lane.py`: one call removes a finished builder worktree and its branch, never with force, and refuses anything else with the reason. The settings `allow` list holds it, so it does not prompt. `git worktree remove` stays on the `ask` list.
+- `allow-workflow-cleanup.sh` is deleted, with its two settings entries and its Antigravity entry. It could never stop the prompt, because an `ask` entry beats a hook's allow. The installed file is removed only by a ranged sync (`sync-install.sh <old>..<new>`).
+- The merge-back step uses the script. A refusal keeps the lane, is logged and is shown to the user; a failed branch delete is finished with `git branch -d`.
+- `smart-test.sh` no longer asks for a test for a script inside the session's temporary folder.
+- Approvals, the lane-files guard, the PR-ready guard and the look-only guard are unchanged.
+- Tests: new `tests/remove-lane.test.sh` and `tests/smart-test-session-tmp.test.sh`; the tests the plan names pass (records in the lane exit reports).
+- Docs: `docs/pipeline.md`, `docs/known-issues.md`, `docs/antigravity-known-items.md`, `docs/architecture.md`, `docs/README.md`.
+
 ## 12-29-26
 
 Plan `stop-check-base-12-29-26` (bug fix). All twelve subphases shipped; specs S1 to S14 and S16 to S21 are met, S15 was declined. Code review rounds 1 and 2 were tentative, proceed; the two main round 1 findings were fixed.

@@ -191,7 +191,7 @@ off to" or "is composed with."
   that no-ops in this repo, since this repo configures no publish target;
   it ships as a working, copyable reference for consuming projects. Still
   no build system, license, `CONTRIBUTING.md`, or `CHANGELOG`. `tests/`
-  holds 108 contract-test files (plain Bash) — no test framework. The one runner is
+  holds 110 contract-test files (plain Bash) — no test framework. The one runner is
   `tests/run-isolated.sh`, a sealed runner for the 15 files the live shell guard
   refuses to run plainly (`art-approval-guard.test.sh` also because its fake payloads contain the PR ready command; see [`antigravity-port.md`](antigravity-port.md)).
 
