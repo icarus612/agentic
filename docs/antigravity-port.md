@@ -45,7 +45,7 @@ These five hooks moved from `agent-agnostic/hooks/` to `agent-specific/claude/ho
 
 ## Sealed test runner
 
-Fifteen test files cannot run plainly, because the live shell guard refuses text that names a run file. `tests/art-approval-guard.test.sh` is one of them for a second reason: `pr-ready-hygiene-guard.sh` refuses it, because its fake payloads contain the PR ready command. `tests/run-isolated.sh --sha256 <hash> <test-file>` runs one of them in a box built with `bwrap`. The runner refuses to start if its own SHA-256 is not the one given. The user approved the hash `f7b3d685394afc5daf0e91feb80cf5f80cb2c2791f8fe2bcd228385580134eae` on 12-16-26.
+A test file whose text holds the path of a run file under `.artifacts/` (the progress log, a builder's contract or exit report, a lane binding, a note or an approval record) cannot run plainly, because the live shell guard refuses it. The guard skips a script unchanged from the base branch, so most such files are refused only when new or changed. `tests/art-approval-guard.test.sh` needs the runner for this reason: `pr-ready-hygiene-guard.sh` refuses it, because its fake payloads contain the PR ready command. `tests/run-isolated.sh --sha256 <hash> <test-file>` runs one of them in a box built with `bwrap`. The runner refuses to start if its own SHA-256 is not the one given. The user approved the hash `f7b3d685394afc5daf0e91feb80cf5f80cb2c2791f8fe2bcd228385580134eae` on 12-16-26.
 
 What the box does:
 
