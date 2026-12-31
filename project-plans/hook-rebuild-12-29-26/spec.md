@@ -102,6 +102,10 @@ Entries dated 12-18-26 to 12-29-26 up to "the size checks on the always-read rul
 
 **12-30-26 — plan gate answers and the approval timeout** — Approve the plan for the first hook PR (5 steps in 3 parts: finished builder worktrees go away without a prompt, approvals cannot be reused, the test hook stops failing on throwaway scripts): "approve". Authorize the guard-hook edits in subphases 1.1, 1.2, 5.1, 6.1, typed answers in order, each after an explanation: "This looks good 5.1 the “old” part seems odd, explain it to me?" / "But what does that mean for the agent? Why are we setting a timout?" / "I’m not disagreeing that there is a problem to be solved here. I just don’t know if a timeout is the way we should handle it." Then: How should approvals be handled (the better way: your yes is tied to the exact version of the code you approved; same code: still valid, with no time limit; any code change: void, and you are asked again; it works only once) (own small PR, before the old guards go: step 6.1 leaves this PR, the version-tied approval lands before the closed shell removes the guards that protect approvals today, until then approvals work as now, 15-minute limit included, recommended / build it in this PR / keep 6.1 as planned, with the timeout): "Own small PR, before the old guards go (Recommended)". Do you authorize the other guard edits: 1.1, 1.2 and 5.1: "authorize"
 
+**12-30-26 — typed message, about the version-tied approval** — You asked the question but your answer option to that question didn't make a lot of sense to be clear. Are we saying that any code change creates a style yes and you have to ask again?
+
+**12-30-26 — typed message with a screenshot, a new item for the list (not for this PR)** — add to the list of items we need to do/fix is making sure your questions are properly formatted:
+
 ## Specs
 
 | ID | Spec | Status |
