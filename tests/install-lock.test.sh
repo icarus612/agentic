@@ -622,6 +622,27 @@ check "event name" "$(field hookSpecificOutput hookEventName)" "SessionStart"
 check "no systemMessage when this run has none" "$SM" ""
 chk SessionStart; quiet "then never"
 
+case_ "a lasting trouble stores each notice line once; a new line is still added"
+installed_world
+N="$H/install-lock/notices"
+mv "$H/rules" "$W/outside-rules"; ln -s "$W/outside-rules" "$H/rules"
+printf 'outside edit\n' > "$W/outside-rules/alpha.md"
+for n in 1 2 3; do chk Stop; has "turn end $n still told" "$SM" "link"; done
+first=$(grep -v '^[[:space:]]*$' "$N" 2>/dev/null)
+has "control: the trouble is stored" "$first" "link"
+check "no line stored twice after three turn ends" "$(sort <<<"$first" | uniq -d)" ""
+printf '#!/bin/sh\necho tampered\n' > "$H/hooks/guard.sh"; chk Stop
+has "new line appended" "$(cat "$N")" "guard.sh"
+check "no line stored twice after the new one" "$(grep -v '^[[:space:]]*$' "$N" | sort | uniq -d)" ""
+while IFS= read -r line; do
+  check "earlier line stored once: $line" "$(grep -cxF -- "$line" "$N")" "1"
+done <<<"$first"
+rm "$H/rules"; mv "$W/outside-rules" "$H/rules"; cp "$R/agent-agnostic/rules/alpha.md" "$H/rules/alpha.md"
+chk SessionStart
+has "handed over: the link trouble" "$CTX" "link"
+has "handed over: the new line" "$CTX" "guard.sh"
+chk SessionStart; quiet "handed over once, then cleared"
+
 case_ "two checks at once: one works, the other is quiet"
 installed_world
 printf 'tampered\n' > "$H/rules/alpha.md"

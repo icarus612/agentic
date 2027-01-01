@@ -340,5 +340,96 @@ run --claude --check
 has "--check: reports the edited settings" "$OUT $ERR" "STALE (claude): settings.json"
 check "--check: writes nothing" "$(find "$H" -printf '%P %y %m %s %T@\n' | sort)" "$before"
 
+echo "== a linked source file"
+link_readme() {
+  echo readme-v1 > "$REPO/docs/README.md"
+  ln -s ../../docs/README.md "$REPO/agent-agnostic/hooks/README.md"
+  push_all "$REPO" link
+}
+listed() { jget "$H/install-lock/record.json" '"hooks/README.md" in d["files"]'; }
+installed() { # <label> <content>
+  [ -f "$H/hooks/README.md" ] && [ ! -L "$H/hooks/README.md" ] && ok "$1: regular file" || bad "$1: regular file" "missing or a link"
+  check "$1: target's content" "$(cat "$H/hooks/README.md" 2>/dev/null)" "$2"
+  check "$1: in the record" "$(listed)" "True"
+}
+no_links() { check "$1: no link in the home" "$(find "$H" -type l)" ""; }
+not_aside() { check "$1: not moved aside" "$(find "$H/install-lock" -path '*/changed/*' -name 'README.md*' 2>/dev/null)" ""; }
+
+fixture
+link_readme
+run --claude
+check "linked, full sync: exit 0" "$RC" "0"
+installed "linked, full sync" "readme-v1"
+no_links "linked, after finish"
+lock_check SessionStart
+check "linked: check prints nothing (session start)" "$COUT" ""
+lock_check Stop
+check "linked: check prints nothing (end of turn)" "$COUT" ""
+no_links "linked, after check"
+run --claude --check
+check "linked: --check exit 0" "$RC" "0"
+case "$OUT $ERR" in *STALE*) bad "linked: --check clean" "$OUT $ERR" ;; *) ok "linked: --check clean" ;; esac
+run --claude
+check "linked, second sync: exit 0" "$RC" "0"
+installed "linked, second sync" "readme-v1"
+not_aside "linked, second sync"
+
+echo readme-v2 > "$REPO/docs/README.md"; push_all "$REPO" target-only
+run --claude --check
+has "linked: --check reports a changed target" "$OUT $ERR" "STALE"
+has "linked: --check names it" "$OUT $ERR" "README.md"
+run HEAD~1..HEAD --claude
+check "target-only commit, ranged: exit 0" "$RC" "0"
+installed "target-only commit, ranged" "readme-v2"
+check "target-only commit, ranged: record names HEAD" "$(jget "$H/install-lock/record.json" 'd["commit"]')" "$(git -C "$REPO" rev-parse HEAD)"
+not_aside "target-only commit, ranged"
+no_links "linked, after ranged sync"
+lock_check Stop
+check "target-only commit, ranged: check prints nothing" "$COUT" ""
+
+echo tampered > "$H/hooks/README.md"
+run --claude --check
+has "linked: --check reports an edited installed copy" "$OUT $ERR" "STALE"
+has "linked: --check names the edited copy" "$OUT $ERR" "README.md"
+lock_check Stop
+no_links "linked, check over an edited copy"
+rm -f "$H/hooks/README.md"
+lock_check Stop
+no_links "linked, check over a deleted copy"
+
+fixture
+run --claude
+link_readme
+run HEAD~1..HEAD --claude
+check "link added, ranged: exit 0" "$RC" "0"
+installed "link added, ranged" "readme-v1"
+
+fixture
+link_readme
+echo local-edit >> "$REPO/docs/README.md"
+refused "linked target uncommitted" --claude
+has "linked target uncommitted: names the file" "$ERR" "README.md"
+git_ "$REPO" checkout -q -- docs/README.md
+echo loose >> "$REPO/docs/notes.md"
+run --claude
+check "linked target control: unrelated docs edit installs" "$RC" "0"
+installed "linked target control" "readme-v1"
+before=$(snap "$H")
+echo local-edit >> "$REPO/docs/README.md"
+git_ "$REPO" add docs/README.md
+run --claude
+[ "$RC" -ne 0 ] && ok "linked target staged: refused" || bad "linked target staged: refused" "$OUT"
+check "linked target staged: nothing written" "$(snap "$H")" "$before"
+
+fixture
+link_readme
+ln -s ../../docs/nowhere.md "$REPO/agent-agnostic/hooks/broken.md"
+push_all "$REPO" broken
+run --claude
+check "broken link: exit 0" "$RC" "0"
+gone "broken link: not installed" "$H/hooks/broken.md"
+check "broken link: not in the record" "$(jget "$H/install-lock/record.json" '"hooks/broken.md" in d["files"]')" "False"
+check "broken link control: good link listed" "$(listed)" "True"
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" = 0 ]

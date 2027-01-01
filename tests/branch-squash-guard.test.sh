@@ -719,6 +719,38 @@ for cmd in "git status" "git push origin feature/x" "git commit -m x" "gh pr vie
 done
 HOOKENV=()
 
+echo "cd with options"
+for opt in "--" "-P" "-L" "-P --" "-L -P" "-LP"; do
+  mdeny "cd $opt then merge into main refused" main "$NEUTRAL" "cd $opt $DEVP && gh pr merge 7 --squash"
+  looked_up "cd $opt: lookup runs in the repo" 7 "$DEVP"
+  expect "cd $opt main checkout then commit denied" deny bash "cd $opt $MAINCO && git commit -m x" "$SESSFEAT"
+  expect "cd $opt main checkout then push denied" deny bash "cd $opt $MAINCO && git push" "$SESSFEAT"
+  expect "cd $opt feature worktree then commit allowed" allow bash "cd $opt $WT && git commit -m x" "$MAINCO"
+done
+expect "cd - keeps the tracked folder: commit denied" deny bash "cd $MAINCO && cd - && git commit -m x" "$SESSFEAT"
+expect "cd - alone keeps the session folder: commit allowed" allow bash "cd - && git commit -m x" "$SESSFEAT"
+
+echo "gh pr merge: PR or repo not written out"
+says_unreadable() { [[ "${ERR,,}" =~ (could\ not|couldn.t|cannot|unable\ to)\ (be\ )?(read|reach) ]]; }
+HOOKENV=(FAKE_GH_MODE=fail)
+gcall "$PLAIN" "gh pr merge 7 --squash"
+says_unreadable && ok "control: gh failure says GitHub could not be read" || bad "control: gh failure says GitHub could not be read" "$ERR"
+HOOKENV=()
+for args in '$PR' '"$PR"' "'\$PR'" '${PR}' '$(echo 7)' '"$(echo 7)"' '`echo 7`' '"`echo 7`"' \
+  '7 -R $REPO' '7 -R "o/$NAME"' '7 --repo "$REPO"' '7 --repo=$REPO' '7 --repo=$(echo o/r)' '7 -R `echo o/r`'; do
+  mrefuse_unasked "merge $args refused" "$PLAIN" "gh pr merge $args --squash"
+  [[ "$ERR" == *"out in full"* ]] && ok "merge $args: says out in full" || bad "merge $args: says out in full" "$ERR"
+  if says_unreadable || [[ "${ERR,,}" == *user* && "${ERR,,}" == *merge* ]]; then
+    bad "merge $args: no GitHub or user-merges wording" "$ERR"
+  else
+    ok "merge $args: no GitHub or user-merges wording"
+  fi
+done
+for args in '--body "cost $5" --subject "$(date)"' "--body='\`x\`' --subject=\$S"; do
+  mallow "merge with $args allowed" feature/x "$DEVP" "gh pr merge 7 --squash $args"
+  looked_up "merge with $args: lookup" 7 "$DEVP"
+done
+
 echo "redirects"
 gdeny "bare origin push with 2>/dev/null on main refused" "$ONMAIN" "git push origin 2>/dev/null"
 gdeny "substitution in redirect target refused" "$PLAIN" 'git push origin b:b > "$(git push origin main)"'
