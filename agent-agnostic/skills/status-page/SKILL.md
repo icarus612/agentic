@@ -3,8 +3,8 @@ name: status-page
 description: Keep one shared status page per project, showing every run, what waits on the user, and where runs overlap. Used by hand or by dae.
 domain: universal
 rules: [verify-dont-assume, model-policy, artifact-locations]
-model: opus
-model-fallback: [sonnet, gemini-pro]
+model: sonnet
+model-fallback: [gemini-pro]
 ---
 
 # status-page
