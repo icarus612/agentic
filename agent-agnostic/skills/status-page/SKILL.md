@@ -58,7 +58,7 @@ Writes `runs/<run-name>`, one record per run.
   - `updated`: ISO 8601 UTC.
   - `waiting[]`, `questions[]`: what waits on the user.
   - `items[]`: `{text, state}`, where `state` is `done` or `open`.
-  - `parts[]`: the paths the run changes.
+  - `parts[]`: the paths the run changes, relative to the repo's root folder.
 - A record id allows only letters, digits and `_ - . ~ : @ +`. Replace any other
   character in a run name with `-`.
 - Read the record first and pass its version with the write. If the write is

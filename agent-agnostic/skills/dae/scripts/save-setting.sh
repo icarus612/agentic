@@ -27,6 +27,8 @@ main=${worktrees%%$'\n'*}
 main=${main#worktree }
 [ "$(git -C "$main" rev-parse --path-format=absolute --git-dir 2>/dev/null)" = "$common" ] \
   || die "cannot find the main checkout"
+[ "$(git -C "$main" rev-parse --is-inside-work-tree 2>/dev/null)" = true ] \
+  || die "$main is not a work tree (a submodule, separate git dir or bare repo), so a value saved there would never be read"
 
 if [ "$name" = CLAUDE_WORKFLOWS_DIR ] && [ "$(grep -c '^worktree ' <<<"$worktrees")" -gt 1 ]; then
   die "$name cannot change while the repo has a linked worktree"
