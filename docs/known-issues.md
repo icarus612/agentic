@@ -34,7 +34,7 @@ More gaps are in the design:
 
 Decision of 12-16-26: a script or merge followed by a push in one command stays refused, even in a repo with no images. Claude runs them as two commands. The user's own terminal is not affected.
 
-**Source.** `agent-specific/claude/hooks/art-approval-guard.sh`, `agent-specific/claude/hooks/art-approval-record.sh`. Behaviour is described in `pipeline.md` and `agent-agnostic/hooks/README.md`.
+**Source.** `agent-specific/claude/hooks/art-approval-guard.sh`, `agent-specific/claude/hooks/art-approval-record.sh`. Behaviour is described in `pipeline.md` and [`agent-agnostic/hooks/README.md`](agent-agnostic/hooks/README.md).
 
 **Status.** No plan. The hooks are unwired on Antigravity (see `antigravity-known-items.md`).
 
@@ -160,6 +160,14 @@ positive returns.
 
 **Status.** Open. Lane notes plan `lane-notes-and-guard-fp-12-14-26`.
 
+## `parent-tree-guard.sh`: a file it had accepted was later denied
+
+**Limitation.** On 01-01-27 the guard accepted the documenter's moved `docs/agent-agnostic/hooks/README.md` (`ok` and `src` lines in the plans-ledger), and later wrote `deny` for the same path and content hash. A `deny` wins over an `ok`, so it then fired after most Bash calls of every agent and at the main session's stop, until the file was committed through the record stage. The cause is not known. The code shows that the scan writing the `deny` did not get the earlier `ok` from its lookup, and judged the file under a role other than `documenter`. The new link at the old path has a `link:` hash of its own, so it did not produce that `deny`. Way out: commit through the record stage, as the guard's message says.
+
+**Source.** `agent-agnostic/hooks/parent-tree-guard.sh` (`ledger_verdict`, `scan_root`); `rule-file-lock-12-30-26`.
+
+**Status.** No plan.
+
 ## `check-diff-hygiene.sh`: reworded comments count as new comments
 
 **Limitation.** The comment checks (banner and density) count every `+` line in the diff. git shows
@@ -212,8 +220,8 @@ explicit `timeout`, but a `PreToolUse` guard that times out fails open: the call
 timeout bounds a hung guard; it does not make it block. Separately, `if` could not be used to
 narrow most hooks. Probed on Claude Code 2.1.318 (2026-11-05):
 
-- `if: "Edit(//**/*.ts)"` fires for `Edit` but not `Write`, so `smart-lint`, `smart-test` and
-  `claude-install-drift` stay unscoped (narrowing would skip every Write).
+- `if: "Edit(//**/*.ts)"` fires for `Edit` but not `Write`, so `smart-lint` and `smart-test` stay
+  unscoped (narrowing would skip every Write).
 - `if: "Agent(builder)"` never matches a builder launch, so `lane-bind-on-launch` stays unscoped.
 - The three Bash guards are unscoped by choice: a hand-copied `if` can drift narrower than the
   script's own trigger set with nothing detecting it. `parent-tree-guard`, `scope-writes`,
@@ -598,7 +606,6 @@ Saved from: type-binding-12-17-26 S11
 
 ## `dae-simplify-12-20-26` (the planner asks): what the run leaves open
 
-- **Dead `always_total` lines.** `tests/agent-headers.test.sh:45,65,73` still set and add to `always_total` and print an `ALWAYS total` row. No check reads it since the always-on size checks were deleted. Drop the three lines, or leave them for the checksum-lock piece.
 - **Lane worktree removal prompted the user (fixed in `hook-rebuild-12-29-26`, awaiting removal).** The settings `ask` entry for `git worktree remove` prompts even when a hook allows the call. A finished lane is now removed by `remove-lane.py`. The live check runs after the install sync.
 - **"Capped" wording.** `agent-agnostic/AGENTS.md:232,243`, `agent-agnostic/skills/dae/SKILL.md:148` and `agent-agnostic/agents/committee.md:55` still say "capped" for the review loops. The round rule (3 rounds, or sooner when the blocking count does not drop) is not named there. Loosely true, not wrong; the docs under `docs/` are already updated.
 - **Open question: ask-file writes.** `<run-dir>/asks/<n>.md` is allowed for the main session since `stop-check-base-12-29-26`. The other paths `dae/SKILL.md:135` names (the build middle file's ask file, the ask-of-record path) are still untested.
@@ -634,7 +641,7 @@ Saved from: type-binding-12-17-26 S11
 - **The PR review's doc scan needs a checkout of the reviewed branch.** Without one the round says the scan was not run.
 - **The ready flip from a machine with no checkout does not scan doc files;** that mode checks attribution only.
 - **Marked main checkout, no run worktree:** the write guard lets any writer, subagents included, write under `.artifacts/`, `asks/` too. Older behavior.
-- **This repo's two READMEs outside the docs root** (`agent-agnostic/hooks/`, `tool-based/confluence/ci/`) now get a warning. The next run that changes one must move it into the docs root and leave a link; for the hooks one, check the link does not break the install.
+- **One README outside the docs root** (`tool-based/confluence/ci/`) gets a warning. The next run that changes it must move it into the docs root and leave a link.
 - **Stale test labels.** The header and `[RED]`/`[GREEN]` labels in `tests/changelog-in-docs.test.sh` describe the state before the change.
 
 **Source.** `project-plans/stop-check-base-12-29-26/code-review.md` and the lane exit reports.
@@ -720,10 +727,99 @@ Each of the last three needs an unusual step inside a lane.
 
 **Limitation.** The plan checks of `hook-rebuild-12-29-26` found forms that already passed, by reading the code. The guards were not probed, and that run did not edit them.
 
-- `lane-artifact-shell-guard.sh`: some of its known readers can write or run something (`cat <(...)`, `git diff --output=`, `rg --pre`, `less -o`). A quoted `;`, `$_` or an unset variable before an option, a line break inside an option, and `"${_@P}"` can hide one. Two writes to the progress log are not seen: `p=<log>; echo x > $p`, and a write to `/proc/self/cwd/progress-log.md` after `cd <run>/.artifacts`. After that `cd`, a write to `progress-log.md` is refused, and so is a write to `$DIR/progress-log.md`.
+- `lane-artifact-shell-guard.sh`: some of its known readers can write or run something (`cat <(...)`, `git diff --output=`, `rg --pre`, `less -o`). A quoted `;`, `$_` or an unset variable before an option, a line break inside an option, and `"${_@P}"` can hide one. Among the writes to the progress log that are not seen: `p=<log>; echo x > $p`, a write to `/proc/self/cwd/progress-log.md` after `cd <run>/.artifacts`, `sort -o`, `curl -o` and `git diff --output=`. After that `cd`, a redirect to `progress-log.md` is refused, and so is one to `$DIR/progress-log.md`.
 - `pr-ready-hygiene-guard.sh`: `printf -v 'a[$(...)]'` can run a ready flip inside a mention.
 - `look-only-shell-guard.sh`: quotes, braces, variables and loop values can hide an option of `sed`, `find`, `sort`, `rg`, `less`, `ugrep`, `date` or `file`. A quote inside a `#` comment hides the next line.
 
 **Source.** The three guards under `agent-agnostic/hooks/`; the plan review of `hook-rebuild-12-29-26`, kept in the commits of [PR 36](https://github.com/icarus612/agentic/pull/36).
 
 **Status.** Meant to end with the closed shell, a later PR of the hook rebuild that deletes these guards. Their false refusals go on until then.
+
+## The `~/.claude` lock: what stays open until the closed shell
+
+How the lock works is in [`pipeline.md`](pipeline.md), "The lock on `~/.claude`".
+
+**Repair.** If Claude starts with a damaged settings file ("Settings Error"), ask Claude to run `~/.claude/hooks/install-lock.py check`. The user's own settings come back. Installing agentic again repairs it too. Both need a last good copy; without one the file is left as it is.
+
+Writes that get through:
+
+- `cp`, `mv` or a script can change a locked file, or copy files in without the install. A checked file is put back at the next turn end or session start. `settings.local.json`, `art-approvals/`, the chat logs and `install-lock/` are never checked.
+- A turn the user interrupts, or that ends in an API error, is not checked; the next one is (`Interrupt` and `StopFailure` are not hooked).
+- A script can change the lock's notes, switch hooks off or fake an approval record. The lock stops mistakes, not a script written to beat it.
+
+What the check does not notice:
+
+- An added "allow" line, new entries under other hook events, and changes to `autoMode`, `statusLine` or `env` (which holds the base branch the merge check uses). `skipDangerousModePermissionPrompt` is left to the user.
+- `disableAllHooks: true` stops the check. The next install removes it from `~/.claude/settings.json`; nothing removes it from a project's settings. The deny list still works.
+- A rewrite of a file that had no source at the install. A new file named `AGENTS.md` or `.gitkeep`. Anything in `skills/synced`.
+- After an install that broke off, nothing is checked until one succeeds; only a damaged or missing settings file is repaired. The next install copies a changed file before it replaces it.
+- No hook starts the repair in a session that began with a damaged or missing settings file. A session already running is not covered by any docs read.
+- A merged change nobody has fetched gets no "not installed yet" line.
+- Another open session does not hear of a put-back.
+
+Settings:
+
+- `{}` or another emptied but valid file counts as the user's own change: only the safety parts come back. Older copies keep the rest until five newer ones replace them.
+- Changes made since the last check are not in the last good copy. Valid JSON with a value Claude Code rejects counts as good. A `settings.json` deleted on purpose comes back.
+- If agentic's old settings can't be read (first install, moved repo folder), an ordinary value that differs counts as the user's own from then on, so a later change by agentic does not arrive.
+- A menu click in the instant the check writes the file can be lost.
+
+Linked sources:
+
+- Only `README.md` may be a link under the two source folders. The install refuses any other. One is a link today, `agent-agnostic/hooks/README.md`.
+- A link to another link is not put back.
+- An edited linked `README.md` can be reported as "put back" after an install; the copy is still kept.
+- A change only to a link's target gives no "not installed yet" line.
+- A link that points outside the repo stops the install with "git status failed".
+
+Install and notes:
+
+- The first install must use a range. Without one, the old `claude-install-drift.sh` stays as a file with no source; nothing starts it.
+- A lost or damaged `record.json` makes the next install act as a first install, so files then present count as the user's own.
+- A `__pycache__` written in a locked folder is moved aside. No installed script imports another today.
+- `--home` with both targets records only the Claude files, so a later check would move aside files only the Antigravity install added.
+- A read-only `settings.json` fails the install partway and leaves the unfinished note.
+- A locked top folder that is a link gets no new-file check and no put-back; the user is told.
+- An install needs GitHub. A PR that lands between the pull and the install makes it refuse until the next pull.
+- The first install has no record. Each file it installs that differs from agentic's new one is copied, single files too, and so is `settings.json`, so expect "kept a copy of" lines. A single file it drops is copied and removed; a file that agentic dropped earlier stays.
+- An install that fails while it copies or carries over your files leaves the old file or folder. A retry can keep a second copy of the same file.
+- An empty folder of yours inside a skill or agent folder is not carried over.
+- After an install that broke off, a newer or ranged install can copy and name files that nobody edited.
+- `settings.json` can be copied and named although nobody edited it: after a broken-off install, with no record, when the recorded commit or agentic's settings in it can't be read, or when the file changed during the check.
+- A hook event, or an `ask` or `deny` list, that only the new version sets replaces yours without naming it. The older file is in `install-lock/own/settings-old/` until five newer ones replace it.
+- An edit of the safety parts of `settings.json` while an install is running gets no copy.
+- With no record, after a break-off, or at a name that is new to the record, a folder of yours where agentic ships a single file is not copied. The install fails and leaves it there.
+- A full install reports an edited file that agentic dropped as "moved aside". A dangling link of yours at a dropped name is copied and removed.
+- A named pipe at an agentic name fails the install only if the install replaces that name. Otherwise it is moved to `install-lock/changed/` and agentic's file is put back.
+- A named pipe or socket of yours inside a skill or agent folder can make installs fail until you remove it. The message may not name the file.
+- A stop or a failure during the folder swap can leave a skill half removed, with the new copy and your files in `<folder>.sync-tmp.<n>`. The next good install moves it to `install-lock/changed/`; with no record it stays.
+- With no record, a skill or agent folder that agentic removed is reported deleted but stays in use, because its files count as yours.
+- When a file in a skill folder becomes a folder of the same name, the install says "moved aside" about agentic's own new folder, then writes it again.
+- A message names at most 10 files, then "and N more". All copies are made.
+
+Merge check misses:
+
+- `gh -R <repo> pr merge`, `gh pr -R <repo> merge`, a merge through `xargs`, `export GH_REPO=...` earlier, `GH_REPO=x bash -c '...'`, and one command that changes the PR's target and then merges. `mcp__github__update_pull_request` can change a target too. `gh pr update-branch` can still add a commit to a PR's branch.
+- With `-R` or a PR address, the base branch is read from the local folder. `main` and `dev` are refused either way.
+- `gh api` with the saved login can merge or write to a branch. GitHub's protection is the backstop for agentic's `main`; other repos have none from this.
+
+Push and command-reading misses:
+
+- A script, `git subtree push` or a git alias can still push. Any `general-purpose` helper counts as the publisher, and can push another run's branch with `git -C`; so can a bare `git push` in that run's folder.
+- The publisher's bare push with `git -c push.default=matching` or `-c remote.origin.push=...` can push other branches.
+- `cd -` and `env -C <dir>` leave the guard judging the previous folder.
+- A `#` right after a bar inside `[[ ... =~ ... ]]` is read as a comment, so the rest of the line is not checked.
+- Needless refusals, rare: `gh pr merge --squash --help` or `--disable-auto`, and a helper's bare `--signed` or `--`.
+- Until the lane lock, a builder's edit tools work in another lane's folder, and it can commit there.
+
+Outside all of this:
+
+- Cloud agents and scheduled cloud agents run without these hooks and blocks.
+- The app's terminal tool, its "move to cloud" and a signed-in browser can push or merge unseen.
+- The `PostToolUse` hooks on `Bash` (`parent-tree-guard.sh`, `dae-run-record.sh`, `guard-audit.sh`) do not run for the Monitor tool. `parent-tree-guard.sh` and `guard-audit.sh` also run at the end of a turn, so a change is seen later. The seven guards that run before a command do cover Monitor, from Claude Code 2.1.314.
+
+Not yet checked live: that the app shows the message, which agent type `push-pr` reports to hooks, and the blocks themselves. See the post-landing checks of `rule-file-lock-12-30-26`.
+
+**Source.** `agent-specific/claude/hooks/install-lock.py`, `agent-agnostic/hooks/sync-install.sh`, `agent-agnostic/hooks/branch-squash-guard.sh`; the plans, code reviews and exit reports of `rule-file-lock-12-30-26` and `rule-file-lock-gaps-01-01-27`.
+
+**Status.** Meant to shrink with the closed shell and the lane lock, both later PRs.

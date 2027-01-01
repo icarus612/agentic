@@ -42,7 +42,6 @@ def emit(kind, name, detail=""):
 
 shared = [f for f in rule_files if "/agent-agnostic/" in f]
 emit("COUNT", "shared", str(len(shared)))
-always_total = 0
 for f in rule_files:
     n = os.path.relpath(f, root)
     hdr, raw = header(f)
@@ -61,8 +60,6 @@ for f in rule_files:
         emit("TRIGGER", n, "ok")
     size = os.path.getsize(f)
     emit("SIZE", n, "ok" if size <= 24000 else "%d bytes" % size)
-    if trig == "always_on":
-        always_total += size
     for line in raw.split("\n"):
         if line.startswith("description:"):
             val = line[len("description:"):].strip()
@@ -70,7 +67,6 @@ for f in rule_files:
                 emit("QUOTE", n, "unquoted colon-space in description")
     if "description" in hdr and not isinstance(hdr["description"], str):
         emit("QUOTE", n, "description is not a string")
-emit("ALWAYS", "total", str(always_total))
 
 for f in skill_files:
     n = os.path.relpath(f, root)

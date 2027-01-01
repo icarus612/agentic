@@ -6,7 +6,24 @@ set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPT="$REPO_ROOT/agent-agnostic/hooks/sync-install.sh"
 
-PASS=0; FAIL=0; SCRATCH=()
+REAL_HOME=$(getent passwd "$(id -u)" | cut -d: -f6)
+[ -n "$REAL_HOME" ] || { echo "ABORT: cannot tell the real home" >&2; exit 99; }
+REAL_HOME=$(readlink -m "$REAL_HOME")
+guard() {
+  local p r
+  for p in "$@"; do
+    r=$(readlink -m "$p")
+    case "$r" in "$REAL_HOME"|"$REAL_HOME/.claude"|"$REAL_HOME/.claude/"*) echo "ABORT: real home: $p" >&2; exit 99 ;; esac
+  done
+}
+guard_homes() { local prev="" a; for a in "$@"; do [ "$prev" = --home ] && guard "$a"; prev="$a"; done; }
+
+TOP=$(mktemp -d) || exit 99
+export TMPDIR="$TOP" HOME="$TOP/home" XDG_CONFIG_HOME="$TOP/home/.config" PYTHONDONTWRITEBYTECODE=1
+guard "$TOP" "$HOME"
+mkdir -p "$HOME"
+
+PASS=0; FAIL=0; SCRATCH=("$TOP")
 cleanup() { local d; for d in "${SCRATCH[@]:-}"; do [ -n "$d" ] && rm -rf "$d"; done; }
 trap cleanup EXIT
 
@@ -19,7 +36,11 @@ contains() { case "$3" in *"$2"*) ok "$1" ;; *) bad "$1" "missing '$2' in: $3" ;
 fixture() {
   SBX=$(mktemp -d); SCRATCH+=("$SBX")
   REPO="$SBX/repo"; MARKER="$SBX/marker"; mkdir -p "$SBX/home"
-  mkdir -p "$REPO/agent-agnostic/rules" "$REPO/agent-agnostic/hooks" "$REPO/agent-specific/claude"
+  git -c init.defaultBranch=main init -q --bare "$SBX/origin.git"
+  git clone -q "$SBX/origin.git" "$REPO" 2>/dev/null
+  git -C "$REPO" symbolic-ref HEAD refs/heads/main
+  mkdir -p "$REPO/agent-agnostic/rules" "$REPO/agent-agnostic/hooks" "$REPO/agent-specific/claude/hooks"
+  cp "$REPO_ROOT/agent-specific/claude/hooks/install-lock.py" "$REPO/agent-specific/claude/hooks/install-lock.py"
   echo '# x' > "$REPO/agent-agnostic/rules/x.md"
   echo '{"tui":"repo-value"}' > "$REPO/agent-specific/claude/settings.json"
   cp "$SCRIPT" "$REPO/agent-agnostic/hooks/sync-install.sh"
@@ -29,12 +50,17 @@ echo ran >> "$STUB_MARKER"
 [ -n "${STUB_SKIP_LINE:-}" ] && echo "$STUB_SKIP_LINE"
 exit "${STUB_EXIT:-0}"
 EOF
-  git -C "$REPO" -c init.defaultBranch=main init -q
+  push_source init
+}
+
+push_source() {
   git -C "$REPO" -c user.email=t@t -c user.name=t add -A >/dev/null 2>&1
-  git -C "$REPO" -c user.email=t@t -c user.name=t commit -qm init >/dev/null 2>&1
+  git -C "$REPO" -c user.email=t@t -c user.name=t commit -qm "$1" >/dev/null 2>&1
+  git -C "$REPO" push -q origin main >/dev/null 2>&1
 }
 
 run() {
+  guard "$SBX/home"; guard_homes "$@"
   OUT=$( cd "$REPO" && HOME="$SBX/home" STUB_MARKER="$MARKER" bash agent-agnostic/hooks/sync-install.sh "$@" 2>&1 )
   RC=$?
 }
@@ -86,9 +112,21 @@ contains "C8 exit 5: failure reported" "sync-install: caveman step failed (exit 
 
 fixture
 rm -f "$REPO/agent-agnostic/hooks/install-caveman.sh"
+push_source no-helper
 run --claude --full
 check "C9 missing helper: sync exit 0" "$RC" "0"
 contains "C9 missing helper: failure reported" "sync-install: caveman step failed" "$OUT"
+
+fixture
+cat > "$REPO/agent-agnostic/hooks/install-caveman.sh" <<'EOF'
+#!/usr/bin/env bash
+lock="$HOME/.claude/install-lock/lock"
+[ -f "$lock" ] && flock -n "$lock" true && echo free >> "$STUB_MARKER"
+exit 0
+EOF
+push_source lock-probe
+run --claude --full
+check "C10 the install lock is free during the caveman step" "$(cat "$MARKER" 2>/dev/null)" "free"
 
 echo
 echo "passed: $PASS   failed: $FAIL"

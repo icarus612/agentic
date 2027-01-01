@@ -20,25 +20,13 @@
 #     agent-specific/antigravity/hooks.json                    -> ~/.gemini/config/hooks.json (if --agy)
 #     agent-specific/antigravity/{hooks,rules,skills}/**       -> ~/.gemini/config/... (if --agy; never Claude)
 #
-#   settings.json is the one unit the INSTALL side also OWNS in part: Claude
-#   Code writes to the live file during normal use — `/model` persists into
-#   "model", and "always allow" appends to permissions.allow. A whole-file copy
-#   therefore clobbers the user's live state on every push, which is why this
-#   unit MERGES instead of copying:
+#   install-lock.py MERGES settings.json: repo owns deny, ask and hooks; other
+#   keys follow the repo until the user changes them; permissions.allow is joined.
 #
-#     - a key the SOURCE defines is authoritative (the repo wins)
-#     - a key only the INSTALL has is PRESERVED (never dropped)
-#     - permissions.allow is UNIONED: source entries first, then live-only
-#       grants, deduped — so "always allow" survives a sync
-#
-#   Dropping a key from the source therefore hands it to the install
-#   permanently. That is exactly why "model" is deliberately ABSENT from
-#   agent-specific/claude/settings.json: `/model` is a per-user, per-session
-#   choice and the repo has no business pinning it.
-#
-#   Corollary: this merge cannot express a DELETION. Removing a key from the
-#   source leaves the installed value in place rather than removing it; delete
-#   it from the install by hand if that is what you meant.
+#   With the claude target, install-lock.py also records and verifies what was
+#   installed, moving aside files that a later install no longer lists.
+#   Your own files in a synced folder are carried over into the new copy. A file of
+#   yours, or a changed one, is copied to install-lock/changed/ before it is replaced.
 #
 #   With the claude target and no --home, it finally runs install-caveman.sh (Caveman CLI, unwired).
 #   Files named AGENTS.md and .gitkeep are repo documentation/scaffolding and
@@ -72,6 +60,8 @@
 #
 # PRECONDITIONS
 #   Run from the repo root, on main, not inside a linked worktree.
+#   Unless --check: origin reachable, HEAD equals origin/main, only README.md may
+#   be a link, and both source folders hold nothing uncommitted or ignored.
 #
 # EXIT CODES
 #   0 - synced and verified (or --check clean)
@@ -120,6 +110,28 @@ if [ -z "${SYNC_INSTALL_HANDED_OVER:-}" ] && [ -f "$repo_script" ] \
   && git ls-files --error-unmatch agent-agnostic/hooks/sync-install.sh >/dev/null 2>&1 \
   && git diff --quiet HEAD -- agent-agnostic/hooks/sync-install.sh; then
   SYNC_INSTALL_HANDED_OVER=1 exec bash "$repo_script" "${orig_args[@]}"
+fi
+
+lock_tool="$root/agent-specific/claude/hooks/install-lock.py"
+
+if [ "$check" = 0 ]; then
+  if [[ " ${targets[*]} " == *" claude "* ]] && ! command -v python3 >/dev/null 2>&1; then
+    err "python3 not found — REFUSING to sync settings.json or anything else"
+  fi
+  if [ -n "$range" ]; then
+    git diff --name-only "$range" -- >/dev/null 2>&1 || err "bad git range: $range"
+  fi
+  git fetch -q origin +refs/heads/main:refs/remotes/origin/main \
+    || err "can't reach origin to fetch main — nothing synced"
+  [ "$(git rev-parse HEAD)" = "$(git rev-parse refs/remotes/origin/main)" ] \
+    || err "HEAD is not origin/main — pull or push first"
+  stray=$(find agent-agnostic agent-specific -type l ! -name README.md 2>/dev/null | tr '\n' ' ')
+  [ -z "$stray" ] || err "only README.md may be a link — nothing synced: $stray"
+  mapfile -t linked < <(find agent-agnostic agent-specific -type l -exec readlink -f {} \; 2>/dev/null)
+  dirty=$(git status --porcelain --untracked-files=all --ignored -- agent-agnostic agent-specific "${linked[@]}") \
+    || err "git status failed — nothing synced"
+  [ -z "$dirty" ] \
+    || err "source files differ from origin/main: $(printf '%s\n' "$dirty" | cut -c4- | tr '\n' ' ')"
 fi
 
 global_drift=0
@@ -175,40 +187,12 @@ for TARGET_MODE in "${targets[@]}"; do
 
   # --- settings.json merge (see header) ---------------------------------------
   merge_settings() { # <source-file> <install-file> -> merged JSON on stdout
-    python3 - "$1" "$2" << 'PY'
-import json, sys
+    python3 "$lock_tool" --home "$claude_home" merge "$1" "$2"
+  }
 
-def merge(src, inst):
-    if isinstance(src, dict) and isinstance(inst, dict):
-        out = {k: (merge(v, inst[k]) if k in inst else v) for k, v in src.items()}
-        for k, v in inst.items():           # install-only keys survive
-            if k not in src:
-                out[k] = v
-        return out
-    return src                              # source wins on scalars and lists
-
-src_path, inst_path = sys.argv[1], sys.argv[2]
-with open(src_path) as f:
-    src = json.load(f)
-try:
-    with open(inst_path) as f:
-        inst = json.load(f)
-except (FileNotFoundError, ValueError):
-    inst = {}
-
-out = merge(src, inst)
-
-# permissions.allow is append-only on the install side ("always allow"), so
-# union it rather than letting the source replace it wholesale.
-src_allow = src.get("permissions", {}).get("allow")
-inst_allow = inst.get("permissions", {}).get("allow")
-if isinstance(src_allow, list) and isinstance(inst_allow, list):
-    out.setdefault("permissions", {})["allow"] = \
-        src_allow + [x for x in inst_allow if x not in src_allow]
-
-json.dump(out, sys.stdout, indent=2, ensure_ascii=False)
-sys.stdout.write("\n")
-PY
+  keep_user_files() { # <unit> <installed> <staged>
+    [ "$TARGET_MODE" != "claude" ] || { [ ! -e "$2" ] && [ ! -L "$2" ]; } \
+      || python3 "$lock_tool" --home "$claude_home" keep "$1" "$3"
   }
 
   fail=0
@@ -217,17 +201,27 @@ PY
     src=$(source_of "$unit")
     dest="$claude_home/$unit"
     if [ -z "$src" ]; then
-      if [ -e "$dest" ]; then rm -rf "$dest"; echo "DELETED ($TARGET_MODE): $unit"; fi
+      [ "$unit" = "settings.json" ] && return
+      if [ -e "$dest" ] || { [ "$TARGET_MODE" = "claude" ] && [ -L "$dest" ]; }; then
+        tmp="$dest.sync-tmp.$$"
+        rm -rf "$tmp"
+        keep_user_files "$unit" "$dest" "$tmp" || { echo "sync-install: could not keep your files in $unit ($TARGET_MODE)" >&2; rm -rf "$tmp"; fail=1; return; }
+        # The staged folder exists only when a user file was carried over.
+        rm -rf "$dest" && { [ ! -d "$tmp" ] || mv "$tmp" "$dest"; } \
+          || { echo "sync-install: delete failed for $unit ($TARGET_MODE); any files of yours are also in $tmp" >&2; fail=1; return; }
+        echo "DELETED ($TARGET_MODE): $unit"
+      fi
       return
     fi
     mkdir -p "$(dirname "$dest")"
     if [ "$unit" = "settings.json" ]; then
       # Never a plain copy: that would clobber live-owned keys (see header).
-      if ! command -v python3 >/dev/null 2>&1; then
-        echo "sync-install: python3 not found — REFUSING to sync settings.json (a plain copy would clobber live keys)" >&2
-        fail=1; return
-      fi
       tmp="$dest.sync-tmp.$$"
+      # Copying first makes the redirect below keep the installed file's mode.
+      if [ -f "$dest" ] && ! cp -p "$dest" "$tmp"; then
+        echo "sync-install: merge failed for settings.json ($TARGET_MODE)" >&2
+        rm -f "$tmp"; fail=1; return
+      fi
       if ! merge_settings "$src" "$dest" > "$tmp"; then
         echo "sync-install: merge failed for settings.json ($TARGET_MODE)" >&2
         rm -f "$tmp"; fail=1; return
@@ -239,23 +233,26 @@ PY
     if [ -d "$src" ]; then
       tmp="$dest.sync-tmp.$$"
       rm -rf "$tmp"
-      cp -R "$src" "$tmp" || { echo "sync-install: copy failed for $unit ($TARGET_MODE)" >&2; rm -rf "$tmp"; fail=1; return; }
-      rm -rf "$dest"
-      mv "$tmp" "$dest" || { echo "sync-install: install failed for $unit ($TARGET_MODE)" >&2; rm -rf "$tmp"; fail=1; return; }
-      diff -r "$src" "$dest" >/dev/null || { echo "sync-install: verify failed for $unit ($TARGET_MODE)" >&2; fail=1; return; }
+      cp -RL "$src" "$tmp" || { echo "sync-install: copy failed for $unit ($TARGET_MODE)" >&2; rm -rf "$tmp"; fail=1; return; }
+      diff -r "$src" "$tmp" >/dev/null || { echo "sync-install: verify failed for $unit ($TARGET_MODE)" >&2; rm -rf "$tmp"; fail=1; return; }
+      keep_user_files "$unit" "$dest" "$tmp" || { echo "sync-install: could not keep your files in $unit ($TARGET_MODE)" >&2; rm -rf "$tmp"; fail=1; return; }
+      rm -rf "$dest" && mv "$tmp" "$dest" \
+        || { echo "sync-install: install failed for $unit ($TARGET_MODE); the new copy is in $tmp" >&2; fail=1; return; }
     else
       tmp="$dest.sync-tmp.$$"
       cp "$src" "$tmp" || { echo "sync-install: copy failed for $unit ($TARGET_MODE)" >&2; rm -f "$tmp"; fail=1; return; }
-      mv "$tmp" "$dest" || { echo "sync-install: install failed for $unit ($TARGET_MODE)" >&2; rm -f "$tmp"; fail=1; return; }
+      keep_user_files "$unit" "$dest" "$tmp" || { echo "sync-install: could not keep your files in $unit ($TARGET_MODE)" >&2; rm -f "$tmp"; fail=1; return; }
+      # -T: a link to a folder is replaced, not moved into.
+      mv $([ "$TARGET_MODE" = "claude" ] && echo -T) "$tmp" "$dest" || { echo "sync-install: install failed for $unit ($TARGET_MODE)" >&2; rm -f "$tmp"; fail=1; return; }
       diff "$src" "$dest" >/dev/null || { echo "sync-install: verify failed for $unit ($TARGET_MODE)" >&2; fail=1; return; }
     fi
     echo "$label ($TARGET_MODE): $unit"
   }
 
   all_source_files() {
-    find agent-agnostic agent-specific -type f ! -name AGENTS.md ! -name .gitkeep \
+    find agent-agnostic agent-specific \( -type f -o -type l -exec test -f {} \; \) ! -name AGENTS.md ! -name .gitkeep \
       \( -path '*/skills/*' -o -path '*/hooks/*' -o -path '*/rules/*' -o -path '*/agents/*' \
-         -o -path 'agent-specific/claude/settings.json' -o -path 'agent-specific/antigravity/hooks.json' \) \
+         -o -path 'agent-specific/claude/settings.json' -o -path 'agent-specific/antigravity/hooks.json' \) -print \
       2>/dev/null | sort
   }
 
@@ -290,6 +287,15 @@ PY
     continue
   fi
 
+  # --- install lock -----------------------------------------------------------
+  if [ "$TARGET_MODE" = "claude" ]; then
+    notes="$claude_home/install-lock"
+    if [ -L "$notes" ] || [ -L "$notes/lock" ]; then err "$notes or its lock is a link — nothing synced"; fi
+    [ -d "$notes" ] || mkdir -m 700 "$notes" || err "cannot create $notes"
+    exec 9>>"$notes/lock" || err "cannot open $notes/lock"
+    python3 "$lock_tool" --home "$claude_home" begin --lock-fd 9 || err "install lock refused — nothing copied"
+  fi
+
   # --- collect changed units --------------------------------------------------
   units=""
   restored=""
@@ -299,7 +305,6 @@ PY
       units="$units$(unit_of "$rel")\n"
     done < <(all_source_files)
   else
-    git rev-parse "${range%%..*}" >/dev/null 2>&1 || err "bad git range: $range"
     while IFS=$'\t' read -r _status p _rest; do
       [ -n "${p:-}" ] || continue
       # Renames report two paths; handle both old (delete side) and new.
@@ -312,31 +317,45 @@ PY
     ranged=$(printf '%b' "$units" | sort -u | sed '/^$/d')
     while IFS= read -r p; do
       rel=$(install_path "$p"); [ -n "$rel" ] || continue
-      [ -e "$claude_home/$rel" ] && continue
       u=$(unit_of "$rel")
+      [ -e "$claude_home/$rel" ] && { [ ! -L "$p" ] || { [ -f "$claude_home/$rel" ] && diff -q "$p" "$claude_home/$rel" >/dev/null; }; } \
+        && { [ "$TARGET_MODE" != "claude" ] || [ ! -L "$claude_home/$u" ]; } && continue
       printf '%s\n' "$ranged" | grep -qxF -- "$u" && continue
       units="$units$u\n"
-      restored="$restored$u\n"
+      [ -e "$claude_home/$rel" ] || restored="$restored$u\n"
     done < <(all_source_files)
+  fi
+
+  if [ "$TARGET_MODE" = "claude" ] && [ -f agent-specific/claude/settings.json ]; then
+    units="${units}settings.json\n"
   fi
 
   units=$(printf '%b' "$units" | sort -u | sed '/^$/d')
   if [ -z "$units" ]; then
     echo "sync-install ($TARGET_MODE): no universal-domain changes to sync"
-    continue
+  else
+    restored=$(printf '%b' "$restored" | sort -u | sed '/^$/d')
+    while IFS= read -r unit; do
+      if [ -n "$restored" ] && printf '%s\n' "$restored" | grep -qxF -- "$unit"; then
+        sync_unit "$unit" RESTORED
+      else
+        sync_unit "$unit"
+      fi
+    done <<< "$units"
+
+    [ "$fail" = 0 ] || err "one or more units failed to sync for target $TARGET_MODE"
+    echo "sync-install ($TARGET_MODE): done ($(echo "$units" | wc -l | tr -d ' ') unit(s))"
   fi
 
-  restored=$(printf '%b' "$restored" | sort -u | sed '/^$/d')
-  while IFS= read -r unit; do
-    if [ -n "$restored" ] && printf '%s\n' "$restored" | grep -qxF -- "$unit"; then
-      sync_unit "$unit" RESTORED
-    else
-      sync_unit "$unit"
-    fi
-  done <<< "$units"
-
-  [ "$fail" = 0 ] || { err "one or more units failed to sync for target $TARGET_MODE"; global_fail=1; }
-  echo "sync-install ($TARGET_MODE): done ($(echo "$units" | wc -l | tr -d ' ') unit(s))"
+  if [ "$TARGET_MODE" = "claude" ]; then
+    while IFS= read -r p; do
+      rel=$(install_path "$p")
+      if [ -n "$rel" ]; then printf '%s\t%s\n' "$p" "$rel"; fi
+    done < <(all_source_files) \
+      | python3 "$lock_tool" --home "$claude_home" finish --lock-fd 9 --repo "$root" \
+      || { echo "sync-install: install lock could not finish" >&2; global_fail=1; }
+    exec 9>&-
+  fi
 done
 
 if [ "$check" = 1 ]; then

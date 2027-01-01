@@ -168,9 +168,10 @@ at the plan gate when the plan edits guard hooks; never blocks). Configured by
 `CLAUDE_HOOKS_*` env vars — see [`hooks/README.md`](hooks/README.md).
 
 **Claude-only hooks** live in `../agent-specific/claude/hooks/`, not here, because
-each reads Claude Code's own hook payload or `~/.claude` paths: `claude-install-drift.sh`
-(`PostToolUse` on `Write|Edit|MultiEdit`, same matcher as `smart-lint.sh`/`smart-test.sh`;
-warns when the `~/.claude` install has drifted from this repo's own source),
+each reads Claude Code's own hook payload or `~/.claude` paths: `install-lock.py`
+(`SessionStart` and `Stop`, as `install-lock.py check`; puts changed installed files and the
+safety parts of `settings.json` back, moves new files aside, and tells the user; also called by
+`sync-install.sh`),
 `prose-question-guard.sh` (`Stop`, wired globally in `settings.json` beside the other `Stop` hooks;
 blocks a turn that ends on a prose question instead of `AskUserQuestion`, capped at one re-ask
 by `stop_hook_active`), `confirm-record.sh` and `confirm-check.sh` (the confirmation record
@@ -206,9 +207,7 @@ blocking), `report-verdict.sh` (the ONLY writer of a verdict round — enforces
 Antigravity `agy` showing model, branch, context usage, and 5-hour/1-week quota
 levels; see `docs/statusline.md`), `install-caveman.sh` (installs the Caveman CLI with pnpm, unwired; run as the last step of `sync-install.sh`, skipped by `--no-caveman`), and `sync-install.sh` (repo→`~/.claude` install sync,
 deletions included — run it directly from the main checkout after a PR merges for a full
-sync after every landing; it is also wired via a `SessionStart` hook in
-`settings.json`, which runs it in `--check` mode as a passive drift warning
-on every session start). `remove-lane.py` removes one finished builder worktree and its branch, and refuses anything else.
+sync after every landing). `remove-lane.py` removes one finished builder worktree and its branch, and refuses anything else.
 
 `caveman`, `ultracave` and `megacave` under `skills/` are vendored upstream skills (JuliusBrussee/caveman), pinned by each `UPSTREAM` file and kept byte-identical; re-pin by refetching at a new tag, never by editing them.
 

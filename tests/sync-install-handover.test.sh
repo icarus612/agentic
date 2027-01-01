@@ -7,7 +7,24 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPT="$REPO_ROOT/agent-agnostic/hooks/sync-install.sh"
 RAN="REPO-COPY-RAN"
 
-PASS=0; FAIL=0; SCRATCH=()
+REAL_HOME=$(getent passwd "$(id -u)" | cut -d: -f6)
+[ -n "$REAL_HOME" ] || { echo "ABORT: cannot tell the real home" >&2; exit 99; }
+REAL_HOME=$(readlink -m "$REAL_HOME")
+guard() {
+  local p r
+  for p in "$@"; do
+    r=$(readlink -m "$p")
+    case "$r" in "$REAL_HOME"|"$REAL_HOME/.claude"|"$REAL_HOME/.claude/"*) echo "ABORT: real home: $p" >&2; exit 99 ;; esac
+  done
+}
+guard_homes() { local prev="" a; for a in "$@"; do [ "$prev" = --home ] && guard "$a"; prev="$a"; done; }
+
+TOP=$(mktemp -d) || exit 99
+export TMPDIR="$TOP" HOME="$TOP/home" XDG_CONFIG_HOME="$TOP/home/.config" PYTHONDONTWRITEBYTECODE=1
+guard "$TOP" "$HOME"
+mkdir -p "$HOME"
+
+PASS=0; FAIL=0; SCRATCH=("$TOP")
 cleanup() { local d; for d in "${SCRATCH[@]:-}"; do [ -n "$d" ] && rm -rf "$d"; done; }
 trap cleanup EXIT
 
@@ -20,13 +37,26 @@ lacks(){ case "$2" in *"$3"*) bad "$1" "unexpected '$3' in: $2" ;; *) ok "$1" ;;
 tmpdir() { local d; d=$(mktemp -d); SCRATCH+=("$d"); echo "$d"; }
 git_() { git -C "$1" -c user.email=t@t -c user.name=t "${@:2}"; }
 
+clone_new() { # <dir> ; <dir>/repo is an empty clone of the bare <dir>/origin.git
+  git -c init.defaultBranch=main init -q --bare "$1/origin.git"
+  git clone -q "$1/origin.git" "$1/repo" 2>/dev/null
+  git -C "$1/repo" symbolic-ref HEAD refs/heads/main
+}
+push_() { git_ "$1" push -q origin main 2>/dev/null; }
+add_lock() {
+  mkdir -p "$1/agent-specific/claude/hooks"
+  cp "$REPO_ROOT/agent-specific/claude/hooks/install-lock.py" "$1/agent-specific/claude/hooks/install-lock.py"
+  chmod +x "$1/agent-specific/claude/hooks/install-lock.py"
+}
+
 OLD="$(tmpdir)/sync-install.sh"
 cp "$SCRIPT" "$OLD"
 NEW_SRC="$(tmpdir)/sync-install.sh"
 sed "/^set -uo pipefail/a echo $RAN >&2" "$SCRIPT" > "$NEW_SRC"
 
 make_repo() {
-  local d; d=$(tmpdir)
+  local d; d=$(tmpdir); clone_new "$d"; d="$d/repo"
+  add_lock "$d"
   mkdir -p "$d/agent-agnostic/hooks" "$d/agent-agnostic/rules" "$d/agent-agnostic/skills/s1" "$d/agent-agnostic/skills/s2" \
            "$d/agent-specific/antigravity/rules"
   cp "$NEW_SRC" "$d/agent-agnostic/hooks/sync-install.sh"
@@ -35,19 +65,20 @@ make_repo() {
   echo s > "$d/agent-agnostic/skills/s1/SKILL.md"
   echo s > "$d/agent-agnostic/skills/s2/SKILL.md"
   echo g > "$d/agent-specific/antigravity/rules/g.md"
-  git -C "$d" -c init.defaultBranch=main init -q
   git_ "$d" add -A >/dev/null
   git_ "$d" commit -qm one >/dev/null
   echo b > "$d/agent-agnostic/rules/b.md"
   echo extra > "$d/agent-agnostic/skills/s1/extra.sh"
   git_ "$d" add -A >/dev/null
   git_ "$d" commit -qm two >/dev/null
+  push_ "$d"
   echo "$d"
 }
 
 run() { # <repo> <script> args... ; sets OUT ERR RC
   local repo="$1" script="$2"; shift 2
   local e; e=$(mktemp); SCRATCH+=("$e")
+  guard "$HOME_PIN"; guard_homes "$@"
   OUT=$(cd "$repo" && HOME="$HOME_PIN" bash "$script" "$@" 2>"$e"); RC=$?
   ERR=$(cat "$e")
 }
@@ -98,6 +129,7 @@ done
 echo "== fill gaps"
 R=$(make_repo); H=$(tmpdir); mkdir -p "$H/rules"
 run "$R" "$R/agent-agnostic/hooks/sync-install.sh" --claude --no-caveman --home "$H"
+rm -rf "$H/install-lock"
 rm "$H/rules/a.md" "$H/skills/s2/SKILL.md"
 run "$R" "$R/agent-agnostic/hooks/sync-install.sh" HEAD~1..HEAD --claude --no-caveman --home "$H"
 has "missing rule restored" "$OUT" "RESTORED (claude): rules/a.md"
@@ -106,10 +138,19 @@ check "restored rule content" "$(cat "$H/rules/a.md")" "a"
 run "$R" "$R/agent-agnostic/hooks/sync-install.sh" HEAD~1..HEAD --claude --no-caveman --home "$H"
 lacks "clean install: no RESTORED" "$OUT" "RESTORED"
 
+echo "== fill gaps with the lock"
+R=$(make_repo); H=$(tmpdir)
+run "$R" "$R/agent-agnostic/hooks/sync-install.sh" --claude --no-caveman --home "$H"
+rm "$H/rules/a.md" "$H/skills/s2/SKILL.md"
+run "$R" "$R/agent-agnostic/hooks/sync-install.sh" HEAD~1..HEAD --claude --no-caveman --home "$H"
+check "locked install: exit 0" "$RC" "0"
+check "locked install: missing rule is back" "$(cat "$H/rules/a.md" 2>/dev/null)" "a"
+check "locked install: missing skill file is back" "$(cat "$H/skills/s2/SKILL.md" 2>/dev/null)" "s"
+
 echo "== deletions in range"
 R=$(make_repo); H=$(tmpdir)
 run "$R" "$R/agent-agnostic/hooks/sync-install.sh" --claude --no-caveman --home "$H"
-git_ "$R" rm -q agent-agnostic/rules/a.md; git_ "$R" commit -qm del >/dev/null
+git_ "$R" rm -q agent-agnostic/rules/a.md; git_ "$R" commit -qm del >/dev/null; push_ "$R"
 run "$R" "$R/agent-agnostic/hooks/sync-install.sh" HEAD~1..HEAD --claude --no-caveman --home "$H"
 has "deleted source reported" "$OUT" "DELETED (claude): rules/a.md"
 check "deleted file gone from install" "$([ -e "$H/rules/a.md" ] && echo present || echo gone)" "gone"
@@ -130,17 +171,18 @@ check "no hand-over: installed copy replaced" "$(cmp -s "$H/hooks/sync-install.s
 echo "== five hooks move into agent-specific/claude/hooks"
 MOVED="claude-install-drift.sh confirm-check.sh confirm-record.sh lane-bind-on-launch.sh prose-question-guard.sh"
 make_move_repo() {
-  local d f; d=$(tmpdir)
+  local d f; d=$(tmpdir); clone_new "$d"; d="$d/repo"
+  add_lock "$d"
   mkdir -p "$d/agent-agnostic/hooks" "$d/agent-agnostic/rules" "$d/agent-specific/claude/hooks"
   cp "$NEW_SRC" "$d/agent-agnostic/hooks/sync-install.sh"
   chmod +x "$d/agent-agnostic/hooks/sync-install.sh"
   echo a > "$d/agent-agnostic/rules/a.md"
   for f in $MOVED; do printf '#!/usr/bin/env bash\necho %s\n' "$f" > "$d/agent-agnostic/hooks/$f"; chmod +x "$d/agent-agnostic/hooks/$f"; done
-  git -C "$d" -c init.defaultBranch=main init -q
   git_ "$d" add -A >/dev/null
   git_ "$d" commit -qm before >/dev/null
   for f in $MOVED; do git_ "$d" mv "agent-agnostic/hooks/$f" "agent-specific/claude/hooks/$f"; done
   git_ "$d" commit -qm moved >/dev/null
+  push_ "$d"
   echo "$d"
 }
 plant_stale() { # <home> <repo>
@@ -151,6 +193,7 @@ plant_stale() { # <home> <repo>
 
 R=$(make_move_repo); H=$(tmpdir)
 run "$R" "$R/agent-agnostic/hooks/sync-install.sh" --claude --no-caveman --home "$H"
+rm -rf "$H/install-lock"
 plant_stale "$H" "$R"
 run "$R" "$R/agent-agnostic/hooks/sync-install.sh" HEAD~1..HEAD --claude --no-caveman --home "$H"
 check "claude range over the move: exit 0" "$RC" "0"

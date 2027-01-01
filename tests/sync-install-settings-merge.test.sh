@@ -31,7 +31,23 @@ set -uo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPT="$REPO_ROOT/agent-agnostic/hooks/sync-install.sh"
 
-PASS=0; FAIL=0; SCRATCH=()
+REAL_HOME=$(getent passwd "$(id -u)" | cut -d: -f6)
+[ -n "$REAL_HOME" ] || { echo "ABORT: cannot tell the real home" >&2; exit 99; }
+REAL_HOME=$(readlink -m "$REAL_HOME")
+guard() {
+  local p r
+  for p in "$@"; do
+    r=$(readlink -m "$p")
+    case "$r" in "$REAL_HOME"|"$REAL_HOME/.claude"|"$REAL_HOME/.claude/"*) echo "ABORT: real home: $p" >&2; exit 99 ;; esac
+  done
+}
+
+TOP=$(mktemp -d) || exit 99
+export TMPDIR="$TOP" HOME="$TOP/home" XDG_CONFIG_HOME="$TOP/home/.config" PYTHONDONTWRITEBYTECODE=1
+guard "$TOP" "$HOME"
+mkdir -p "$HOME"
+
+PASS=0; FAIL=0; SCRATCH=("$TOP")
 cleanup() { local d; for d in "${SCRATCH[@]:-}"; do [ -n "$d" ] && rm -rf "$d"; done; }
 trap cleanup EXIT
 
@@ -43,14 +59,22 @@ check(){ [ "$2" = "$3" ] && ok "$1" || bad "$1" "expected '$3', got '$2'"; }
 
 # make_repo <source-json> -> prints repo path
 make_repo() {
-  local d; d=$(mktemp -d); SCRATCH+=("$d")
-  mkdir -p "$d/agent-agnostic/rules" "$d/agent-agnostic/hooks" "$d/agent-specific/claude"
+  local t d; t=$(mktemp -d); d="$t/repo"
+  git -c init.defaultBranch=main init -q --bare "$t/origin.git"
+  git clone -q "$t/origin.git" "$d" 2>/dev/null
+  git -C "$d" symbolic-ref HEAD refs/heads/main
+  mkdir -p "$d/agent-agnostic/rules" "$d/agent-agnostic/hooks" "$d/agent-specific/claude/hooks"
   printf '%s\n' "$1" > "$d/agent-specific/claude/settings.json"
   cp "$SCRIPT" "$d/agent-agnostic/hooks/sync-install.sh"
-  git -C "$d" -c init.defaultBranch=main init -q
-  git -C "$d" -c user.email=t@t -c user.name=t add -A >/dev/null 2>&1
-  git -C "$d" -c user.email=t@t -c user.name=t commit -qm init >/dev/null 2>&1
+  cp "$REPO_ROOT/agent-specific/claude/hooks/install-lock.py" "$d/agent-specific/claude/hooks/install-lock.py"
+  push_source "$d" init
   echo "$d"
+}
+
+push_source() { # <repo> <message>
+  git -C "$1" -c user.email=t@t -c user.name=t add -A >/dev/null 2>&1
+  git -C "$1" -c user.email=t@t -c user.name=t commit -qm "$2" >/dev/null 2>&1
+  git -C "$1" push -q origin main >/dev/null 2>&1
 }
 
 # make_home <install-json-or-empty> -> prints home path
@@ -60,8 +84,8 @@ make_home() {
   echo "$d"
 }
 
-run_sync()  { ( cd "$1" && bash agent-agnostic/hooks/sync-install.sh --claude --home "$2" --full 2>&1 ); }
-run_check() { ( cd "$1" && bash agent-agnostic/hooks/sync-install.sh --claude --home "$2" --check 2>&1 ); }
+run_sync()  { guard "$HOME" "$2"; ( cd "$1" && bash agent-agnostic/hooks/sync-install.sh --claude --home "$2" --full 2>&1 ); }
+run_check() { guard "$HOME" "$2"; ( cd "$1" && bash agent-agnostic/hooks/sync-install.sh --claude --home "$2" --check 2>&1 ); }
 jget()      { python3 -c "import json,sys;d=json.load(open(sys.argv[1]));print(eval(sys.argv[2]))" "$1" "$2"; }
 
 SRC='{
@@ -90,8 +114,8 @@ check "C1 install-only top-level key preserved (model)" \
       "$(jget "$home/settings.json" 'd.get("model")')" "opus"
 check "C2 install-only top-level key preserved (liveOnlyToggle)" \
       "$(jget "$home/settings.json" 'd.get("liveOnlyToggle")')" "True"
-check "C3 source wins on a conflicting scalar (tui)" \
-      "$(jget "$home/settings.json" 'd["tui"]')" "repo-value"
+check "C3 no record: the installed scalar stays (tui)" \
+      "$(jget "$home/settings.json" 'd["tui"]')" "stale-value"
 check "C4 install-only NESTED key preserved (hooks.LiveOnlyEvent)" \
       "$(jget "$home/settings.json" '"LiveOnlyEvent" in d["hooks"]')" "True"
 check "C5 permissions.allow unioned (source order, then live-only)" \
@@ -103,9 +127,30 @@ out=$(run_check "$repo" "$home")
 case "$out" in *"STALE"*) bad "C6 --check clean after a sync" "reported STALE: $out" ;;
   *) ok "C6 --check clean after a sync (despite files differing by design)" ;; esac
 
+repo_u=$(make_repo "$SRC"); home_u=$(make_home "")
+run_sync "$repo_u" "$home_u" >/dev/null
+printf '%s\n' "${SRC/repo-value/user-value}" > "$home_u/settings.json"
+printf '%s\n' "${SRC/repo-value/newer-value}" > "$repo_u/agent-specific/claude/settings.json"
+push_source "$repo_u" newer
+run_sync "$repo_u" "$home_u" >/dev/null
+check "C3a the user changed tui: kept" "$(jget "$home_u/settings.json" 'd["tui"]')" "user-value"
+out=$(run_check "$repo_u" "$home_u")
+case "$out" in *"STALE"*) bad "C3a --check clean after" "reported STALE: $out" ;;
+  *"CHECK (claude): clean"*) ok "C3a --check clean after" ;;
+  *) bad "C3a --check clean after" "no clean line: $out" ;; esac
+
+repo_n=$(make_repo "$SRC"); home_n=$(make_home "")
+run_sync "$repo_n" "$home_n" >/dev/null
+printf '%s\n' "${SRC/repo-value/newer-value}" > "$repo_n/agent-specific/claude/settings.json"
+push_source "$repo_n" newer
+run_sync "$repo_n" "$home_n" >/dev/null
+check "C3b the user never changed tui: new value" "$(jget "$home_n/settings.json" 'd["tui"]')" "newer-value"
+
 # --- C7: --check DOES report real drift -------------------------------------
-printf '%s\n' "${SRC/repo-value/changed-value}" > "$repo/agent-specific/claude/settings.json"
-out=$(run_check "$repo" "$home")
+repo7=$(make_repo "$SRC"); home7=$(make_home "")
+run_sync "$repo7" "$home7" >/dev/null
+printf '%s\n' "${SRC/repo-value/changed-value}" > "$repo7/agent-specific/claude/settings.json"
+out=$(run_check "$repo7" "$home7")
 case "$out" in *"STALE (claude): settings.json"*) ok "C7 --check reports drift when the source changes" ;;
   *) bad "C7 --check reports drift when the source changes" "output was: $out" ;; esac
 
@@ -124,11 +169,13 @@ for t in bash env sh git diff mv rm find sort sed awk cut basename dirname mkdir
          cp printf grep wc tr cat ls mktemp head tail rmdir readlink; do
   p=$(command -v "$t" 2>/dev/null) && ln -sf "$p" "$fakebin/$t"
 done
+guard "$HOME" "$home3"
 out=$( cd "$repo3" && PATH="$fakebin" bash agent-agnostic/hooks/sync-install.sh --claude --home "$home3" --full 2>&1 )
 case "$out" in *"REFUSING to sync settings.json"*) ok "C9 refuses when python3 is unavailable" ;;
   *) bad "C9 refuses when python3 is unavailable" "output was: $out" ;; esac
 check "C9 live install untouched by the refusal" \
       "$(python3 -c "import json;print(json.load(open('$home3/settings.json'))['tui'])")" "stale-value"
+check "C9 nothing else created in the home" "$(ls -A "$home3")" "settings.json"
 
 echo
 echo "passed: $PASS   failed: $FAIL"
