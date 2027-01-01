@@ -62,7 +62,7 @@ fixture() {
 run() { # [sync args...] ; sets OUT ERR RC
   local e="$BASE/stderr"
   guard "$HOME" "$H"
-  OUT=$(cd "$REPO" && bash agent-agnostic/hooks/sync-install.sh "$@" --no-caveman --home "$H" 2>"$e"); RC=$?
+  OUT=$(cd "$REPO" && timeout -k 5 "${RUN_TIMEOUT:-120}" bash agent-agnostic/hooks/sync-install.sh "$@" --no-caveman --home "$H" 2>"$e"); RC=$?
   ERR=$(cat "$e")
 }
 
@@ -772,6 +772,481 @@ check "whole unit: exit 0" "$RC" "0"
 gone "whole unit: skill folder removed" "$H/skills/s2"
 gone "whole unit: agent folder removed" "$H/agents/planner"
 there "whole unit: other skill stays" "$H/skills/s1/SKILL.md"
+
+rich() {
+  unit_fixture
+  echo h-v1 > "$REPO/agent-agnostic/hooks/h.sh"
+  echo x-v1 > "$REPO/agent-agnostic/agents/x.md"
+  echo e-v1 > "$REPO/agent-agnostic/skills/s1/extra.sh"
+  echo e-v1 > "$REPO/agent-agnostic/agents/planner/extra.md"
+  mv "$REPO/agent-specific/claude/hooks/install-lock.py" "$REPO/agent-specific/claude/hooks/install-lock-real.py"
+  cat > "$REPO/agent-specific/claude/hooks/install-lock.py" <<'EOF'
+import os, runpy, sys
+sys.dont_write_bytecode = True
+if os.environ.get("FAILFINISH") and "finish" in sys.argv:
+    sys.exit(1)
+runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "install-lock-real.py"), run_name="__main__")
+EOF
+  push_all "$REPO" rich
+}
+broke_off() { # <label>
+  FAILFINISH=1 run --claude
+  [ "$RC" -ne 0 ] && ok "$1: break-off fails" || bad "$1: break-off fails" "$OUT $ERR"
+  there "$1: unfinished left" "$H/install-lock/unfinished"
+}
+start() { # <record|norecord> <label> ; leaves a broken-off install of the current source
+  if [ "$1" = record ]; then
+    run --claude; check "$2: first install" "$RC" "0"
+    echo a-mid > "$REPO/agent-agnostic/rules/b.md"; push_all "$REPO" mid
+    broke_off "$2"
+  else
+    broke_off "$2"
+    gone "$2: no record" "$H/install-lock/record.json"
+  fi
+}
+newver() { # <content> <installed path...>
+  local v=$1 p; shift
+  for p in "$@"; do echo "$v" > "$REPO/agent-agnostic/$p"; done
+  push_all "$REPO" "$v"
+}
+said() { printf '%s\n%s\n' "$OUT" "$ERR" | grep 'kept a copy of'; }
+quiet() { # <label>
+  check "$1: nothing said" "$(said)" ""
+  check "$1: nothing copied" "$(copies)" ""
+}
+scopies() { find "$H/install-lock/changed" -type f -name settings.json 2>/dev/null; }
+settings_kept() { # <label> <file holding the expected bytes>
+  local c hit=""
+  for c in $(scopies); do cmp -s "$c" "$2" && hit=$c; done
+  [ -n "$hit" ] && ok "$1: whole settings.json kept" || bad "$1: whole settings.json kept" "copies: $(scopies)"
+  check "$1: copy mode 0600" "$([ -n "$hit" ] && stat -c %a "$hit")" "600"
+  has "$1: settings.json named" "$(said)" "settings.json"
+}
+ro_changed() {
+  guard "$H"
+  mkdir -p -m 700 "$H/install-lock"
+  mkdir -p "$H/install-lock/changed"; chmod 555 "$H/install-lock/changed"
+}
+rw_changed() { chmod 755 "$H/install-lock/changed"; }
+failed() { [ "$RC" -ne 0 ] && [ "$RC" -ne 124 ] && ok "$1: install fails" || bad "$1: install fails" "rc=$RC $OUT $ERR"; }
+no_tmp() { check "$1: no staged leftovers" "$(find "$H" -name '*.sync-tmp.*')" ""; }
+EDITED="hooks/h.sh rules/a.md skills/s1/SKILL.md agents/planner/plan.md"
+
+echo "== broke off, then a hand-edited agentic file"
+for rec in record norecord; do
+  for mode in full range; do
+    l="broke off, edited ($rec, $mode)"
+    rich
+    start "$rec" "$l"
+    for p in $EDITED; do echo "edit-$p" > "$H/$p"; done
+    newver next $EDITED
+    sync_as "$mode"
+    check "$l: exit 0" "$RC" "0"
+    for p in $EDITED; do
+      check "$l: new version at $p" "$(cat "$H/$p" 2>/dev/null)" "next"
+      check "$l: edit of $p kept" "$(kept "$p")" "edit-$p"
+      has "$l: names $p" "$(said)" "$p"
+    done
+    has "$l: names the folder" "$(said)" "install-lock/changed/"
+    gone "$l: unfinished cleared" "$H/install-lock/unfinished"
+  done
+done
+
+echo "== broke off, then agentic drops the edited file"
+DROPPED="hooks/h.sh rules/a.md skills/s1/extra.sh agents/planner/extra.md"
+for mode in full range; do
+  l="dropped after break-off ($mode)"
+  rich
+  start record "$l"
+  for p in $DROPPED; do echo "edit-$p" > "$H/$p"; done
+  for p in $DROPPED; do rm "$REPO/agent-agnostic/$p"; done
+  push_all "$REPO" drop
+  sync_as "$mode"
+  check "$l: exit 0" "$RC" "0"
+  for p in $DROPPED; do
+    gone "$l: $p gone" "$H/$p"
+    check "$l: edit of $p kept" "$(kept "$p")" "edit-$p"
+    has "$l: names $p" "$(said)" "$p"
+  done
+
+  l="dropped, no record ($mode)"
+  rich
+  start norecord "$l"
+  for p in skills/s1/extra.sh agents/planner/extra.md; do echo "edit-$p" > "$H/$p"; done
+  git_ "$REPO" rm -q agent-agnostic/skills/s1/extra.sh agent-agnostic/agents/planner/extra.md; push_all "$REPO" drop
+  sync_as "$mode"
+  check "$l: exit 0" "$RC" "0"
+  for p in skills/s1/extra.sh agents/planner/extra.md; do
+    user_file "$l: $p carried over" "$H/$p" "edit-$p"
+  done
+done
+
+echo "== broke off, then settings.json"
+hooked_src() {
+  printf '{\n  "permissions": {"allow": ["Bash(pnpm:*)"], "deny": ["Bash(rm:*)"]},\n  "hooks": {"Notification": [{"hooks": [{"type": "command", "command": "echo agentic-hook"}]}]},\n  "tui": "repo-value"\n}\n' > "$REPO/agent-specific/claude/settings.json"
+  push_all "$REPO" hooked
+}
+cmds='[h["command"] for g in d["hooks"]["Notification"] for h in g["hooks"]]'
+for rec in record norecord; do
+  for what in deny hook; do
+    for mode in full range; do
+      l="settings after break-off ($rec, $what, $mode)"
+      rich
+      if [ "$rec" = record ]; then run --claude; check "$l: first install" "$RC" "0"; fi
+      hooked_src
+      broke_off "$l"
+      check "$l fixture: hook installed" "$(jget "$H/settings.json" "$cmds")" "['echo agentic-hook']"
+      jedit "$H/settings.json" 'd["permissions"]["allow"].append("Bash(mine:*)")'
+      if [ "$what" = deny ]; then
+        jedit "$H/settings.json" 'd["permissions"]["deny"].append("Bash(hand:*)")'
+      else
+        jedit "$H/settings.json" 'd["hooks"]["Notification"][0]["hooks"][0]["command"]="echo hand"'
+      fi
+      cp "$H/settings.json" "$BASE/before.json"
+      sync_as "$mode"
+      check "$l: exit 0" "$RC" "0"
+      settings_kept "$l" "$BASE/before.json"
+      check "$l: agentic's deny" "$(jget "$H/settings.json" '"Bash(rm:*)" in d["permissions"]["deny"]')" "True"
+      check "$l: agentic's hook" "$(jget "$H/settings.json" "$cmds")" "['echo agentic-hook']"
+      check "$l: user's allow survives" "$(jget "$H/settings.json" '"Bash(mine:*)" in d["permissions"]["allow"]')" "True"
+    done
+  done
+done
+
+echo "== recorded commit cannot be read"
+for mode in full range; do
+  l="unreadable recorded commit ($mode)"
+  rich
+  run --claude
+  jedit "$H/install-lock/record.json" 'd["commit"]="1234567890123456789012345678901234567890"'
+  jedit "$H/settings.json" 'd["permissions"]["deny"].append("Bash(hand:*)")'
+  cp "$H/settings.json" "$BASE/before.json"
+  gone "$l fixture: no break-off" "$H/install-lock/unfinished"
+  newver next rules/a.md
+  sync_as "$mode"
+  check "$l: exit 0" "$RC" "0"
+  settings_kept "$l" "$BASE/before.json"
+done
+
+echo "== normal install copies no settings.json"
+for edit in 'd["permissions"]["allow"].append("Bash(mine:*)")' 'd["model"]="opus"' 'd["tui"]="mine"'; do
+  for mode in full range; do
+    l="normal install ($mode, $edit)"
+    rich
+    run --claude
+    jedit "$H/settings.json" "$edit"
+    newver next rules/a.md
+    sync_as "$mode"
+    check "$l: exit 0" "$RC" "0"
+    quiet "$l"
+  done
+done
+
+echo "== settings.json copy cannot be made"
+if [ "$(id -u)" = 0 ]; then
+  echo "  SKIP  read-only folder has no effect as root"
+else
+  for state in broke-off norecord; do
+    for mode in full range; do
+      l="no settings copy ($state, $mode)"
+      rich
+      run --claude
+      if [ "$state" = broke-off ]; then : > "$H/install-lock/unfinished"; else rm "$H/install-lock/record.json"; fi
+      jedit "$H/settings.json" 'd["permissions"]["deny"].append("Bash(hand:*)")'
+      cp "$H/settings.json" "$BASE/before.json"
+      newver next $EDITED
+      ro_changed
+      before=$(snap "$H")
+      sync_as "$mode"
+      failed "$l"
+      check "$l: no installed file changed" "$(snap "$H")" "$before"
+      rw_changed
+      sync_as "$mode"
+      check "$l control: writable folder, exit 0" "$RC" "0"
+      settings_kept "$l control" "$BASE/before.json"
+    done
+  done
+fi
+
+echo "== --check and settings repair, broke off or no record"
+for rec in record norecord; do
+  l="--check ($rec)"
+  rich
+  start "$rec" "$l"
+  echo edit > "$H/rules/a.md"
+  jedit "$H/settings.json" 'd["permissions"]["deny"].append("Bash(hand:*)")'
+  newver next rules/a.md
+  shot() { find "$H" -printf '%P %y %m %s %T@ %l\n' | LC_ALL=C sort; }
+  before=$(shot)
+  run --claude --check
+  check "$l: writes nothing" "$(shot)" "$before"
+
+  rm -rf "$H/install-lock/own" "$H/install-lock/changed"
+  printf '{"perm-DAMAGED' > "$H/settings.json"
+  before=$(snap "$H")
+  run --claude
+  failed "damaged settings ($rec)"
+  check "damaged settings ($rec): no installed file changed" "$(snap "$H")" "$before"
+  rm "$H/settings.json"
+  run --claude
+  check "missing settings ($rec): exit 0" "$RC" "0"
+  check "missing settings ($rec): made from agentic's" "$(jget "$H/settings.json" 'd["tui"]')" "repo-value"
+  check "missing settings ($rec): no settings copy" "$(scopies)" ""
+done
+
+echo "== broke off, unedited files"
+for rec in record norecord; do
+  for mode in full range; do
+    l="unedited after break-off ($rec, $mode)"
+    rich
+    run --claude
+    newver next $EDITED
+    broke_off "$l"
+    echo h-v1 > "$H/hooks/h.sh"; echo s-v1 > "$H/skills/s1/SKILL.md"
+    [ "$rec" = norecord ] && { rm "$H/install-lock/record.json"; echo next > "$H/hooks/h.sh"; echo next > "$H/skills/s1/SKILL.md"; }
+    cp "$H/settings.json" "$BASE/before.json"
+    sync_as "$mode"
+    check "$l: exit 0" "$RC" "0"
+    for p in $EDITED; do check "$l: $p new" "$(cat "$H/$p" 2>/dev/null)" "next"; done
+    check "$l: only settings.json copied" "$(copies | grep -v '/settings\.json$')" ""
+    check "$l: no other file named" "$(said | grep -E 'rules/|hooks/|skills/|agents/')" ""
+    settings_kept "$l" "$BASE/before.json"
+  done
+done
+
+NAMES="rules/n.md hooks/h.sh agents/x.md skills/sn agents/planner"
+inside() { case "$1" in skills/sn) echo skills/sn/SKILL.md ;; agents/planner) echo agents/planner/plan.md ;; *) echo "$1" ;; esac; }
+ship_names() {
+  mkdir -p "$REPO/agent-agnostic/skills/sn" "$REPO/agent-agnostic/agents/planner"
+  local n; for n in $NAMES; do echo theirs > "$REPO/agent-agnostic/$(inside "$n")"; done
+  push_all "$REPO" names
+}
+target_of() { case "$1" in filelink) echo "$BASE/ext.txt" ;; dirlink) echo "$BASE/extdir" ;; dangling) echo "$BASE/nowhere" ;; esac; }
+plant_names() { # <kind>
+  local n
+  mkdir -p "$H/rules" "$H/hooks" "$H/agents" "$H/skills"
+  mkdir -p "$BASE/extdir"; echo ext > "$BASE/ext.txt"; echo in-dir > "$BASE/extdir/in.txt"
+  for n in $NAMES; do
+    guard "$H/$n"
+    if [ "$1" = file ]; then echo "mine-$n" > "$H/$n"; else ln -s "$(target_of "$1")" "$H/$n"; fi
+  done
+}
+names_replaced() { # <label> <kind>
+  local n c
+  check "$1: exit 0" "$RC" "0"
+  for n in $NAMES; do
+    user_file "$1: agentic's at $n" "$H/$(inside "$n")" theirs
+    [ -L "$H/$n" ] && bad "$1: $n no longer the link" || ok "$1: $n no longer the link"
+    c=$(find "$H/install-lock/changed" -mindepth 2 -path "$H/install-lock/changed/*/$n" 2>/dev/null | head -n1)
+    if [ "$2" = file ]; then
+      check "$1: user's $n kept" "$(cat "$c" 2>/dev/null)" "mine-$n"
+    else
+      user_link "$1: link at $n kept as a link" "${c:-/nonexistent}" "$(target_of "$2")"
+    fi
+    has "$1: names $n" "$(said)" "$n"
+  done
+  check "$1: link targets untouched" "$(cat "$BASE/ext.txt") $(find "$BASE/extdir" -mindepth 1 -printf '%P ')$(cat "$BASE/extdir/in.txt")" "ext in.txt in-dir"
+  gone "$1: dangling target not created" "$BASE/nowhere"
+  no_tmp "$1"
+}
+
+echo "== the user's own file at a name agentic ships"
+for kind in file filelink dangling dirlink; do
+  fixture
+  ship_names
+  plant_names "$kind"
+  run --claude
+  names_replaced "own $kind, no record" "$kind"
+  for mode in full range; do
+    fixture
+    plant_names "$kind"
+    run --claude
+    check "own $kind, record ($mode): first install" "$RC" "0"
+    ship_names
+    sync_as "$mode"
+    names_replaced "own $kind, record ($mode)" "$kind"
+  done
+done
+
+echo "== range install drops a name"
+unlisted() { check "$1: not listed as the user's own" "$(jget "$H/install-lock/record.json" "'$2' in d.get('sourceless',[])")" "False"; }
+dropped_ok() { # <label> <path> <content>
+  check "$1: exit 0" "$RC" "0"
+  gone "$1: file gone" "$H/$2"
+  check "$1: copy kept" "$(kept "$2")" "$3"
+  has "$1: named" "$(said)" "$2"
+  no_tmp "$1"
+  unlisted "$1" "$2"
+}
+rich
+run --claude
+echo mine > "$H/hooks/keepme.sh"
+rm "$H/install-lock/record.json"
+git_ "$REPO" rm -q agent-agnostic/hooks/h.sh; push_all "$REPO" drop
+run HEAD~1..HEAD --claude
+dropped_ok "range drop, no record" hooks/h.sh h-v1
+has "range drop control: the record does list the user's own files" "$(cat "$H/install-lock/record.json")" "hooks/keepme.sh"
+
+fixture
+echo theirs > "$REPO/agent-agnostic/hooks/u.sh"; push_all "$REPO" add
+git_ "$REPO" rm -q agent-agnostic/hooks/u.sh; push_all "$REPO" drop
+mkdir -p "$H/hooks"; echo mine-u > "$H/hooks/u.sh"
+run HEAD~1..HEAD --claude
+dropped_ok "range drop of the user's own name" hooks/u.sh mine-u
+
+for rec in record norecord; do
+  l="range drop of a broken-off file ($rec)"
+  rich
+  [ "$rec" = record ] && run --claude
+  newver only hooks/only.sh
+  broke_off "$l"
+  there "$l fixture: file installed" "$H/hooks/only.sh"
+  git_ "$REPO" rm -q agent-agnostic/hooks/only.sh; push_all "$REPO" drop
+  run HEAD~1..HEAD --claude
+  dropped_ok "$l" hooks/only.sh only
+done
+
+echo "== same content"
+for mode in full range norecord; do
+  l="same content ($mode)"
+  fixture
+  mkdir -p "$H/rules" "$H/hooks" "$H/agents"
+  if [ "$mode" != norecord ]; then run --claude; fi
+  echo same > "$H/hooks/h.sh"; echo same > "$H/agents/x.md"
+  mkdir -p "$REPO/agent-agnostic/agents"
+  newver same hooks/h.sh agents/x.md
+  if [ "$mode" = range ]; then run HEAD~1..HEAD --claude; else run --claude; fi
+  check "$l: exit 0" "$RC" "0"
+  quiet "$l"
+
+  echo same > "$BASE/same.txt"; ln -s "$BASE/same.txt" "$H/rules/n.md"
+  newver same rules/n.md
+  if [ "$mode" = range ]; then run HEAD~1..HEAD --claude; else run --claude; fi
+  check "$l, link: exit 0" "$RC" "0"
+  user_link "$l, link: kept" "$(find "$H/install-lock/changed" -path '*/rules/n.md' 2>/dev/null | head -n1)" "$BASE/same.txt"
+  has "$l, link: named" "$(said)" "rules/n.md"
+  check "$l, link: target untouched" "$(cat "$BASE/same.txt")" "same"
+done
+
+echo "== nothing edited, nothing said"
+for mode in full range; do
+  l="unedited update ($mode)"
+  rich
+  link_readme
+  run --claude
+  echo readme-v2 > "$REPO/docs/README.md"
+  newver next $EDITED
+  sync_as "$mode"
+  check "$l: exit 0" "$RC" "0"
+  check "$l: README updated" "$(cat "$H/hooks/README.md" 2>/dev/null)" "readme-v2"
+  quiet "$l"
+done
+
+echo "== a named pipe at an agentic name"
+put_pipe() { guard "$H/$1"; mkdir -p "$(dirname "$H/$1")"; rm -rf "${H:?}/$1"; mkfifo "$H/$1"; }
+pipe_run() { # <label> <path> <full|range>
+  RUN_TIMEOUT=60
+  sync_as "$3"
+  unset RUN_TIMEOUT
+  [ "$RC" -ne 124 ] && [ "$RC" -ne 137 ] && ok "$1: does not hang" || bad "$1: does not hang" "rc=$RC"
+  failed "$1"
+  [ -p "$H/$2" ] && ok "$1: pipe left" || bad "$1: pipe left" "not a pipe: $H/$2"
+}
+for p in $EDITED agents/x.md skills/s1 agents/planner; do
+  rich
+  put_pipe "$p"
+  pipe_run "pipe, never installed, $p" "$p" full
+done
+for p in $EDITED agents/x.md; do
+  rich
+  run --claude
+  : > "$H/install-lock/unfinished"
+  put_pipe "$p"
+  pipe_run "pipe after break-off, $p" "$p" full
+done
+for p in $EDITED; do
+  rich
+  run --claude
+  rm "$H/install-lock/record.json"
+  put_pipe "$p"
+  newver next "$p"
+  pipe_run "pipe, no record, range, $p" "$p" range
+done
+for p in rules/n.md hooks/h.sh agents/x.md; do
+  for mode in full range; do
+    fixture
+    run --claude
+    put_pipe "$p"
+    mkdir -p "$REPO/agent-agnostic/agents"
+    newver theirs "$p"
+    pipe_run "pipe at a name new to the record, $p ($mode)" "$p" "$mode"
+  done
+done
+for state in broke-off norecord; do
+  fixture
+  link_readme
+  run --claude
+  if [ "$state" = broke-off ]; then : > "$H/install-lock/unfinished"; else rm "$H/install-lock/record.json"; fi
+  put_pipe hooks/README.md
+  echo readme-v2 > "$REPO/docs/README.md"; push_all "$REPO" target
+  pipe_run "pipe at README, range, $state" hooks/README.md range
+done
+
+echo "== a copy that cannot be made"
+if [ "$(id -u)" = 0 ]; then
+  echo "  SKIP  read-only folder has no effect as root"
+else
+  for state in norecord broke-off; do
+    for p in $EDITED agents/x.md; do
+      l="no copy ($state, $p)"
+      rich
+      if [ "$state" = broke-off ]; then run --claude; rm "$H/settings.json"; : > "$H/install-lock/unfinished"; fi
+      mkdir -p "$(dirname "$H/$p")"; echo mine > "$H/$p"
+      ro_changed
+      run --claude
+      failed "$l"
+      user_file "$l: user's file as it was" "$H/$p" mine
+      rw_changed
+      run --claude
+      check "$l control: writable folder, exit 0" "$RC" "0"
+      check "$l control: copy kept" "$(kept "$p")" "mine"
+    done
+  done
+  for kind in file filelink dangling dirlink; do
+    l="no copy, own $kind"
+    fixture
+    ship_names
+    plant_names "$kind"
+    ro_changed
+    run --claude
+    failed "$l"
+    for n in $NAMES; do
+      if [ "$kind" = file ]; then user_file "$l: $n as it was" "$H/$n" "mine-$n"
+      else user_link "$l: $n as it was" "$H/$n" "$(target_of "$kind")"; fi
+    done
+    check "$l: nothing new in the linked folder" "$(find "$BASE/extdir" -mindepth 1 -printf '%P ')" "in.txt "
+    rw_changed
+  done
+  fixture
+  ship_names
+  mkdir -p "$H/hooks" "$BASE/extdir"; ln -s "$BASE/extdir" "$H/hooks/h.sh"
+  ro_changed
+  run --claude
+  failed "no copy, folder link at a hook only"
+  user_link "no copy, folder link at a hook only: link as it was" "$H/hooks/h.sh" "$BASE/extdir"
+  check "no copy, folder link at a hook only: folder stays empty" "$(find "$BASE/extdir" -mindepth 1)" ""
+  rw_changed
+fi
+
+echo "== antigravity target as before"
+fixture
+mkdir -p "$H/rules" "$BASE/extdir"
+echo mine > "$H/rules/g.md"; ln -s "$BASE/extdir" "$H/rules/a.md"
+run --agy
+check "antigravity: user's file replaced as before" "$(cat "$H/rules/g.md" 2>/dev/null)" "g-v1"
+user_link "antigravity: folder link stays" "$H/rules/a.md" "$BASE/extdir"
+gone "antigravity: no copies, no install lock" "$H/install-lock"
+check "antigravity: no message" "$(said)" ""
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" = 0 ]
