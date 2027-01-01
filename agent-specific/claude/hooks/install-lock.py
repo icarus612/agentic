@@ -330,6 +330,29 @@ class Install:
         shutil.move(self.home / relative, target)
         return place
 
+    def keep(self, unit, staged):
+        """Carries the user's files in a folder unit over to its staged copy."""
+        def stop(error):
+            raise error
+
+        ours = (self.record() or {}).get("files", {})
+        top = self.home / unit
+        for folder, folders, names in os.walk(top, onerror=stop):
+            for name in names + [n for n in folders if os.path.islink(os.path.join(folder, n))]:
+                live = Path(folder, name)
+                path = live.relative_to(self.home).as_posix()
+                if path in ours:
+                    continue
+                inside = live.relative_to(top)
+                target = staged / inside
+                if not blocked_parent(staged, inside.parts) and lstat(target) is None:
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(live, target, follow_symlinks=False)
+                elif not (is_file(live) and is_file(target) and live.read_bytes() == target.read_bytes()):
+                    kept, place = self.slot(path)
+                    shutil.copy2(live, kept, follow_symlinks=False)
+                    self.note("kept a copy of", path, place)
+
     def record(self):
         try:
             value = parse_object(read_own(self.notes / "record.json"))
@@ -742,7 +765,7 @@ def parse_arguments(argv):
     parser = Parser(prog="install-lock.py")
     parser.add_argument("--home", default="~/.claude")
     commands = parser.add_subparsers(dest="command", required=True, parser_class=Parser)
-    parsers = {name: commands.add_parser(name) for name in ("merge", "begin", "finish", "check")}
+    parsers = {name: commands.add_parser(name) for name in ("merge", "begin", "finish", "check", "keep")}
     for command in parsers.values():
         command.add_argument("--home", default=argparse.SUPPRESS)
     parsers["merge"].add_argument("source")
@@ -750,6 +773,8 @@ def parse_arguments(argv):
     for name in ("begin", "finish"):
         parsers[name].add_argument("--lock-fd", type=int, required=True)
     parsers["finish"].add_argument("--repo", required=True)
+    parsers["keep"].add_argument("unit")
+    parsers["keep"].add_argument("staged", type=Path)
     return parser.parse_args(argv)
 
 
@@ -765,6 +790,8 @@ def main(argv):
             run_merge(install, arguments.source, arguments.installed)
         elif arguments.command == "begin":
             install.begin(arguments.lock_fd)
+        elif arguments.command == "keep":
+            install.keep(arguments.unit, arguments.staged)
         else:
             lines = os.fsdecode(sys.stdin.buffer.read()).split("\n")
             install.finish(arguments.lock_fd, arguments.repo, [line for line in lines if line])

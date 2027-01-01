@@ -25,6 +25,7 @@
 #
 #   With the claude target, install-lock.py also records and verifies what was
 #   installed, moving aside files that a later install no longer lists.
+#   Your own files in a synced folder are carried over into the new copy.
 #
 #   With the claude target and no --home, it finally runs install-caveman.sh (Caveman CLI, unwired).
 #   Files named AGENTS.md and .gitkeep are repo documentation/scaffolding and
@@ -188,6 +189,11 @@ for TARGET_MODE in "${targets[@]}"; do
     python3 "$lock_tool" --home "$claude_home" merge "$1" "$2"
   }
 
+  keep_user_files() { # <unit> <installed-folder> <staged-folder>
+    [ "$TARGET_MODE" != "claude" ] || [ ! -d "$2" ] || [ -L "$2" ] \
+      || python3 "$lock_tool" --home "$claude_home" keep "$1" "$3"
+  }
+
   fail=0
   sync_unit() {
     local unit="$1" label="${2:-SYNCED}" src dest tmp
@@ -195,7 +201,15 @@ for TARGET_MODE in "${targets[@]}"; do
     dest="$claude_home/$unit"
     if [ -z "$src" ]; then
       [ "$unit" = "settings.json" ] && return
-      if [ -e "$dest" ]; then rm -rf "$dest"; echo "DELETED ($TARGET_MODE): $unit"; fi
+      if [ -e "$dest" ]; then
+        tmp="$dest.sync-tmp.$$"
+        rm -rf "$tmp"
+        keep_user_files "$unit" "$dest" "$tmp" || { echo "sync-install: could not keep your files in $unit ($TARGET_MODE)" >&2; rm -rf "$tmp"; fail=1; return; }
+        # The staged folder exists only when a user file was carried over.
+        rm -rf "$dest" && { [ ! -d "$tmp" ] || mv "$tmp" "$dest"; } \
+          || { echo "sync-install: delete failed for $unit ($TARGET_MODE); any files of yours are also in $tmp" >&2; fail=1; return; }
+        echo "DELETED ($TARGET_MODE): $unit"
+      fi
       return
     fi
     mkdir -p "$(dirname "$dest")"
@@ -219,9 +233,10 @@ for TARGET_MODE in "${targets[@]}"; do
       tmp="$dest.sync-tmp.$$"
       rm -rf "$tmp"
       cp -RL "$src" "$tmp" || { echo "sync-install: copy failed for $unit ($TARGET_MODE)" >&2; rm -rf "$tmp"; fail=1; return; }
-      rm -rf "$dest"
-      mv "$tmp" "$dest" || { echo "sync-install: install failed for $unit ($TARGET_MODE)" >&2; rm -rf "$tmp"; fail=1; return; }
-      diff -r "$src" "$dest" >/dev/null || { echo "sync-install: verify failed for $unit ($TARGET_MODE)" >&2; fail=1; return; }
+      diff -r "$src" "$tmp" >/dev/null || { echo "sync-install: verify failed for $unit ($TARGET_MODE)" >&2; rm -rf "$tmp"; fail=1; return; }
+      keep_user_files "$unit" "$dest" "$tmp" || { echo "sync-install: could not keep your files in $unit ($TARGET_MODE)" >&2; rm -rf "$tmp"; fail=1; return; }
+      rm -rf "$dest" && mv "$tmp" "$dest" \
+        || { echo "sync-install: install failed for $unit ($TARGET_MODE); the new copy is in $tmp" >&2; fail=1; return; }
     else
       tmp="$dest.sync-tmp.$$"
       cp "$src" "$tmp" || { echo "sync-install: copy failed for $unit ($TARGET_MODE)" >&2; rm -f "$tmp"; fail=1; return; }
