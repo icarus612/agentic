@@ -39,7 +39,7 @@ agentic/
 ├── agent-specific/            # bound to ONE agent tool               (never a skill/rule install)
 │   ├── claude/                #   settings.json — versioned source of ~/.claude/settings.json
 │   │                          #   (MERGED into the install, never copied over it)
-│   │   ├── hooks/             #   Claude-only: claude-install-drift.sh, confirm-check.sh,
+│   │   ├── hooks/             #   Claude-only: install-lock.py, confirm-check.sh,
 │   │   │                      #   confirm-record.sh, lane-bind-on-launch.sh, prose-question-guard.sh
 │   │   └── rules/             #   claude-runtime.md
 │   └── antigravity/           #   hooks.json, hooks/, rules/, skills/ — the Antigravity port
@@ -149,7 +149,8 @@ Distribution is deliberately copy-paste, not symlinks or a setup script, so it
 behaves identically across platforms with zero tooling.
 `agent-agnostic/hooks/sync-install.sh` automates the universal-domain copy for
 THIS repo's own working copy to both Claude and Antigravity (accepts `--claude` and `--agy` flags). It is what the sync run after a PR merges, from the main checkout,
-after every landing, deletions included.
+after every landing, deletions included. The install refuses anything that is not
+exactly GitHub's `main`, and `install-lock.py` puts changed installed files back.
 
 ## Contributing
 
