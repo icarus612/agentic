@@ -302,8 +302,8 @@ if [ -f "$SKILL" ]; then
   absent "header: no ': ' in description" '^description: .*: ' "$TMP/fm" 'description: a: b'
   present "header: domain" '^domain: *universal *$' "$TMP/fm"
   present "header: rules" '^rules: *\[ *verify-dont-assume, *model-policy, *artifact-locations *\] *$' "$TMP/fm"
-  present "header: model" '^model: *opus *$' "$TMP/fm"
-  present "header: model-fallback" '^model-fallback: *\[ *sonnet, *gemini-pro *\] *$' "$TMP/fm"
+  present "header: model" '^model: *sonnet *$' "$TMP/fm"
+  present "header: model-fallback" '^model-fallback: *\[ *gemini-pro *\] *$' "$TMP/fm"
   absent "header: no context line" '^context:' "$TMP/fm" 'context: fork'
 
   if [ -f "$ORCH" ]; then
