@@ -423,13 +423,68 @@ check "linked target staged: nothing written" "$(snap "$H")" "$before"
 
 fixture
 link_readme
-ln -s ../../docs/nowhere.md "$REPO/agent-agnostic/hooks/broken.md"
+ln -s ../../docs/nowhere.md "$REPO/agent-agnostic/rules/README.md"
 push_all "$REPO" broken
 run --claude
-check "broken link: exit 0" "$RC" "0"
-gone "broken link: not installed" "$H/hooks/broken.md"
-check "broken link: not in the record" "$(jget "$H/install-lock/record.json" '"hooks/broken.md" in d["files"]')" "False"
+check "broken README.md link: exit 0" "$RC" "0"
+gone "broken README.md link: not installed" "$H/rules/README.md"
+check "broken README.md link: not in the record" "$(jget "$H/install-lock/record.json" '"rules/README.md" in d["files"]')" "False"
 check "broken link control: good link listed" "$(listed)" "True"
+
+echo "== a link not named README.md"
+add_link() { # <path in repo> <link text>
+  mkdir -p "$REPO/docs/skilldir" "$(dirname "$REPO/$1")"
+  echo dir-v1 > "$REPO/docs/skilldir/SKILL.md"
+  ln -s "$2" "$REPO/$1"
+  push_all "$REPO" add-link
+  check "$1 fixture: committed as a link" "$(git -C "$REPO" ls-files -s -- "$1" | cut -c1-6)" "120000"
+}
+drop_link() { rm "$REPO/$1"; push_all "$REPO" drop-link; }
+
+while read -r flag path target label <&3; do
+  fixture
+  add_link "$path" "$target"
+  refused "$label ($flag)" "$flag"
+  has "$label ($flag): names the link" "$ERR" "${path##*/}"
+  drop_link "$path"
+  run "$flag"
+  check "$label ($flag) control: link removed, installs (exit)" "$RC" "0"
+  there "$label ($flag) control: rule installed" "$H/rules/a.md"
+done 3<<'EOF'
+--claude agent-agnostic/rules/linked-rule.md ../../docs/notes.md linked rule
+--claude agent-agnostic/hooks/linked-hook.sh ../../docs/notes.md linked hook
+--claude agent-agnostic/skills/s1/linked-extra.md ../../../docs/notes.md linked file inside a skill
+--claude agent-agnostic/hooks/broken.md ../../docs/nowhere.md broken link
+--claude agent-agnostic/skills/linked-dir ../../docs/skilldir linked directory
+--claude agent-specific/claude/hooks/linked-claude.py ../../../docs/notes.md linked claude hook
+--claude agent-specific/antigravity/rules/linked-agy.md ../../../docs/notes.md linked antigravity rule
+--agy agent-specific/antigravity/rules/linked-agy.md ../../../docs/notes.md linked antigravity rule
+--agy agent-agnostic/rules/linked-rule.md ../../docs/notes.md linked shared rule
+EOF
+
+fixture
+link_readme
+run --claude
+check "installed home: first install" "$RC" "0"
+echo a-v2 > "$REPO/agent-agnostic/rules/a.md"
+add_link agent-agnostic/rules/linked-rule.md ../../docs/notes.md
+before=$(snap "$H")
+record=$(cat "$H/install-lock/record.json")
+run --claude --check
+has "installed home: --check still reports the changed rule" "$OUT $ERR" "STALE"
+for range in "" HEAD~1..HEAD; do
+  run ${range:+"$range"} --claude
+  label="installed home${range:+, ranged}"
+  [ "$RC" -ne 0 ] && ok "$label: refused" || bad "$label: refused" "exit 0: $OUT $ERR"
+  has "$label: names the link" "$ERR" "linked-rule.md"
+  check "$label: no installed file changed" "$(snap "$H")" "$before"
+  check "$label: record unchanged" "$(cat "$H/install-lock/record.json")" "$record"
+  gone "$label: no unfinished" "$H/install-lock/unfinished"
+done
+drop_link agent-agnostic/rules/linked-rule.md
+run --claude
+check "installed home control: link removed, installs (exit)" "$RC" "0"
+check "installed home control: new rule arrives" "$(cat "$H/rules/a.md" 2>/dev/null)" "a-v2"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" = 0 ]

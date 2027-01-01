@@ -729,6 +729,16 @@ for opt in "--" "-P" "-L" "-P --" "-L -P" "-LP"; do
 done
 expect "cd - keeps the tracked folder: commit denied" deny bash "cd $MAINCO && cd - && git commit -m x" "$SESSFEAT"
 expect "cd - alone keeps the session folder: commit allowed" allow bash "cd - && git commit -m x" "$SESSFEAT"
+expect "cd -e feature worktree then commit allowed" allow bash "cd -e $WT && git commit -m x" "$MAINCO"
+expect "cd -e main checkout then commit denied" deny bash "cd -e $MAINCO && git commit -m x" "$SESSFEAT"
+expect "cd -@ is not skipped: commit denied" deny bash "cd -@ $WT && git commit -m x" "$MAINCO"
+expect "cd -@ is not skipped: commit allowed" allow bash "cd -@ $MAINCO && git commit -m x" "$SESSFEAT"
+for opt in -P -L -e; do
+  expect "pushd $opt keeps the tracked folder: commit denied" deny bash "pushd $opt $WT; git commit -m x" "$MAINCO"
+  expect "pushd $opt keeps the tracked folder: commit allowed" allow bash "pushd $opt $MAINCO; git commit -m x" "$SESSFEAT"
+done
+expect "pushd -- feature worktree then commit allowed" allow bash "pushd -- $WT && git commit -m x" "$MAINCO"
+expect "pushd -- main checkout then commit denied" deny bash "pushd -- $MAINCO && git commit -m x" "$SESSFEAT"
 
 echo "gh pr merge: PR or repo not written out"
 says_unreadable() { [[ "${ERR,,}" =~ (could\ not|couldn.t|cannot|unable\ to)\ (be\ )?(read|reach) ]]; }
