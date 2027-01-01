@@ -48,7 +48,7 @@ agentic/
 │   ├── skills/                #   the 9 tech-agnostic forks/gates, plus dae (router +
 │   │                          #   workflows.yaml type table + middle files +
 │   │                          #   report-skeleton.md) and orchestrate; plus pixel-art, a
-│   │                          #   standalone user-invoked skill (see below)
+│   │                          #   standalone user-invoked skill (see below), and status-page
 │   ├── hooks/                 #   smart-lint, smart-test, ntfy, … (settings.json-wired),
 │   │                          #   plus workflow-setup.sh, resolve-config.sh, resolve-type.sh,
 │   │                          #   resolve-anchor.sh, sync-install.sh, scope-writes.sh,
@@ -76,7 +76,7 @@ agentic/
 ├── .github/                   # publish-docs.yml — canonical; post-merge docs→Confluence publish (no-op here)
 ├── scripts/                   # pick-tests.py — this repo's test selector; publish-docs.yml — SYMLINK
 │                              #   into .github/workflows/, not the reverse (see docs/scripts/README.md)
-├── tests/                     # contract tests (111 `*.test.sh` files), plus `run-isolated.sh`, the sealed runner
+├── tests/                     # contract tests (113 `*.test.sh` files), plus `run-isolated.sh`, the sealed runner
 └── docs/                      # meta-docs about the repo (this tree)
 ```
 
@@ -87,6 +87,10 @@ Its `pixelart` tool lives in the private repo `icarus612/pixel-art-builder` and 
 installed from `@main` on first use (stage 0 checks for it and installs it if absent;
 the repo has no version tags). The procedure and install line live in `SKILL.md`; this
 page does not repeat them.
+
+`agent-agnostic/skills/status-page/` (`SKILL.md` and `page.html`) keeps one
+shared status page per project. It is used by hand or by dae; see
+[Status page](pipeline.md#status-page).
 
 See [`pipeline.md`](pipeline.md) for the dae pipeline and
 [`tool-based.md`](tool-based.md) for the tech layers.
@@ -192,7 +196,7 @@ off to" or "is composed with."
   that no-ops in this repo, since this repo configures no publish target;
   it ships as a working, copyable reference for consuming projects. Still
   no build system, license, `CONTRIBUTING.md`, or `CHANGELOG`. `tests/`
-  holds 111 contract-test files (plain Bash) — no test framework. The one runner is
+  holds 113 contract-test files (plain Bash) — no test framework. The one runner is
   `tests/run-isolated.sh`, a sealed runner for test files whose text holds the
   path of a run file under `.artifacts/`, which the live shell guard refuses to
   run plainly. The guard skips a script unchanged from the base branch, so most

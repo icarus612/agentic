@@ -77,7 +77,8 @@
       "Bash(~/.claude/hooks/verify-run-scope.sh:*)",
       "Bash(~/.claude/hooks/check-diff-hygiene.sh:*)",
       "Bash(~/.claude/hooks/progress-log.sh:*)",
-      "Bash(~/.claude/hooks/remove-lane.py:*)"
+      "Bash(~/.claude/hooks/remove-lane.py:*)",
+      "Bash(~/.claude/skills/dae/scripts/save-setting.sh:*)"
     ],
     "deny": [
       "Bash(git clean -f:*)",
