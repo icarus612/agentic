@@ -2,6 +2,15 @@
 
 ## 12-30-26
 
+Plan `test-picker-12-30-26` (PR 37). Subphases 1.1, 1.2 and 2.1 shipped. Code review round 1 was tentative, proceed, with no blocking finding.
+
+- New `scripts/pick-tests.py`: prints the `tests/*.test.sh` files a change reaches, by file name, by the test file itself, and by the folders a test uses. It runs no test.
+- A changed file that no test names prints a `skipped:` line. Changes under `docs/` and `project-plans/` pick no tests.
+- `AGENTS.md` names the script as this repo's `test-scope` selector and says to copy its `skipped:` lines into the run's test record.
+- Tests: new `tests/pick-tests.test.sh`, 148 passed and 0 failed at `5094836`.
+- Saved, not fixed: the two PR 35 leftovers and the script's limits (`docs/known-issues.md`), and the auditor's use of the `skipped:` lines (`project-plans/proposals/unfinished-items.md`).
+- Docs: `docs/architecture.md`, `docs/known-issues.md`; `scripts/README.md` moved to `docs/scripts/README.md` with a link left in its place.
+
 Plan `hook-rebuild-12-29-26`, the first small PR of the hook rebuild. Subphases 1.1, 1.2, 1.3 and 5.1 shipped; specs S1 to S4 and S10 are met. S5 to S9 and S11 to S20 are not in this PR (dropped here, carried to later PRs). Code review round 1 was tentative, proceed.
 
 - New `remove-lane.py`: one call removes a finished builder worktree and its branch, never with force, and refuses anything else with the reason. The settings `allow` list holds it, so it does not prompt. `git worktree remove` stays on the `ask` list.
