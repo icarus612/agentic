@@ -503,8 +503,8 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   No handler is `if`-narrowed. The three Bash guards,
   `scope-writes.sh`, `parent-tree-guard.sh`, `lane-artifact-shell-guard.sh` and
   every `Stop` hook are unscoped by design (guards must see every call; an `if`
-  on `Stop` stops the hook running); `smart-lint`, `smart-test`,
-  `lane-bind-on-launch` are unscoped because `if` does not match their calls
+  on `Stop` stops the hook running); `smart-lint`, `smart-test`
+  and `lane-bind-on-launch` are unscoped because `if` does not match their calls
   (see `known-issues.md`). `install-lock.py check` (`SessionStart` and `Stop`,
   30) has no `if` either. The test pins this.
 - `pr-ready-hygiene-guard.sh` (`PreToolUse` on Bash) gates the draft-to-ready PR
@@ -739,6 +739,18 @@ Claude again at the next session start. An install that breaks off leaves an
 file is repaired.
 
 A linked `README.md` in the source folders installs as a real file.
+
+An install keeps your own files and links inside a skill or agent folder that it
+replaces, and also when agentic removes that folder. `keep_user_files` in
+`sync-install.sh` runs `install-lock.py keep` to do this, for the Claude target
+only.
+
+- A file of yours where agentic now ships one is replaced. A copy is kept in
+  `install-lock/changed/`.
+- A file added to such a folder after the first install does not stay there. The
+  check moves it to `install-lock/changed/`.
+- If your files can't be carried over, the install fails and the old folder
+  stays.
 
 ### Locked places
 

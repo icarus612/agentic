@@ -220,7 +220,7 @@ explicit `timeout`, but a `PreToolUse` guard that times out fails open: the call
 timeout bounds a hung guard; it does not make it block. Separately, `if` could not be used to
 narrow most hooks. Probed on Claude Code 2.1.318 (2026-11-05):
 
-- `if: "Edit(//**/*.ts)"` fires for `Edit` but not `Write`, so `smart-lint`, `smart-test` stay
+- `if: "Edit(//**/*.ts)"` fires for `Edit` but not `Write`, so `smart-lint` and `smart-test` stay
   unscoped (narrowing would skip every Write).
 - `if: "Agent(builder)"` never matches a builder launch, so `lane-bind-on-launch` stays unscoped.
 - The three Bash guards are unscoped by choice: a hand-copied `if` can drift narrower than the
@@ -765,6 +765,9 @@ Install and notes:
 - A read-only `settings.json` fails the install partway and leaves the unfinished note.
 - A locked top folder that is a link gets no new-file check and no put-back; the user is told.
 - An install needs GitHub. A PR that lands between the pull and the install makes it refuse until the next pull.
+- The first install has no record. In a skill or agent folder it installs, each file that differs from agentic's new one counts as yours, so expect "kept a copy of" lines. A file that agentic dropped earlier stays.
+- An install that fails while it carries your files over leaves the old folder. A retry can keep a second copy of the same file.
+- An empty folder of yours inside a skill or agent folder is not carried over.
 
 Merge check misses:
 

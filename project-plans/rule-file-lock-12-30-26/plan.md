@@ -277,7 +277,7 @@ Read on 12-31-26 from `code.claude.com/docs/en/`:
   - A commit with no `settings.json`: the installed one is still there afterwards.
 - **Test oracle:** new contract tests for the refusals; existing suite for the rest
 - **Test approach:** the five existing files build repos with no `origin`. Give each fixture a bare `origin`, push after each fixture commit that is then synced, and copy `install-lock.py` in wherever the Claude target is synced. One assertion must change: C3 in `tests/sync-install-settings-merge.test.sh` says the repo wins on `tui`. It becomes two cases, one where the user changed it and one where the user did not. C7 keeps passing, because there the install still has agentic's old value. The other assertions stay; any further change is listed in the exit report with its reason. `tests/caveman-vendored.test.sh` counts `curl` and `gh` calls: use plain `git fetch`.
-- **Shipped:** as planned (lane 1), with rework after review: a linked source file installs as a real file (lane 5), and any link not named `README.md` is refused (lane 6).
+- **Shipped:** as planned (lane 1), with rework after review: a linked source file installs as a real file (lane 5), and any link not named `README.md` is refused (lane 6). Rework after the PR gate (lane 8): an install keeps the user's own files in skill and agent folders.
 
 ## Phase 2: Merges, pushes and a leftover
 
