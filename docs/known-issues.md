@@ -603,12 +603,26 @@ Saved from: type-binding-12-17-26 S11
 - **"Capped" wording.** `agent-agnostic/AGENTS.md:232,243`, `agent-agnostic/skills/dae/SKILL.md:148` and `agent-agnostic/agents/committee.md:55` still say "capped" for the review loops. The round rule (3 rounds, or sooner when the blocking count does not drop) is not named there. Loosely true, not wrong; the docs under `docs/` are already updated.
 - **Open question: ask-file writes.** `<run-dir>/asks/<n>.md` is allowed for the main session since `stop-check-base-12-29-26`. The other paths `dae/SKILL.md:135` names (the build middle file's ask file, the ask-of-record path) are still untested.
 - **Open question: committee and the four questions.** At rigor med or high, how do committee members' `### Four questions` lines reach the single round that `validate-report.sh --kind plan-review` checks? The committee text did not change.
-- **Open question: progress page.** Publishing, updating and deleting the page (3.3, 4.2) needs the installed change; whether any hook refuses the main session's artifact-tool calls is untested.
+- **Open question: artifact-tool calls.** The per-run progress page is gone; the [status page](pipeline.md#status-page) replaced it. Whether any hook refuses the artifact-tool calls it needs is still untested.
 - **Saved-items check: Specs above the ask.** `check-unfinished.sh` stops reading the user's words only at `## Specs`. A spec that puts Specs above the Ask of record would let any decline pass. `spec-format` fixes the order, so this needs a malformed spec.
 - **Saved-items check: notes count as the user's words.** Sections marked as not the user's words that sit above Specs count as the user's words, so a decline quoting one would pass.
 - **Saved-items check: two untested cases.** No test yet puts a level-3 heading, or quotes a `## Specs` line, inside an ask entry.
 
 **Status.** No plan. The plan's own post-landing checks (in `project-plans/dae-simplify-12-20-26/plan.md`, run after `sync-install.sh`) cover the three open questions; none has run yet.
+
+## `status-page-offer-12-30-26` (status page): what is not solved or not tried
+
+- **A docs or plans folder saved only on this computer does not reach the guards.** `save-setting.sh` accepts `CLAUDE_DOCS_DIR` and `CLAUDE_PROJECT_PLANS_DIR`, but `scope-writes.sh`, `parent-tree-guard.sh` and `verify-run-scope.sh` read them from the run's worktree, which has no `.claude/settings.local.json`. dae saves neither today; the first-time setup step must settle it.
+- **Saving is refused where git does not ignore the local settings file.** `save-setting.sh` refuses when git does not ignore the project's `.claude/settings.local.json`. This repo's tracked `.gitignore` does not list it; on this computer a user-level git ignore file covers it. On a computer without that, dae says why and gives the line to add by hand. The first-time setup step has this on its list.
+- **Not tried live.** The real artifact database and its version checks, publishing the page, the phone view, two sessions updating at once, saving the setting with no permission prompt, and whether a guard refuses the script or the artifact tools. The plan's post-landing checks cover them.
+- **No repo test covers how `page.html` behaves in a browser.** `tests/status-page.test.sh` runs its logic block in Node and greps the file. The tabs and panels were checked once by hand in headless Chrome with a stand-in database, where a display bug was found that no test would catch.
+- **Same folder name.** A page with no readme link is found by its title, so two projects in folders with the same name find the same page.
+- **Long saved titles.** A `saved/` id is cut under 200 bytes, so two titles that differ only after the cut share one line.
+- **Old per-run pages.** A run that was open during the install may hold a `Progress page` section in its log. The new `cleanup-merged` does not hand that page back; delete it by hand.
+
+**Source.** `agent-agnostic/skills/status-page/`, `agent-agnostic/skills/dae/scripts/save-setting.sh`; the plan's Risks and the lane exit reports.
+
+**Status.** The first two items are saved with the first-time setup step in `project-plans/proposals/unfinished-items.md`. The rest have no plan.
 
 ## `stop-check-base-12-29-26` (stop check, docs in the docs root): what the run leaves open
 

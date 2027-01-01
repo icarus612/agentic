@@ -285,10 +285,9 @@ in a fresh wizard, never recorded as skipped. In a live run the main session
 writes each ask to `<run-dir>/asks/<number>.md`; no subagent may. The plan check
 reads the read-back from the questions file.
 
-The orchestrator keeps one progress page per run (asked, done, open), as an
-artifact page the user can open on a phone, or a `Progress table` section of
-the progress log when the artifact tools are missing. `cleanup-merged` hands
-the page back for deletion after the merge.
+The orchestrator keeps one asked / done / open table per run, in the `Progress
+table` section of the run's progress log. No run makes a page of its own. Where
+the project's [status page](#status-page) is on, the run also has a tab there.
 
 The plan check runs on every plan, live plans at the lowest rigor included,
 and on diagnose and sync reports before their gates (a report is checked for
@@ -336,6 +335,46 @@ promotion; large artifacts go to Google Drive per `external-storage-cap`.
 **`document-confluence`** is a manual/recovery sync that mirrors the local
 docs tree to Confluence — never a record stage, never a source of truth.
 
+## Status page
+
+`status-page` is its own skill: one shared Claude artifact page per project,
+titled `Agent work: <repo folder name>`. It works outside dae too: any session
+can run it by hand. dae loads it only where the page is on
+([`CLAUDE_STATUS_PAGE`](conventions.md#the-status-page-setting)) or the user
+said yes for one run. The skill never decides that itself. If the artifact tools
+are missing it says so in one line and the work goes on.
+
+**What the page shows.** An overview tab: waiting on you (with open questions),
+running now, overlap, next up, recently done (the 10 newest) and saved for
+later. Then one tab per run: name, PR, branch, stage, last update, the asked /
+done / open table, what waits on you, and the paths it changes. The page only
+reads. Its data is in the page's own database, so updating never republishes it.
+
+**Four actions.**
+
+| Action | Does |
+|---|---|
+| `open` | Finds the page (link in `<docs-root>/README.md`, then the title among the user's own artifacts), else publishes `page.html` and declares the database. It never deletes a page without a yes. |
+| `update` | Writes this run's record, `runs/<run-name>`, with the version it read, so another session's change is not overwritten. |
+| `compare` | Returns the other runs whose paths overlap this run's. |
+| `remove` | Takes the run's tab off. Adds a "recently done" line only when the work merged. |
+
+**Tab name**, in this order: the text after the last `|` in the chat's title
+(`Dae Games | ToB` gives `ToB`), also after a PR opens; else `#<pr>`; else the
+run name (the branch without `<type>/`, or a chat run's report folder name).
+
+**Overlap.** Two runs overlap when a path of one equals a path of the other, or
+is a folder that holds it (whole segments: `src/a` does not hold `src/ab`). The
+page puts an `overlap` badge on both runs and names the shared paths. Where the
+page is on, dae also runs `compare` once a run has its plan (before the approval
+question, after an adopted plan, after a plan change, and for each new phase of
+a live run) and tells the user. It is a warning and never blocks.
+
+**In a dae run** the page id is in the log's `Status page` section. After the
+merge, `cleanup-merged` returns `status-tab-remove-pending: <page id>
+<run-name>` and the main session removes the tab. The page stays. A chat run
+removes its own tab once it has answered.
+
 ## Hooks & scripts
 
 Bash, applying to a **consuming** project, not to `agentic` (except
@@ -361,6 +400,22 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   reason and changes nothing. The settings `allow` list holds the call, so it
   does not prompt; the `ask` entry for `git worktree remove` stays),
   `mark-syllabus.sh`, `verify-scope.sh`,
+  `save-setting.sh` (in the `dae` skill's `scripts/` folder; `save-setting.sh
+  <name> <value>` sets one `env` key, as a string, in the main checkout's
+  `.claude/settings.local.json` and writes no other file, also when run from a
+  worktree. It takes six names: `CLAUDE_STATUS_PAGE` and
+  `CLAUDE_GH_AUTO_DELETE` (`true` or `false`), `CLAUDE_DOCS_DIR`,
+  `CLAUDE_PROJECT_PLANS_DIR` and `CLAUDE_WORKFLOWS_DIR` (a path), and
+  `CLAUDE_DOCS_PUBLISH` (a publish target). It refuses any other name,
+  `CLAUDE_BASE_BRANCH` and `CLAUDE_HOTFIX_MAIN_AUTHORIZED` included; any other
+  argument count; an empty value or one with a line break; a value
+  `resolve-config.sh` does not read back as given; `CLAUDE_WORKFLOWS_DIR` while
+  the repo has a linked worktree; and a settings file that git does not ignore,
+  is a symlink or not a regular file, or is not a JSON object with an object
+  `env`. A refusal leaves the file as it was. One line in `permissions.allow`,
+  `Bash(~/.claude/skills/dae/scripts/save-setting.sh:*)`, lets it run without a
+  prompt when written exactly that way. dae calls it only for
+  `CLAUDE_STATUS_PAGE`),
   `verify-run-scope.sh` (whole-run diff vs the union of exit reports, at the
   PR gate; symlinks whose target resolves inside the docs root, doc-format's
   mirror links, are harness-owned), `plan-lifecycle.sh` (every plan move:
@@ -410,7 +465,8 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   branch is gone and asks nothing; otherwise it returns
   `remote-delete-pending: <branch>` and the main session asks the user through
   `AskUserQuestion` before running `git push origin --delete`. Those four delete
-  patterns are on the `ask` list in `settings.json`, not `deny`. After a
+  patterns are on the `ask` list in `settings.json`, not `deny`. A run with a
+  tab on the status page gets `status-tab-remove-pending` back. After a
   confirmed merge it lists the merged plan's `## Post-landing checks` to the
   user.
 - Guard timeouts: every `PreToolUse` guard in `settings.json` runs as

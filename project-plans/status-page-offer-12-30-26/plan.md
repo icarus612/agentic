@@ -13,13 +13,13 @@
 
 ## Phase syllabus
 - [ ] Phase 1: The status-page skill
-  - [ ] 1.1: The page itself                                  (lane 1)
-  - [ ] 1.2: The skill text                                   (lane 1, after: 1.1)
+  - [x] 1.1: The page itself                                  (lane 1)
+  - [x] 1.2: The skill text                                   (lane 1, after: 1.1)
 - [ ] Phase 2: dae uses it
-  - [ ] 2.1: The on/off switch                                (lane 2)
-  - [ ] 2.2: Run tabs, overlap warning, old run page removed  (lane 2, after: 2.1)
-  - [ ] 2.3: Cleanup hands back the tab; the readme link      (lane 2, after: 2.2)
-  - [ ] 2.4: The save script runs without a popup             (lane 2, after: 2.1)
+  - [x] 2.1: The on/off switch                                (lane 2)
+  - [x] 2.2: Run tabs, overlap warning, old run page removed  (lane 2, after: 2.1)
+  - [x] 2.3: Cleanup hands back the tab; the readme link      (lane 2, after: 2.2)
+  - [x] 2.4: The save script runs without a popup             (lane 2, after: 2.1)
 
 ## Goal & scope
 
@@ -136,6 +136,8 @@ The lanes run at the same time, so these are fixed here.
 - **Test approach:** greps in `tests/status-page.test.sh`, plus the header check (`name` equals the folder, no `context: fork`). Also run `tests/agy-port.test.sh` and `tests/neutral-wording.test.sh`.
 
 ## Phase 2: dae uses it
+
+**Shipped (1.2):** the header is `model: sonnet` with fallback `gemini-pro`, not a copy of `orchestrate`'s (code review round 1). Added beyond the plan: rules for record ids in `runs/`, `saved/` and `done/`.
 
 ### 2.1: The on/off switch
 
