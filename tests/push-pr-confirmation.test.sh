@@ -73,11 +73,16 @@ else
   fail "1: frontmatter has context: fork" "fm=[$FM]"
 fi
 
-# 2 and 6: refspec matcher over git push lines
-push_line_ok() { printf '%s' "$1" | grep -qF '<branch>:<branch>'; }
+# 2 and 6: worktree and refspec matcher over push command lines
+push_line_ok() {
+  printf '%s' "$1" | grep -qF 'git -C <worktree> push' \
+    && printf '%s' "$1" | grep -qF '<branch>:<branch>' \
+    && ! printf '%s' "$1" | grep -qE 'git push( -u)? origin'
+}
 
-PUSH_LINES=$(grep -F 'git push' "$PUSH_MD" | sed 's/[Bb]are `git push`//g' \
-  | grep -E 'git push( -u)? origin|git push *($|[^`[:alnum:]])' || true)
+GIT_PUSH='git( -C (<[^>]*>|[^ ]+))? push'
+PUSH_LINES=$(sed 's/[Bb]are `git push`//g' "$PUSH_MD" \
+  | grep -E "$GIT_PUSH( -u)? origin|$GIT_PUSH *(\$|[^\`[:alnum:]])" || true)
 bad=""
 count=0
 while IFS= read -r line; do
@@ -86,15 +91,37 @@ while IFS= read -r line; do
   push_line_ok "$line" || bad="$bad|$line"
 done <<< "$PUSH_LINES"
 if [ "$count" -ge 3 ] && [ -z "$bad" ]; then
-  pass "2: every non-force git push line uses <branch>:<branch> ($count lines)"
+  pass "2: every non-force push line uses git -C <worktree> push and <branch>:<branch> ($count lines)"
 else
-  fail "2: every non-force git push line uses <branch>:<branch>" "count=$count bad=[$bad]"
+  fail "2: every non-force push line uses git -C <worktree> push and <branch>:<branch>" "count=$count bad=[$bad]"
 fi
 
-if push_line_ok 'git push origin <branch>:<branch>' && ! push_line_ok 'git push origin feature/x'; then
-  pass "6: refspec matcher control (accepts refspec, rejects bare branch)"
+for spec in "open-draft:push -u origin:$OPEN_SEC" "update:push origin:$UPD_SEC" "finalize:push origin:$FIN_SEC"; do
+  nm="${spec%%:*}"
+  rest="${spec#*:}"
+  cmd="git -C <worktree> ${rest%%:*} <branch>:<branch>"
+  if printf '%s' "${rest#*:}" | grep -qF "$cmd"; then
+    pass "2: $nm section pushes with $cmd"
+  else
+    fail "2: $nm section pushes with $cmd" "missing"
+  fi
+done
+
+if push_line_ok 'git -C <worktree> push origin <branch>:<branch>' \
+   && push_line_ok 'git -C <worktree> push -u origin <branch>:<branch>' \
+   && ! push_line_ok 'git -C <worktree> push origin feature/x' \
+   && ! push_line_ok 'git push origin <branch>:<branch>' \
+   && ! push_line_ok 'git push -u origin <branch>:<branch>'; then
+  pass "6: push matcher control (accepts -C refspec, rejects bare branch and missing -C)"
 else
-  fail "6: refspec matcher control" "matcher wrong"
+  fail "6: push matcher control" "matcher wrong"
+fi
+
+DENIAL_SENTENCE='Write the path and the branch out in full, never as a variable; a push that is refused with the right form in the message may be run once in that form.'
+if tr '\n' ' ' < "$PUSH_MD" | tr -s ' ' | grep -qF "$DENIAL_SENTENCE"; then
+  pass "2: file holds the write-out-in-full sentence"
+else
+  fail "2: file holds the write-out-in-full sentence" "missing"
 fi
 
 # 3: marked blocks exist with the right action and --consume
@@ -235,7 +262,7 @@ order_case() {
     fail "5: $name order check < action < consume" "check=[$m] first=[$c] last=[$l] consume=[$k]"
   fi
 }
-order_case open-draft "$OPEN_SEC" "$M_OPEN" "$C_OPEN" 'git push -u origin' 'gh pr create --draft'
+order_case open-draft "$OPEN_SEC" "$M_OPEN" "$C_OPEN" 'git -C <worktree> push -u origin' 'gh pr create --draft'
 order_case finalize "$FIN_SEC" "$M_FIN" "$C_FIN" 'Flip draft to ready.*`gh pr ready`' '`gh pr ready`'
 
 file_order() {
