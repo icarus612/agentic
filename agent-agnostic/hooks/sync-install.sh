@@ -217,7 +217,7 @@ for TARGET_MODE in "${targets[@]}"; do
     if [ -d "$src" ]; then
       tmp="$dest.sync-tmp.$$"
       rm -rf "$tmp"
-      cp -RL "$src" "$tmp" || {echo "sync-install: copy failed for $unit ($TARGET_MODE)" >&2; rm -rf "$tmp"; fail=1; return; }
+      cp -RL "$src" "$tmp" || { echo "sync-install: copy failed for $unit ($TARGET_MODE)" >&2; rm -rf "$tmp"; fail=1; return; }
       rm -rf "$dest"
       mv "$tmp" "$dest" || { echo "sync-install: install failed for $unit ($TARGET_MODE)" >&2; rm -rf "$tmp"; fail=1; return; }
       diff -r "$src" "$dest" >/dev/null || { echo "sync-install: verify failed for $unit ($TARGET_MODE)" >&2; fail=1; return; }
