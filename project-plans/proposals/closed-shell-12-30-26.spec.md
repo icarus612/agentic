@@ -2,7 +2,7 @@
 
 ### Ask of record
 
-Copied word for word from the spec of `hook-rebuild-12-29-26`. Only the entries that concern this piece are copied. The answers on the approval check are in `version-tied-approval-12-30-26.spec.md`.
+Copied word for word from the spec of `hook-rebuild-12-29-26`. Only the entries that concern this piece are copied. The entries of 12-31-26 and 01-01-27 come from the spec of `rule-file-lock-12-30-26`. The answers on the approval check are in `version-tied-approval-12-30-26.spec.md`.
 
 **12-18-26** — lets do an analysis on: 1. agentic as a whole, 2. dae specifically to me dae seems bloated. i understand that a large portion of it is tests and old plan files, and that some of those tests are way to crazy, but outside of that i want ot look at the unnecacarry complexity in dae. i want to look at a few things. 1. verbose/bloated text (for skills/rules) 2. complex hooks 3. nested logic. i want you to review the plans and change logs for how we got here. as far as i can tell what we need is hooks that lock portions of the repo on to certian phases, (sub)agents that dae can call with clear allow/deny rules. maybe we even have some protected files that hiku/sonnet agents manage in .artifacts that manage state. and basically lock project-plans durring builds/document phases and docs durring plan/build phases and the rest of the repo durring planning/building phases. there whould also be a way for recurrsion to take place, where a map can shift to a feature build where the map can never write to files, and the feature build is started propely. lets also look over all the dae sessions i have had for building games and everything else over the past few months to see where hangups are and what features are most used (note i use a lot of map/analyze at my vanguard job which doesnt use this computer)
 
@@ -68,6 +68,12 @@ Copied word for word from the spec of `hook-rebuild-12-29-26`. Only the entries 
 
 **12-30-26 — wizard answer, where the checksum lock goes** — Where does the checksum lock on the always-read rule files go in the new order (order now: PR 1 the sound parts; then the scripts PR that refuses nothing new; then the PR that closes the shell and removes the old guards) (its own small PR right after PR 1: it does not depend on the closed shell, so it can land early and alone, the scripts PR and the closing PR follow, recommended / inside the PR that closes the shell / after the closed shell): "Its own small PR right after PR 1 (Recommended)"
 
+**12-31-26 — chat, while the plan was being amended for round 3** — Also i want it to be clear for both this run and future runs where we build out agentic, hooks over rules you keep saying "rule" but rules are just fancy suggestions for Claude code. We should be using hooks whenever possible and only rules as a backup or fail safe.
+
+**01-01-27 — wizard answer, read-back of hooks over rules** — Does a block in your Claude settings count as just as good as a hook (yes, blocks count, simplest, a hook still checks afterwards and puts back anything that got changed, recommended / no, I want a hook too): "Yes, blocks count (Recommended)"
+
+**01-01-27 — chat, the general form of hooks over rules** — specifically "code over context" anything hooks/code enforced over written things you have the power to not do.
+
 ## Specs
 
 | ID | Spec | Status |
@@ -88,7 +94,7 @@ Copied word for word from the spec of `hook-rebuild-12-29-26`. Only the entries 
 | S14 | A run with no plan can merge a moved base into its branch: a base-sync lane may launch without a plan approval, and it may write only files the merge left in conflict. | `open` |
 | S15 | An analyze run can copy or delete files inside its own report folder, through a listed script, and nowhere else. | `open` |
 | S16 | Look-only runs can still measure without writing, through listed scripts: time a command that changes nothing, find files by name, show folder sizes, join files side by side, and pick lines or columns out of a file. | `open` |
-| S17 | Fewer hooks: the Claude settings wire at most 26 hook entries. The old write-limit family, eleven entries and ten files (`scope-writes.sh`, `look-only-shell-guard.sh`, `lane-artifact-shell-guard.sh`, `parent-tree-guard.sh`, `builder-launch-guard.sh`, `dae-run-record.sh`, `lane-bind-on-launch.sh`, `confirm-record.sh`, `lane-bind.sh`, `plan-gate-warning.sh`), shrinks to at most three entries and five guard files. No other hook counts toward the three and five. | `OPEN, user to pick` |
+| S17 | Fewer hooks: the Claude settings wire at most 26 hook entries. The old write-limit family, eleven entries and ten files (`scope-writes.sh`, `look-only-shell-guard.sh`, `lane-artifact-shell-guard.sh`, `parent-tree-guard.sh`, `builder-launch-guard.sh`, `dae-run-record.sh`, `lane-bind-on-launch.sh`, `confirm-record.sh`, `lane-bind.sh`, `plan-gate-warning.sh`), shrinks to at most three entries and five guard files. Only these hooks and the ones that replace them count toward the three and five. | `OPEN, user to pick` |
 | S18 | The read limits hold for Read, Grep and Glob, and a Grep of a folder that holds a blocked file is refused. Only coders and testers pay for the read check. | `open` |
 | S19 | A builder launch is refused unless its prompt names `lane-id:` and the run's own `run-dir:`. | `open` |
 | S20 | A new protection is one new line in an agent's list, with no change to guard code. No allow or block list is written inside guard code. | `open` |
@@ -96,7 +102,10 @@ Copied word for word from the spec of `hook-rebuild-12-29-26`. Only the entries 
 | S22 | A written checklist lists every protection the current Claude guards give, taken from their code and tests. Each one has a new test that passes on what replaces it, and the rest of the existing suite passes. Every changed test is listed with its reason. | `open` |
 | S23 | If a guard that runs before a tool call crashes or times out, the call is refused. The only way back in is starting Claude with `DAE_GUARD_OFF=1`, which no agent can set for its own session. | `open` |
 | S24 | One script runs a project's named test, build or install step, read from the project's own instruction file. For tests it runs only what the changed files reach: each tech names its own "affected only" command, and a project adds its own only where it differs. If neither exists it stops and asks, and never falls back to everything. | `open` |
-| S25 | A task that needs a script that does not exist yet lists it in its plan. The user's plan approval covers it, it is built first in that run, and agents may use it in the same run. | `open` |
+| S25 | A task that needs a script that does not exist yet lists it in its plan. The user's plan approval covers it, it is built first in that run, and agents may use it in the same run. A missing script never stops a run. | `open` |
+| S26 | When a reviewer thinks of a sneaky command that might fool a guard, it becomes a permanent test in that guard's test file, never a loose probe. | `open` |
+| S27 | The read limits find test files by common name patterns that clearly cover the test files of every stack the user works with. | `open` |
+| S28 | Code over context: each protection here is held by code, meaning a hook, a block in the settings, a script that refuses or GitHub's own protection. Written text is only a backup. Where no code holds it, the plan marks it as text only, with the reason. | `open` |
 
 ## Rounds
 
@@ -107,3 +116,7 @@ Copied word for word from the spec of `hook-rebuild-12-29-26`. Only the entries 
 | 12-30-26 | S17 changed, status `open` to `OPEN, user to pick`: the user never picked the numbers. Old value: "Fewer hooks: the Claude settings wire at most 26 hook entries, and the hooks that limit what an agent may touch are at most three entries and five files." | PR review round 2, non-blocking |
 | 12-30-26 | S22 changed: "a new test" and "the rest of the existing suite passes" are back from the older row. Old value: "A written checklist lists every protection the current Claude guards give, taken from their code and tests. Each one has a test that passes on what replaces it, and every changed test is listed with its reason." | PR review round 2, non-blocking |
 | 12-30-26 | S24 and S25 added. They were held only by bullets. User 12-27-26: "option a... but how do we make sure tests can be run with presision instead of blanket tests", "Each tech names its own 'affected only' command; a project adds its own only where it differs (current guess) (Recommended)" and "Planner lists it in the plan; usable in the same run (Recommended)". | PR review round 2, non-blocking |
+| 12-31-26 | S26 and S27 added; only bullets held them. User 12-27-26: "Always added to the guard's test file (Recommended)"; user 12-21-26: "Common patterns but with our tech stacks clearly covered (what do we use for tests with each language anyway?)". | PR review round 3, non-blocking; fixed with `rule-file-lock-12-30-26` |
+| 12-31-26 | S25 changed: "A missing script never stops a run." added, from the option the user picked. S17 changed. Old last sentence: "No other hook counts toward the three and five." | PR review round 3, non-blocking; fixed with `rule-file-lock-12-30-26` |
+| 12-31-26 | S28 added from the user's "hooks over rules", which covers future agentic runs. | saved, not planned |
+| 01-01-27 | S28 changed from the user's "code over context". Old value: "Each protection here is held by a hook, a deny entry or a refusing script, with rule files only as a backup. Where only text can hold it, the plan says so with the reason." | saved, not planned; after enforcement-table-01-01-27 |
