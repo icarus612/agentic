@@ -810,6 +810,7 @@ newver() { # <content> <installed path...>
   push_all "$REPO" "$v"
 }
 said() { printf '%s\n%s\n' "$OUT" "$ERR" | grep 'kept a copy of'; }
+aside() { printf '%s\n%s\n' "$OUT" "$ERR" | grep 'moved aside'; }
 quiet() { # <label>
   check "$1: nothing said" "$(said)" ""
   check "$1: nothing copied" "$(copies)" ""
@@ -864,9 +865,11 @@ for mode in full range; do
   sync_as "$mode"
   check "$l: exit 0" "$RC" "0"
   for p in $DROPPED; do
+    msg=said
+    if [ "$mode" = full ]; then case "$p" in hooks/*|rules/*) msg=aside ;; esac; fi
     gone "$l: $p gone" "$H/$p"
     check "$l: edit of $p kept" "$(kept "$p")" "edit-$p"
-    has "$l: names $p" "$(said)" "$p"
+    has "$l: names $p" "$($msg)" "$p"
   done
 
   l="dropped, no record ($mode)"
@@ -1070,11 +1073,11 @@ done
 
 echo "== range install drops a name"
 unlisted() { check "$1: not listed as the user's own" "$(jget "$H/install-lock/record.json" "'$2' in d.get('sourceless',[])")" "False"; }
-dropped_ok() { # <label> <path> <content>
+dropped_ok() { # <label> <path> <content> [said|aside]
   check "$1: exit 0" "$RC" "0"
   gone "$1: file gone" "$H/$2"
   check "$1: copy kept" "$(kept "$2")" "$3"
-  has "$1: named" "$(said)" "$2"
+  has "$1: named" "$(${4:-said})" "$2"
   no_tmp "$1"
   unlisted "$1" "$2"
 }
@@ -1110,16 +1113,18 @@ echo "== same content"
 for mode in full range norecord; do
   l="same content ($mode)"
   fixture
-  mkdir -p "$H/rules" "$H/hooks" "$H/agents"
-  if [ "$mode" != norecord ]; then run --claude; fi
+  mkdir -p "$H/hooks" "$H/agents" "$REPO/agent-agnostic/agents"
   echo same > "$H/hooks/h.sh"; echo same > "$H/agents/x.md"
-  mkdir -p "$REPO/agent-agnostic/agents"
+  if [ "$mode" != norecord ]; then run --claude; check "$l: first install" "$RC" "0"; fi
   newver same hooks/h.sh agents/x.md
   if [ "$mode" = range ]; then run HEAD~1..HEAD --claude; else run --claude; fi
   check "$l: exit 0" "$RC" "0"
   quiet "$l"
 
+  fixture
+  mkdir -p "$H/rules"
   echo same > "$BASE/same.txt"; ln -s "$BASE/same.txt" "$H/rules/n.md"
+  if [ "$mode" != norecord ]; then run --claude; check "$l, link: first install" "$RC" "0"; fi
   newver same rules/n.md
   if [ "$mode" = range ]; then run HEAD~1..HEAD --claude; else run --claude; fi
   check "$l, link: exit 0" "$RC" "0"
