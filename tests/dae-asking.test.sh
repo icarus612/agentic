@@ -112,7 +112,7 @@ sw "one-run no mark" 'Neither choice is marked recommended.'
 sw "one-run not logged" 'never recorded, not in the log either'
 sw "ask file rule" "A \"for this repo\" answer goes in the ask file only when this run's own PR carries the setting"
 sw "ask file at the pick" 'put the answer in the ask file (in a diagnose run, only at the pick, and only when a cause is picked).'
-sw "save command"'~/.claude/skills/dae/scripts/save-setting.sh CLAUDE_STATUS_PAGE true|false'
+sw "save command" '~/.claude/skills/dae/scripts/save-setting.sh CLAUDE_STATUS_PAGE true|false'
 sw "planner subphase" 'the planner adds one subphase'
 sw "pushed file" '.claude/settings.json'
 sw "warning block" 'warning block'
