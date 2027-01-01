@@ -486,5 +486,195 @@ run --claude
 check "installed home control: link removed, installs (exit)" "$RC" "0"
 check "installed home control: new rule arrives" "$(cat "$H/rules/a.md" 2>/dev/null)" "a-v2"
 
+UNITS=(skills/s1 agents/planner)
+unit_fixture() {
+  fixture
+  mkdir -p "$REPO/agent-agnostic/agents/planner" "$REPO/agent-agnostic/skills/s1/scripts" "$REPO/agent-agnostic/skills/s2"
+  echo p-v1 > "$REPO/agent-agnostic/agents/planner/plan.md"
+  echo run-v1 > "$REPO/agent-agnostic/skills/s1/scripts/run.sh"
+  echo s2-v1 > "$REPO/agent-agnostic/skills/s2/SKILL.md"
+  mkdir -p "$BASE/extdir"; echo ext > "$BASE/ext.txt"; echo in-dir > "$BASE/extdir/in.txt"
+  push_all "$REPO" units
+}
+sync_as() { # <range|full>
+  if [ "$1" = range ]; then run HEAD~1..HEAD --claude; else run --claude; fi
+}
+plant() { # <unit>
+  local u="$H/$1"
+  guard "$u"
+  mkdir -p "$u/own/deeper" "$u/scripts"
+  echo mine > "$u/mine.txt"; echo deep > "$u/own/deeper/deep.txt"; echo side > "$u/scripts/mine.sh"
+  ln -s "$BASE/ext.txt" "$u/filelink"; ln -s "$BASE/extdir" "$u/dirlink"; ln -s "$BASE/nowhere" "$u/dangling"
+}
+user_file() { # <label> <path> <content>
+  [ -f "$2" ] && [ ! -L "$2" ] && [ "$(cat "$2")" = "$3" ] && ok "$1" || bad "$1" "not the user's file: $2"
+}
+user_link() { # <label> <path> <target>
+  [ -L "$2" ] && [ "$(readlink "$2")" = "$3" ] && ok "$1" || bad "$1" "not the user's link: $2"
+}
+intact() { # <label> <unit>
+  local u="$H/$2"
+  user_file "$1 $2: user file" "$u/mine.txt" mine
+  user_file "$1 $2: file in user's subfolder" "$u/own/deeper/deep.txt" deep
+  user_file "$1 $2: file beside agentic's in a subfolder" "$u/scripts/mine.sh" side
+  user_link "$1 $2: file link" "$u/filelink" "$BASE/ext.txt"
+  user_link "$1 $2: folder link" "$u/dirlink" "$BASE/extdir"
+  user_link "$1 $2: dangling link" "$u/dangling" "$BASE/nowhere"
+  check "$1 $2: link targets untouched" "$(cat "$BASE/ext.txt") $(find "$BASE/extdir" -type f -printf '%P ')$(cat "$BASE/extdir/in.txt")" "ext in.txt in-dir"
+  gone "$1 $2: dangling target not created" "$BASE/nowhere"
+}
+USER_ONLY='dangling
+dirlink
+filelink
+mine.txt
+own/deeper/deep.txt
+scripts/mine.sh'
+only_user() { check "$1 $2: holds only the user's files" "$(find "$H/$2" ! -type d -printf '%P\n' 2>/dev/null | LC_ALL=C sort)" "$USER_ONLY"; }
+kept() { cat "$H"/install-lock/changed/*/"$1" 2>/dev/null; }
+copies() { find "$H/install-lock/changed" ! -type d 2>/dev/null; }
+
+echo "== folder units: the user's files stay"
+for mode in range full; do
+  unit_fixture
+  for u in "${UNITS[@]}"; do plant "$u"; done
+  run --claude
+  check "first install ($mode run follows): exit 0" "$RC" "0"
+  for u in "${UNITS[@]}"; do intact "first install" "$u"; done
+  check "first install: skill arrives" "$(cat "$H/skills/s1/SKILL.md" 2>/dev/null)" "s-v1"
+  check "first install: agent file arrives" "$(cat "$H/agents/planner/plan.md" 2>/dev/null)" "p-v1"
+  echo s-v2 > "$REPO/agent-agnostic/skills/s1/SKILL.md"
+  echo p-v2 > "$REPO/agent-agnostic/agents/planner/plan.md"
+  push_all "$REPO" update
+  sync_as "$mode"
+  check "later install ($mode): exit 0" "$RC" "0"
+  for u in "${UNITS[@]}"; do intact "later install ($mode)" "$u"; done
+  check "later install ($mode): new skill content" "$(cat "$H/skills/s1/SKILL.md" 2>/dev/null)" "s-v2"
+  check "later install ($mode): new agent content" "$(cat "$H/agents/planner/plan.md" 2>/dev/null)" "p-v2"
+
+  git_ "$REPO" rm -rq agent-agnostic/skills/s1 agent-agnostic/agents/planner; push_all "$REPO" drop-units
+  sync_as "$mode"
+  check "unit deleted ($mode): exit 0" "$RC" "0"
+  for u in "${UNITS[@]}"; do
+    intact "unit deleted ($mode)" "$u"
+    only_user "unit deleted ($mode)" "$u"
+  done
+done
+
+echo "== folder units: the user's file where agentic's goes"
+unit_fixture
+mkdir -p "$H/skills/s1" "$H/agents/planner"
+echo mine-skill > "$H/skills/s1/SKILL.md"
+ln -s "$BASE/ext.txt" "$H/agents/planner/plan.md"
+run --claude
+check "clash, no record: exit 0" "$RC" "0"
+user_file "clash, no record: agentic's skill installed" "$H/skills/s1/SKILL.md" s-v1
+user_file "clash, no record: agentic's agent file installed over a link" "$H/agents/planner/plan.md" p-v1
+check "clash, no record: user's skill kept" "$(kept skills/s1/SKILL.md)" "mine-skill"
+check "clash, no record: user's link kept" "$(kept agents/planner/plan.md)" "ext"
+check "clash, no record: link target untouched" "$(cat "$BASE/ext.txt")" "ext"
+has "clash, no record: says so" "$OUT $ERR" "kept a copy of"
+
+for mode in range full; do
+  unit_fixture
+  mkdir -p "$H/skills/s1" "$H/agents/planner"
+  echo mine-extra > "$H/skills/s1/extra.md"; echo mine-agent > "$H/agents/planner/extra.md"
+  run --claude
+  check "clash later ($mode): first install" "$RC" "0"
+  user_file "clash later ($mode): user's skill file there first" "$H/skills/s1/extra.md" mine-extra
+  user_file "clash later ($mode): user's agent file there first" "$H/agents/planner/extra.md" mine-agent
+  echo theirs > "$REPO/agent-agnostic/skills/s1/extra.md"
+  echo theirs > "$REPO/agent-agnostic/agents/planner/extra.md"
+  push_all "$REPO" clash
+  sync_as "$mode"
+  check "clash later ($mode): exit 0" "$RC" "0"
+  user_file "clash later ($mode): agentic's skill file installed" "$H/skills/s1/extra.md" theirs
+  user_file "clash later ($mode): agentic's agent file installed" "$H/agents/planner/extra.md" theirs
+  check "clash later ($mode): user's skill file kept" "$(kept skills/s1/extra.md)" "mine-extra"
+  check "clash later ($mode): user's agent file kept" "$(kept agents/planner/extra.md)" "mine-agent"
+  has "clash later ($mode): says so" "$OUT $ERR" "kept a copy of"
+done
+
+echo "== folder units: a file agentic deleted"
+for mode in range full; do
+  unit_fixture
+  echo old > "$REPO/agent-agnostic/skills/s1/scripts/old.sh"
+  echo old > "$REPO/agent-agnostic/agents/planner/old.md"
+  push_all "$REPO" with-old
+  mkdir -p "$H/skills/s1" "$H/agents/planner"
+  echo mine > "$H/skills/s1/mine.txt"; echo mine > "$H/agents/planner/mine.txt"
+  run --claude
+  there "deleted file ($mode): skill file installed first" "$H/skills/s1/scripts/old.sh"
+  there "deleted file ($mode): agent file installed first" "$H/agents/planner/old.md"
+  git_ "$REPO" rm -q agent-agnostic/skills/s1/scripts/old.sh agent-agnostic/agents/planner/old.md; push_all "$REPO" del-old
+  sync_as "$mode"
+  check "deleted file ($mode): exit 0" "$RC" "0"
+  gone "deleted file ($mode): skill file not left" "$H/skills/s1/scripts/old.sh"
+  gone "deleted file ($mode): agent file not left" "$H/agents/planner/old.md"
+  user_file "deleted file ($mode): user's skill file stays" "$H/skills/s1/mine.txt" mine
+  user_file "deleted file ($mode): user's agent file stays" "$H/agents/planner/mine.txt" mine
+done
+
+echo "== folder units: carrying the user's files over fails"
+if [ "$(id -u)" = 0 ]; then
+  bad "carry-over failure" "cannot be induced as root"
+else
+  for u in "${UNITS[@]}"; do
+    unit_fixture
+    f=SKILL.md; v=s-v1
+    [ "$u" = agents/planner ] && { f=plan.md; v=p-v1; }
+    plant "$u"
+    echo secret > "$H/$u/own/secret"; echo mine-main > "$H/$u/$f"
+    shape() { find "$H/$u" -printf '%P %y %m %l\n' | LC_ALL=C sort; }
+    chmod 000 "$H/$u/own/secret"
+    before=$(shape)
+    run --claude
+    [ "$RC" -ne 0 ] && ok "carry fails $u: sync fails" || bad "carry fails $u: sync fails" "$OUT $ERR"
+    check "carry fails $u: folder as it was" "$(shape)" "$before"
+    chmod 644 "$H/$u/own/secret"
+    intact "carry fails" "$u"
+    user_file "carry fails $u: unreadable file content" "$H/$u/own/secret" secret
+    user_file "carry fails $u: user's file at agentic's path" "$H/$u/$f" mine-main
+    run --claude
+    check "carry rerun $u: exit 0" "$RC" "0"
+    intact "carry rerun" "$u"
+    user_file "carry rerun $u: once unreadable file" "$H/$u/own/secret" secret
+    user_file "carry rerun $u: agentic's installed" "$H/$u/$f" "$v"
+    check "carry rerun $u: user's version kept" "$(kept "$u/$f" | sort -u)" "mine-main"
+  done
+fi
+
+echo "== folder units: nothing of the user's, nothing copied"
+unit_fixture
+run --claude
+check "no user files: exit 0" "$RC" "0"
+case "$OUT $ERR" in *"kept a copy"*) bad "no user files: nothing said (first)" "$OUT $ERR" ;; *) ok "no user files: nothing said (first)" ;; esac
+for mode in range full; do
+  echo "s-$mode" > "$REPO/agent-agnostic/skills/s1/SKILL.md"; push_all "$REPO" "$mode"
+  sync_as "$mode"
+  check "no user files ($mode): exit 0" "$RC" "0"
+  case "$OUT $ERR" in *"kept a copy"*) bad "no user files ($mode): nothing said" "$OUT $ERR" ;; *) ok "no user files ($mode): nothing said" ;; esac
+done
+check "no user files: nothing copied" "$(copies)" ""
+
+unit_fixture
+mkdir -p "$H/skills/s1" "$H/agents/planner"
+echo s-v1 > "$H/skills/s1/SKILL.md"; echo p-v1 > "$H/agents/planner/plan.md"
+run --claude
+check "identical files: exit 0" "$RC" "0"
+check "identical files: copied nowhere" "$(copies)" ""
+case "$OUT $ERR" in *"kept a copy"*) bad "identical files: nothing said" "$OUT $ERR" ;; *) ok "identical files: nothing said" ;; esac
+
+echo "== folder units: a whole unit deleted, no user file"
+unit_fixture
+run --claude
+there "whole unit: skill installed first" "$H/skills/s2/SKILL.md"
+there "whole unit: agent folder installed first" "$H/agents/planner/plan.md"
+git_ "$REPO" rm -rq agent-agnostic/skills/s2 agent-agnostic/agents/planner; push_all "$REPO" drop-units
+run HEAD~1..HEAD --claude
+check "whole unit: exit 0" "$RC" "0"
+gone "whole unit: skill folder removed" "$H/skills/s2"
+gone "whole unit: agent folder removed" "$H/agents/planner"
+there "whole unit: other skill stays" "$H/skills/s1/SKILL.md"
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" = 0 ]
