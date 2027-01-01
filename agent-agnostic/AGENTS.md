@@ -155,16 +155,7 @@ at all — self-configured from a parent-worktree marker —
 worktree's actual git state via `git status --porcelain` since a `PreToolUse`
 hook can't see inside a Bash command), `look-only-shell-guard.sh`
 (`PreToolUse` on `Bash`; in a look-only run, denies any command that is not
-read-only, and blocks if the check itself fails), `allow-workflow-cleanup.sh`
-(`PreToolUse` on `Bash(git branch:*)` and `Bash(git worktree remove:*)` —
-auto-allows `-d` deletes of workflow-namespace branches tied to the
-project's workflows dir and plain removals of lane-child worktrees
-(`-l<n>` under the workflows dir; parents still prompt), no opinion on
-everything else — note `-d` refuses any SQUASH-merged branch, since squash
-leaves no merge ancestry and `push-policy` squash-merges every PR into the integration branch, so on a
-landed branch the real delete is `git branch -D`, which is NOT auto-allowed
-and prompts; that prompt is the safety check, and the content diff against
-the base is what establishes the branch landed), and `branch-squash-guard.sh`
+read-only, and blocks if the check itself fails), `branch-squash-guard.sh`
 (`PreToolUse` on `Bash` and the write tools — enforces `push-policy`: the base
 branch comes from the resolved `CLAUDE_BASE_BRANCH`, and it denies direct
 pushes to the base, `main`, and `dev`), `guard-run.sh` (wraps every
@@ -216,7 +207,7 @@ levels; see `docs/statusline.md`), `install-caveman.sh` (installs the Caveman CL
 deletions included — run it directly from the main checkout after a PR merges for a full
 sync after every landing; it is also wired via a `SessionStart` hook in
 `settings.json`, which runs it in `--check` mode as a passive drift warning
-on every session start).
+on every session start). `remove-lane.py` removes one finished builder worktree and its branch, and refuses anything else.
 
 `caveman`, `ultracave` and `megacave` under `skills/` are vendored upstream skills (JuliusBrussee/caveman), pinned by each `UPSTREAM` file and kept byte-identical; re-pin by refetching at a new tag, never by editing them.
 

@@ -74,8 +74,9 @@ agentic/
 │       ├── rules/
 │       └── skills/
 ├── .github/                   # publish-docs.yml — canonical; post-merge docs→Confluence publish (no-op here)
-├── scripts/                   # publish-docs.yml — SYMLINK into .github/workflows/, not the reverse (see README.md)
-├── tests/                     # contract tests (108 `*.test.sh` files), plus `run-isolated.sh`, the sealed runner
+├── scripts/                   # pick-tests.py — this repo's test selector; publish-docs.yml — SYMLINK
+│                              #   into .github/workflows/, not the reverse (see docs/scripts/README.md)
+├── tests/                     # contract tests (111 `*.test.sh` files), plus `run-isolated.sh`, the sealed runner
 └── docs/                      # meta-docs about the repo (this tree)
 ```
 
@@ -191,9 +192,15 @@ off to" or "is composed with."
   that no-ops in this repo, since this repo configures no publish target;
   it ships as a working, copyable reference for consuming projects. Still
   no build system, license, `CONTRIBUTING.md`, or `CHANGELOG`. `tests/`
-  holds 108 contract-test files (plain Bash) — no test framework. The one runner is
-  `tests/run-isolated.sh`, a sealed runner for the 15 files the live shell guard
-  refuses to run plainly (`art-approval-guard.test.sh` also because its fake payloads contain the PR ready command; see [`antigravity-port.md`](antigravity-port.md)).
+  holds 111 contract-test files (plain Bash) — no test framework. The one runner is
+  `tests/run-isolated.sh`, a sealed runner for test files whose text holds the
+  path of a run file under `.artifacts/`, which the live shell guard refuses to
+  run plainly. The guard skips a script unchanged from the base branch, so most
+  are refused only when new or changed (`art-approval-guard.test.sh` needs the
+  runner because its fake payloads contain the PR ready command; see
+  [`antigravity-port.md`](antigravity-port.md)).
+  [`scripts/pick-tests.py`](scripts/README.md) prints the test files a change
+  reaches; it runs none of them, and no CI job runs the tests.
 
 ## Wizard-only questions and Caveman
 

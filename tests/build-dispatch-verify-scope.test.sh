@@ -85,20 +85,65 @@ BUILDER="$REPO_ROOT/agent-agnostic/agents/builder.md"
 ln_of() { grep -n -F -- "$2" "$1" | head -n1 | cut -d: -f1; }
 lane_ln="$(ln_of "$DOC" 'lanes/<lane-id>.agent')"
 stop_ln="$(ln_of "$DOC" 'stop that agent')"
-rm_ln="$(ln_of "$DOC" 'git worktree remove')"
+rm_ln="$(ln_of "$DOC" 'remove-lane.py <child-path>')"
 por_ln="$(grep -n -F -- 'status --porcelain' "$DOC" | awk -F: -v r="${rm_ln:-0}" '$1 > r { print $1; exit }')"
 
 if [ -n "$lane_ln" ] && [ -n "$stop_ln" ] && [ -n "$rm_ln" ] \
   && [ "$lane_ln" -lt "$rm_ln" ] && [ "$stop_ln" -lt "$rm_ln" ]; then
-  ok "05a lane binding and 'stop that agent' precede git worktree remove"
+  ok "05a lane binding and 'stop that agent' precede remove-lane.py"
 else
   bad "05a ordering lane=$lane_ln stop=$stop_ln remove=$rm_ln"
 fi
 
 if [ -n "$rm_ln" ] && [ -n "$por_ln" ] && [ "$rm_ln" -lt "$por_ln" ]; then
-  ok "05b git worktree remove precedes status --porcelain"
+  ok "05b remove-lane.py precedes status --porcelain"
 else
   bad "05b ordering remove=$rm_ln porcelain=$por_ln"
+fi
+
+USER_SAYS='only (when|if|after|once) the user|user says so'
+REFUSAL=""
+if [ -n "$rm_ln" ] && [ -n "$por_ln" ]; then
+  REFUSAL="$(awk -v a="$rm_ln" -v b="$por_ln" 'NR >= a && NR < b' "$DOC" | tr '\n' ' ' | tr -s '[:space:]' ' ')"
+fi
+missing=""
+need() { printf '%s' "$REFUSAL" | grep -qiE -- "$2" || missing="$missing [$1]"; }
+need refusal 'refus'
+need deferred-cleanup 'deferred cleanup'
+need shown-to-user '(show|tell|report)[^.]*user'
+need no-force '(never|no|not)[^.]{0,40}force|force[^.]{0,20}never'
+need raw-removal 'git worktree remove'
+need user-says-so "$USER_SAYS"
+if [ -z "$missing" ]; then
+  ok "05d refusal after the call: deferred cleanup, shown, no force, raw removal only on the user's word"
+else
+  bad "05d refusal text missing:$missing"
+fi
+
+ITEMS="$(awk '
+  /^[[:space:]]*$/ || /^#/ || /^[[:space:]]*([0-9]+\.|[-*])[[:space:]]/ { if (buf != "") print buf; buf="" }
+  !/^[[:space:]]*$/ { buf = buf " " $0 }
+  END { if (buf != "") print buf }
+' "$DOC" | tr -s ' ')"
+RAW="$(printf '%s\n' "$ITEMS" | grep -F -- 'git worktree remove')"
+UNGATED="$(printf '%s\n' "$RAW" | grep -viE -- "$USER_SAYS")"
+if [ -n "$RAW" ] && [ -z "$UNGATED" ]; then
+  ok "05e raw git worktree remove appears only with the user condition"
+else
+  bad "05e raw git worktree remove absent or without the user condition: ${UNGATED:-none found}"
+fi
+
+CALL=""
+[ -n "$rm_ln" ] && CALL="$(sed -n "${rm_ln}p" "$DOC")"
+missing=""
+has() { printf '%s' "$CALL" | grep -qE -- "$2" || missing="$missing [$1]"; }
+has branch-delete-failure '([Cc]ould not|[Cc]annot|[Ff]ail[a-z]*( to)?)[^.]{0,20}delet[^.]{0,40}branch|[Bb]ranch[- ]delet[a-z]*[^.]{0,20}fail|[Bb]ranch[^.]{0,30}(could not|cannot|was not|is not)[^.]{0,10}delet'
+has 'git branch -d' 'git branch -d([^a-zA-Z-]|$)'
+has never-D '[Nn]ever[^.]{0,30}-D([^a-zA-Z-]|$)'
+if [ -z "$missing" ]; then
+  ok "05f the call line covers a failed branch delete: git branch -d, never -D"
+else
+  bad "05f call line missing:$missing"
 fi
 
 if grep -qF 'still running' "$BUILDER" 2>/dev/null; then

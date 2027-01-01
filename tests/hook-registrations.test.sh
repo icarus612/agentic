@@ -32,7 +32,6 @@ TABLE="\
 ${PRE_BASH}${T}${W} ${H}/no-attribution-guard.sh${T}30
 ${PRE_BASH}${T}${W} ${H}/pr-ready-hygiene-guard.sh${T}120
 ${PRE_BASH}${T}${W} ${H}/art-approval-guard.sh${T}120
-${PRE_BASH}${T}${W} ${H}/allow-workflow-cleanup.sh${T}30
 ${PRE_BASH}${T}${W} ${H}/branch-squash-guard.sh${T}30
 ${PRE_BASH}${T}${W} ${H}/lane-artifact-shell-guard.sh${T}30
 ${PRE_BASH}${T}${W} ${H}/look-only-shell-guard.sh${T}30
@@ -63,7 +62,7 @@ ${STOP}${T}${H}/guard-audit.sh${T}30"
 
 # group<TAB>expected handler count
 COUNTS="\
-${PRE_BASH}${T}9
+${PRE_BASH}${T}7
 ${PRE_MONITOR}${T}1
 ${PRE_WRITE}${T}3
 ${PRE_AGENT}${T}1
@@ -190,19 +189,13 @@ check "5 look-only-shell-guard blocks on failure" "$onfail" "block"
 onfail_other=$(jq -r '[.hooks[][]?.hooks[]? | select(has("onFailure")) | .command | select(endswith("look-only-shell-guard.sh") | not)] | length' "$SETTINGS")
 check "5 no other handler sets onFailure" "$onfail_other" "0"
 
-# --- 6: allow-workflow-cleanup keeps exactly its two if values ---------------
-cleanup_rows=$(sel PreToolUse Bash "$W $H/allow-workflow-cleanup.sh")
-check "6 allow-workflow-cleanup handler count" "$(count_lines "$cleanup_rows")" "2"
-check "6 allow-workflow-cleanup if values" \
-      "$(printf '%s\n' "$cleanup_rows" | cut -f7 | sort | tr '\n' '|')" \
-      "Bash(git branch:*)|Bash(git worktree remove:*)|"
+# --- 6: no allow-workflow-cleanup entry --------------------------------------
+cleanup=$(jq -r '[.hooks[][]?.hooks[]? | select((.command // "") | contains("allow-workflow-cleanup"))] | length' "$SETTINGS")
+check "6 no allow-workflow-cleanup entry" "$cleanup" "0"
 
-# --- 7: global if inventory --------------------------------------------------
-all_ifs=$(awk -F'\t' '$6=="true" {print $7}' <<<"$HANDLERS" | sort -u | tr '\n' '|')
-check "7 the only if values are the two allow-workflow-cleanup ones" \
-      "$all_ifs" "Bash(git branch:*)|Bash(git worktree remove:*)|"
-bad_paths=$(awk -F'\t' '$6=="true" && $7 ~ /^Edit\(/ && $7 !~ /^Edit\((\/\/|~\/)/ {print $7}' <<<"$HANDLERS")
-check "7 any Edit( path rule starts with // or ~/" "$bad_paths" ""
+# --- 7: no if values ---------------------------------------------------------
+all_ifs=$(jq -r '[.hooks[][]?.hooks[]? | select(has("if"))] | length' "$SETTINGS")
+check "7 no handler has an if value" "$all_ifs" "0"
 
 # --- 8: every referenced hook script exists and parses -----------------------
 scripts=$(awk -F'\t' '{
@@ -251,6 +244,58 @@ for p in \
   check "9 ask has: $p" "$(count_exact "$ASK" "$p")" "1"
   check "9 deny lacks: $p" "$(count_exact "$DENY" "$p")" "0"
 done
+
+check "9 allow has exactly once: remove-lane.py" \
+      "$(count_exact "$ALLOW" 'Bash(~/.claude/hooks/remove-lane.py:*)')" "1"
+check "9 ask keeps: Bash(git worktree remove:*)" \
+      "$(count_exact "$ASK" 'Bash(git worktree remove:*)')" "1"
+
+DENY_WANT="\
+Bash(git clean -f:*)
+Bash(git clean -fd:*)
+Bash(git push --force:*)
+Bash(git push --force-with-lease:*)
+Bash(git push -f:*)
+Bash(git branch --delete --force:*)
+Bash(git config:*)
+Bash(git remote:*)
+Bash(git tag -d:*)
+Bash(git tag --delete:*)
+Bash(git rebase --abort:*)
+Bash(git reflog expire:*)
+Bash(git gc --prune:*)
+Bash(git filter-branch:*)
+Bash(git reset --mixed HEAD~:*)
+Bash(git reset --soft HEAD~:*)
+Bash(git submodule deinit:*)
+Bash(git rm --cached:*)
+Bash(git update-ref -d:*)
+Bash(sed -i:*)
+Bash(sed --in-place:*)
+Bash(awk -i:*)
+Bash(awk --in-place:*)"
+check "9 deny is unchanged" "$DENY" "$DENY_WANT"
+
+matching_rules() {
+  local cmd="$1" rule body
+  while IFS= read -r rule; do
+    [[ "$rule" == 'Bash('*')' ]] || { [ "$rule" = Bash ] && printf '%s\n' "$rule"; continue; }
+    body="${rule#Bash(}"; body="${body%)}"
+    if [[ "$body" == *':*' ]]; then
+      [[ "$cmd" == "${body%:\*}"* ]] && printf '%s\n' "$rule"
+    else
+      [[ "$cmd" == $body ]] && printf '%s\n' "$rule"
+    fi
+  done <<<"$2"
+}
+
+LANE_CMD='~/.claude/hooks/remove-lane.py /repo/.workflows/job-l1'
+check "9 control: prefix rule is matched" \
+      "$(matching_rules "$LANE_CMD" 'Bash(~/.claude/hooks/:*)')" 'Bash(~/.claude/hooks/:*)'
+check "9 control: unrelated rule is not matched" \
+      "$(matching_rules "$LANE_CMD" 'Bash(git push:*)')" ""
+check "9 no ask entry matches remove-lane.py" "$(matching_rules "$LANE_CMD" "$ASK")" ""
+check "9 no deny entry matches remove-lane.py" "$(matching_rules "$LANE_CMD" "$DENY")" ""
 
 echo
 echo "$PASS passed, $FAIL failed"

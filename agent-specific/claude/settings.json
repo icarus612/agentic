@@ -76,7 +76,8 @@
       "Bash(~/.claude/hooks/verify-scope.sh:*)",
       "Bash(~/.claude/hooks/verify-run-scope.sh:*)",
       "Bash(~/.claude/hooks/check-diff-hygiene.sh:*)",
-      "Bash(~/.claude/hooks/progress-log.sh:*)"
+      "Bash(~/.claude/hooks/progress-log.sh:*)",
+      "Bash(~/.claude/hooks/remove-lane.py:*)"
     ],
     "deny": [
       "Bash(git clean -f:*)",
@@ -152,18 +153,6 @@
             "type": "command",
             "command": "~/.claude/hooks/guard-run.sh ~/.claude/hooks/art-approval-guard.sh",
             "timeout": 120
-          },
-          {
-            "type": "command",
-            "command": "~/.claude/hooks/guard-run.sh ~/.claude/hooks/allow-workflow-cleanup.sh",
-            "if": "Bash(git branch:*)",
-            "timeout": 30
-          },
-          {
-            "type": "command",
-            "command": "~/.claude/hooks/guard-run.sh ~/.claude/hooks/allow-workflow-cleanup.sh",
-            "if": "Bash(git worktree remove:*)",
-            "timeout": 30
           },
           {
             "type": "command",

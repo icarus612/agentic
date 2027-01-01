@@ -15,9 +15,9 @@ Things to know when running `agentic` on Antigravity, plus the one boundary clea
 ### No per-session run record
 - The type-binding hooks (`dae-run-record.sh`, `look-only-shell-guard.sh`, and the record checks in `scope-writes.sh` and `parent-tree-guard.sh`) are not wired on Antigravity, and its `hooks.json` is unchanged. Subagents there carry their own conversation id, so a session record would not reach them. The shared hooks still pass their Antigravity tests, and the approved-plan check in `builder-launch-guard.sh` does apply. Details in [`known-issues.md`](known-issues.md#run-record-what-the-type-binding-hooks-do-not-cover).
 
-### `git worktree remove` still prompts on lane cleanup
+### Raw `git worktree remove` prompts
 - `agy-permissions.sh` returns `{"decision": "ask"}` for `git worktree remove*`.
-- Even though `allow-workflow-cleanup.sh` is wired on `run_command`, a later `"allow"` does not override an `"ask"` from `agy-permissions.sh`, so removing a lane-child worktree (`-l<n>`) still prompts once. This fails safe (prompts rather than bypassing).
+- A finished lane is removed by `remove-lane.py` instead, which that pattern does not name. A lane the script refuses is removed only on the user's word, with the raw command, which prompts. This is read from the code and has not been run on Antigravity.
 
 ### `prose-question-guard.sh` is unwired on Antigravity
 - `prose-question-guard.sh` (now in `agent-specific/claude/hooks/`) reads Claude Code's `Stop` payload (`last_assistant_message`) and Claude's JSONL transcript looking for `AskUserQuestion`.

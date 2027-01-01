@@ -245,7 +245,10 @@ and pushes the parent (`push-pr --stage update` — no confirmation, and it neve
 opens a PR; only `open-draft` does) BEFORE
 removing the lane's worktree/branch — cleanup waits for the push because the
 child is the only place a lane's work exists outside the parent's local
-history. The plan file itself is never touched at this event: `dae` writes
+history. The removal is one call, `remove-lane.py <child-path>` (below, under
+Hooks & scripts); if it refuses, the lane stays, the reason is logged and
+shown to the user, and only on the user's word is the raw `git worktree remove`
+run, which asks. The plan file itself is never touched at this event: `dae` writes
 nothing to `plan.md`, ever — the syllabus is ticked exactly once, at Record,
 by the `documenter` agent reading every merged lane's own exit report
 (`mark-syllabus.sh` is its script, not the router's). A failed or declined push defers that lane's cleanup
@@ -349,7 +352,15 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   `|`-separated allowed-value list, first = default — `publish | chat` /
   `chat | publish` here, a bare value where the row is fixed),
   `resolve-anchor.sh` (per-item `--against` anchor resolution to typed
-  pointers; all-or-nothing), `mark-syllabus.sh`, `verify-scope.sh`,
+  pointers; all-or-nothing), `remove-lane.py` (Python; removes one finished
+  builder lane's worktree and branch, never with force. It takes one path and
+  goes ahead only for a registered `-l<n>` worktree in the workflows folder
+  whose parent worktree is there, whose commits are all in the parent branch,
+  whose `git status` is empty, and whose exit report says `status: success` and
+  is newer than the worktree and the lane binding. Otherwise it prints the
+  reason and changes nothing. The settings `allow` list holds the call, so it
+  does not prompt; the `ask` entry for `git worktree remove` stays),
+  `mark-syllabus.sh`, `verify-scope.sh`,
   `verify-run-scope.sh` (whole-run diff vs the union of exit reports, at the
   PR gate; symlinks whose target resolves inside the docs root, doc-format's
   mirror links, are harness-owned), `plan-lifecycle.sh` (every plan move:
@@ -451,8 +462,12 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   defines an optional `## Post-landing checks` section outside the syllabus and
   Specs table, where any check that can only pass after landing and install is
   written.
-- `smart-test.sh` classifies an extensionless file by its shebang (python, node,
-  bash/sh) and applies the matching test requirement. `smart-lint.sh` runs
+- `smart-test.sh` classifies an extensionless file by its shebang (python or
+  node) and applies the matching test requirement. A Go, Python or
+  JavaScript file inside the session's temporary folder
+  (`${TMPDIR:-/tmp}/claude-<user id>`, links resolved) needs no test; a test
+  that does sit beside it still runs (for JavaScript, only with a `package.json`
+  that has a test script above it). `smart-lint.sh` runs
   `shellcheck` on a written `*.sh` file at `CLAUDE_HOOKS_SHELLCHECK_SEVERITY`
   (default `error`) when it is on the PATH, and prints one install hint without
   failing when it is not.
@@ -485,8 +500,7 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   `parent-tree-guard.sh`, 120 for `pr-ready-hygiene-guard.sh`, 120 for
   `art-approval-guard.sh` on Bash (30 on the file tools), 300 for
   `smart-lint.sh`, 660 for `smart-test.sh`, 600 for `workflow-diff-check.sh`.
-  No handler is `if`-narrowed except `allow-workflow-cleanup.sh`
-  (`Bash(git branch:*)`, `Bash(git worktree remove:*)`). The three Bash guards,
+  No handler is `if`-narrowed. The three Bash guards,
   `scope-writes.sh`, `parent-tree-guard.sh`, `lane-artifact-shell-guard.sh` and
   every `Stop` hook are unscoped by design (guards must see every call; an `if`
   on `Stop` stops the hook running); `smart-lint`, `smart-test`,
@@ -684,8 +698,7 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   clears nothing); a denial that comes from the ledger says so in its message, naming
   the plans-ledger, rather than blaming the current role; ledger `src` lines
   are role-tagged and inherited under `plans_root`, so a moved plan keeps its
-  approval), `allow-workflow-cleanup.sh` (`PreToolUse`; auto-allows the
-  two provably-safe lane-cleanup commands), `branch-squash-guard.sh`
+  approval), `branch-squash-guard.sh`
   (`PreToolUse`; enforces the squash-only branch policy per `push-policy`).
 
 ## Naming

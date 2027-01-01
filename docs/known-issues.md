@@ -219,8 +219,8 @@ narrow most hooks. Probed on Claude Code 2.1.318 (2026-11-05):
   script's own trigger set with nothing detecting it. `parent-tree-guard`, `scope-writes`,
   `lane-artifact-shell-guard` and all `Stop` hooks are unscoped by design.
 
-Only `allow-workflow-cleanup.sh` carries `if` values. `if` is also best-effort by Claude Code's
-own statement, so a narrowed guard is never relied on to be the only check.
+No hook carries an `if` value. `if` is also best-effort by Claude Code's own statement, so a
+narrowed guard would never be relied on to be the only check.
 
 **smart-test coupling.** Its hook `timeout` must exceed modes × (`CLAUDE_HOOKS_TEST_TIMEOUT` +
 `CLAUDE_HOOKS_TEST_KILL_GRACE`); see `pipeline.md`.
@@ -599,7 +599,7 @@ Saved from: type-binding-12-17-26 S11
 ## `dae-simplify-12-20-26` (the planner asks): what the run leaves open
 
 - **Dead `always_total` lines.** `tests/agent-headers.test.sh:45,65,73` still set and add to `always_total` and print an `ALWAYS total` row. No check reads it since the always-on size checks were deleted. Drop the three lines, or leave them for the checksum-lock piece.
-- **Lane worktree removal still prompts the user.** Removing a lane's child worktree after merge-back still asks for approval. Cause not known.
+- **Lane worktree removal prompted the user (fixed in `hook-rebuild-12-29-26`, awaiting removal).** The settings `ask` entry for `git worktree remove` prompts even when a hook allows the call. A finished lane is now removed by `remove-lane.py`. The live check runs after the install sync.
 - **"Capped" wording.** `agent-agnostic/AGENTS.md:232,243`, `agent-agnostic/skills/dae/SKILL.md:148` and `agent-agnostic/agents/committee.md:55` still say "capped" for the review loops. The round rule (3 rounds, or sooner when the blocking count does not drop) is not named there. Loosely true, not wrong; the docs under `docs/` are already updated.
 - **Open question: ask-file writes.** `<run-dir>/asks/<n>.md` is allowed for the main session since `stop-check-base-12-29-26`. The other paths `dae/SKILL.md:135` names (the build middle file's ask file, the ask-of-record path) are still untested.
 - **Open question: committee and the four questions.** At rigor med or high, how do committee members' `### Four questions` lines reach the single round that `validate-report.sh --kind plan-review` checks? The committee text did not change.
@@ -619,9 +619,96 @@ Saved from: type-binding-12-17-26 S11
 - **The PR review's doc scan needs a checkout of the reviewed branch.** Without one the round says the scan was not run.
 - **The ready flip from a machine with no checkout does not scan doc files;** that mode checks attribution only.
 - **Marked main checkout, no run worktree:** the write guard lets any writer, subagents included, write under `.artifacts/`, `asks/` too. Older behavior.
-- **This repo's three READMEs outside the docs root** (`agent-agnostic/hooks/`, `scripts/`, `tool-based/confluence/ci/`) now get a warning. The next run that changes one must move it into the docs root and leave a link; for the hooks one, check the link does not break the install.
+- **This repo's two READMEs outside the docs root** (`agent-agnostic/hooks/`, `tool-based/confluence/ci/`) now get a warning. The next run that changes one must move it into the docs root and leave a link; for the hooks one, check the link does not break the install.
 - **Stale test labels.** The header and `[RED]`/`[GREEN]` labels in `tests/changelog-in-docs.test.sh` describe the state before the change.
 
 **Source.** `project-plans/stop-check-base-12-29-26/code-review.md` and the lane exit reports.
 
 **Status.** No plan.
+
+## `pipeline.md` calls unchanged doc files "skipped"
+
+**Limitation.** The paragraph "Changelogs and doc files live in the docs root" in `pipeline.md` lists files identical to the base as "Skipped". They are not rejected, but each still gets a `WARNING:` line.
+
+**Source.** `pipeline.md`; `agent-agnostic/hooks/check-diff-hygiene.sh` (the `rejected` and `warnings` lists).
+
+**Status.** No plan. A leftover of PR 35; the sentence is not changed. Saved from: test-picker-12-30-26 S6
+
+## `lane-artifact-shell-guard.sh` refused a harmless `check-diff-hygiene.sh` command
+
+**Limitation.** The guard refused `bash <path>/check-diff-hygiene.sh ...`, because it reads the script's text and finds the progress log named there. In the same run (`stop-check-base-12-29-26`) it also refused a reviewer's scan command and a documenter heredoc. This comes from that run's report and was not reproduced in `test-picker-12-30-26`.
+
+**Source.** `agent-agnostic/hooks/lane-artifact-shell-guard.sh`; `agent-agnostic/hooks/check-diff-hygiene.sh`.
+
+**Status.** No plan. A leftover of PR 35. Saved from: test-picker-12-30-26 S6
+
+## `scripts/pick-tests.py`: what it misses and what it picks too often
+
+Missed:
+
+- A test that goes to the repo's top and takes everything, so no folder is written down for that step. `tests/caveman-vendored.test.sh` and `tests/ask-via-wizard-rule.test.sh` copy the whole repo and run the full install sync on the copy. They are picked only when their names or folders match.
+- A file name put together in a way the script cannot fill in, such as the output of a command, when no folder is written either.
+- A script used only by another script. If `a.sh` calls `b.sh`, a test of `a.sh` is not picked for a change to `b.sh` unless it names `b.sh` or its folder.
+- A folder used on a line that also holds the word `mkdir`. The folder rule ignores the whole line.
+
+Picked too often:
+
+- A test that only uses a file's name or folder in a made-up example or as search text. The file then counts as named, so it gets no `skipped:` line.
+- A `mkdir` command continued with a backslash: only its first line is ignored, so a test can be picked for folders it only creates.
+- Naming is a loose match on purpose, so a large change can still pick many tests.
+
+Also:
+
+- No CI job runs the tests, so nothing else catches a missed one.
+- `tests/pick-tests.test.sh` checks picks against real file and test names. A rename or removal of one breaks it, and the script does not pick it for that change. Whoever renames one updates the test.
+- The `skipped:` lines live in the run's exit report and progress log, which are removed with the run after the merge.
+
+**Source.** `scripts/pick-tests.py`; `project-plans/test-picker-12-30-26/plan.md` (Risks) and `code-review.md`.
+
+**Status.** No plan.
+
+## `remove-lane.py`: content that `git status` hides goes with the lane
+
+**Limitation.** The script removes a lane when `git status` in it is empty. Whatever git does not show there is removed with the worktree, with no message:
+
+- ignored files (accepted in the plan);
+- another worktree nested in an ignored folder of the lane, with its unsaved files;
+- an edit hidden with `skip-worktree` or `assume-unchanged`. Plain `git worktree remove` without force does the same with `skip-worktree`;
+- a started merge whose status is empty.
+
+Each of the last three needs an unusual step inside a lane.
+
+**Source.** `agent-agnostic/hooks/remove-lane.py`; the code review of `hook-rebuild-12-29-26`, kept in the commits of [PR 36](https://github.com/icarus612/agentic/pull/36).
+
+**Status.** No plan.
+
+## `git -C <dir> worktree remove` does not prompt
+
+**Limitation.** The settings `ask` entry is `Bash(git worktree remove:*)`. `git -C <dir> worktree remove <path>` does not match it and passes under `Bash(git:*)`. So it does not prompt, before or after `hook-rebuild-12-29-26`.
+
+**Source.** `agent-specific/claude/settings.json` (`permissions`).
+
+**Status.** No plan.
+
+## `smart-test.sh`: two cases where a throwaway script still fails
+
+**Limitation.**
+
+- The session's temporary folder is built from `TMPDIR` only. `CLAUDE_CODE_TMPDIR`, which also moves that folder, is ignored. With it set, a throwaway script is asked for a test again. The error is on the strict side.
+- In the opt-in `package` test mode, a throwaway Python file whose folder has no tests at all still fails with `Package tests failed`, because pytest exits non-zero when it finds none. This is older behaviour. The default mode is `focused`.
+
+**Source.** `agent-agnostic/hooks/smart-test.sh`.
+
+**Status.** No plan.
+
+## Three guards that read command text: older holes
+
+**Limitation.** The plan checks of `hook-rebuild-12-29-26` found forms that already passed, by reading the code. The guards were not probed, and that run did not edit them.
+
+- `lane-artifact-shell-guard.sh`: some of its known readers can write or run something (`cat <(...)`, `git diff --output=`, `rg --pre`, `less -o`). A quoted `;`, `$_` or an unset variable before an option, a line break inside an option, and `"${_@P}"` can hide one. Two writes to the progress log are not seen: `p=<log>; echo x > $p`, and a write to `/proc/self/cwd/progress-log.md` after `cd <run>/.artifacts`. After that `cd`, a write to `progress-log.md` is refused, and so is a write to `$DIR/progress-log.md`.
+- `pr-ready-hygiene-guard.sh`: `printf -v 'a[$(...)]'` can run a ready flip inside a mention.
+- `look-only-shell-guard.sh`: quotes, braces, variables and loop values can hide an option of `sed`, `find`, `sort`, `rg`, `less`, `ugrep`, `date` or `file`. A quote inside a `#` comment hides the next line.
+
+**Source.** The three guards under `agent-agnostic/hooks/`; the plan review of `hook-rebuild-12-29-26`, kept in the commits of [PR 36](https://github.com/icarus612/agentic/pull/36).
+
+**Status.** Meant to end with the closed shell, a later PR of the hook rebuild that deletes these guards. Their false refusals go on until then.
