@@ -95,7 +95,7 @@ It refuses nothing new, so the scripts get tried out before they are the only wa
   - The new scripts come from commands agents really ran, reaching far back.
   - The script that runs a project's test, build or install step (S24).
   - A missing script is listed in the plan and usable in the same run (S25).
-- **One more script for the list of existing scripts:** `agent-agnostic/skills/dae/scripts/save-setting.sh`, installed as `~/.claude/skills/dae/scripts/save-setting.sh`. Dae calls it to save one of six dae settings, only in a project's `.claude/settings.local.json`. It comes with PR #39, a draft when this was written, so check first that it was merged. An earlier name was `save-switch.sh`. Relayed on 01-01-27 by the session that builds PR #39, not said by the user here; the user's yes or no on the list still decides.
+- **One more script for the list of existing scripts:** `agent-agnostic/skills/dae/scripts/save-setting.sh`, installed as `~/.claude/skills/dae/scripts/save-setting.sh`. Dae calls it to save one of six dae settings, only in a project's `.claude/settings.local.json`. It came with PR #39, merged on 01-01-27. An earlier name was `save-switch.sh`. Relayed on 01-01-27 by the session that built PR #39, not said by the user here; the user's yes or no on the list still decides.
 - **Our choice, in the approved plan:** kept old scripts may stay bash at first and are called through the closed shell.
 - **Acceptance:** still needs planning.
 - **Test oracle:** new contract tests
