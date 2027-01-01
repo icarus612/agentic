@@ -39,6 +39,22 @@ for e in 'Bash(sed:*)' 'Bash(awk:*)'; do
   check "deny lacks: $e" "$(count_in "$SETTINGS" deny "$e")" "0"
 done
 
+SAVE='Bash(~/.claude/skills/dae/scripts/save-setting.sh:*)'
+REMOVE_LANE=$(jq -r '[.permissions.allow[] | select(contains("remove-lane.py"))][0] // "missing"' "$SETTINGS")
+
+printf '%s\n' "{\"permissions\":{\"allow\":[\"$SAVE\",\"$SAVE\"]}}" > "$SCRATCH"
+check "control: a doubled save-setting entry counts 2" "$(count_in "$SCRATCH" allow "$SAVE")" "2"
+check "allow has exactly once: $SAVE" "$(count_in "$SETTINGS" allow "$SAVE")" "1"
+check "deny lacks: $SAVE" "$(count_in "$SETTINGS" deny "$SAVE")" "0"
+check "ask lacks: $SAVE" "$(count_in "$SETTINGS" ask "$SAVE")" "0"
+check "save-setting entry follows the remove-lane.py entry" \
+  "$(jq -r --arg a "$REMOVE_LANE" --arg b "$SAVE" '.permissions.allow as $l | ($l | index($a)) as $i | if $i == null then "no remove-lane entry" else ($l[$i + 1] // "nothing") == $b end' "$SETTINGS")" "true"
+
+other_skill_entries() { jq -r --arg e "$SAVE" '[(.permissions.allow // [])[] | select(startswith("Bash(") and contains("skills/") and . != $e)] | length' "$1"; }
+printf '%s\n' '{"permissions":{"allow":["Bash(~/.claude/skills/x/y.sh:*)"]}}' > "$SCRATCH"
+check "control: another skills/ Bash entry is counted" "$(other_skill_entries "$SCRATCH")" "1"
+check "no other Bash( allow entry mentions a skills/ path" "$(other_skill_entries "$SETTINGS")" "0"
+
 echo
 echo "$PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]

@@ -43,6 +43,7 @@ All three shapes also carry whether to record a changelog (commit, `docs/changel
    Create only the structure the code justifies; don't scaffold empty folders.
 
 4. **Write or update the docs.** Put content where it belongs — overview/architecture, setup, usage, public API/interfaces, conventions, and any decisions worth keeping. Update existing pages in place rather than appending duplicates. Keep it concise, accurate, and current with the actual tech stack and its MAJOR versions (no idioms from a version the project doesn't use). Delete docs for code that was removed.
+   The caller may hand you a status page link or a removal order; the line in `<docs-root>/README.md` is labelled "Agent work page". Given a link, add it once, only when the line is missing. When the caller says the pushed value is no or unset, remove that line if it is there. With neither instruction, leave it alone. Read no setting yourself.
 
 5. **Wire up symlinks, do not duplicate.** In-project doc directories and project READMEs are **symlinks into `/docs`** — never real copies. The canonical content lives in `/docs`:
    - An in-project docs folder like `apps/[project]/docs` is a symlink to `docs/apps/[project]`.
