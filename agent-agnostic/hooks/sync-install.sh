@@ -20,9 +20,8 @@
 #     agent-specific/antigravity/hooks.json                    -> ~/.gemini/config/hooks.json (if --agy)
 #     agent-specific/antigravity/{hooks,rules,skills}/**       -> ~/.gemini/config/... (if --agy; never Claude)
 #
-#   settings.json is MERGED, never copied (by install-lock.py): safety parts
-#   (permissions deny/ask, hooks) belong to the repo, other keys follow the repo
-#   until the user changes them, and permissions.allow is joined.
+#   install-lock.py MERGES settings.json: repo owns deny, ask and hooks; other
+#   keys follow the repo until the user changes them; permissions.allow is joined.
 #
 #   With the claude target, install-lock.py also records and verifies what was
 #   installed, moving aside files that a later install no longer lists.
@@ -58,10 +57,9 @@
 #   --no-caveman  Skip the final Caveman CLI install step.
 #
 # PRECONDITIONS
-#   Run from the repo root, on main, not inside a linked worktree. Except with
-#   --check: origin is reachable, HEAD equals origin/main, and agent-agnostic/
-#   and agent-specific/ hold nothing uncommitted, untracked or ignored, and
-#   no link other than README.md.
+#   Run from the repo root, on main, not inside a linked worktree.
+#   Unless --check: origin reachable, HEAD equals origin/main, only README.md may
+#   be a link, and both source folders hold nothing uncommitted or ignored.
 #
 # EXIT CODES
 #   0 - synced and verified (or --check clean)
