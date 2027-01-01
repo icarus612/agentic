@@ -810,6 +810,7 @@ newver() { # <content> <installed path...>
   push_all "$REPO" "$v"
 }
 said() { printf '%s\n%s\n' "$OUT" "$ERR" | grep 'kept a copy of'; }
+named() { printf '%s\n%s\n' "$OUT" "$ERR" | grep 'install-lock/changed'; }
 aside() { printf '%s\n%s\n' "$OUT" "$ERR" | grep 'moved aside'; }
 quiet() { # <label>
   check "$1: nothing said" "$(said)" ""
@@ -851,6 +852,70 @@ for rec in record norecord; do
     has "$l: names the folder" "$(said)" "install-lock/changed/"
     gone "$l: unfinished cleared" "$H/install-lock/unfinished"
   done
+done
+
+echo "== an edited README.md whose source is a link"
+for run_kind in "broke-off full" "broke-off range" "finished range"; do
+  read -r state mode <<<"$run_kind"
+  l="edited README ($state, $mode)"
+  rich
+  link_readme
+  if [ "$state" = broke-off ]; then start record "$l"; else run --claude; check "$l: first install" "$RC" "0"; fi
+  echo mine-readme > "$H/hooks/README.md"
+  echo readme-v2 > "$REPO/docs/README.md"; push_all "$REPO" target
+  sync_as "$mode"
+  check "$l: exit 0" "$RC" "0"
+  installed "$l" readme-v2
+  check "$l: edit kept" "$(kept hooks/README.md)" "mine-readme"
+  has "$l: named" "$(named)" "hooks/README.md"
+done
+
+shape_of() { find "$1" -printf '%P %y %m %s %T@ %l\n' | LC_ALL=C sort; }
+link_away() { # <installed folder> <moved-to>
+  guard "$H/$1"
+  cp -a "$H/$1" "$2" && rm -rf "${H:?}/$1" && ln -s "$2" "$H/$1"
+}
+
+echo "== range install leaves a unit alone, the user's link sits at it"
+for state in norecord broke-off; do
+  l="linked unit ($state)"
+  rich
+  if [ "$state" = broke-off ]; then start record "$l"; else run --claude; check "$l: first install" "$RC" "0"; rm "$H/install-lock/record.json"; fi
+  link_away skills/s1 "$BASE/linked-skill"
+  link_away agents/planner "$BASE/linked-agent"
+  before=$(shape_of "$BASE/linked-skill"; shape_of "$BASE/linked-agent")
+  echo more >> "$REPO/docs/notes.md"; push_all "$REPO" docs-only
+  run HEAD~1..HEAD --claude
+  check "$l: exit 0" "$RC" "0"
+  for u in "${UNITS[@]}"; do
+    [ -d "$H/$u" ] && [ ! -L "$H/$u" ] && ok "$l: $u is a real folder" || bad "$l: $u is a real folder" "missing or a link"
+    t="$BASE/linked-skill"; [ "$u" = agents/planner ] && t="$BASE/linked-agent"
+    c=$(find "$H/install-lock/changed" -mindepth 2 -path "$H/install-lock/changed/*/$u" 2>/dev/null | head -n1)
+    user_link "$l: link at $u kept as a link" "${c:-/nonexistent}" "$t"
+    has "$l: names $u" "$(said)" "$u"
+  done
+  check "$l: agentic's skill" "$(cat "$H/skills/s1/SKILL.md" 2>/dev/null)" "s-v1"
+  check "$l: agentic's skill script" "$(cat "$H/skills/s1/scripts/run.sh" 2>/dev/null)" "run-v1"
+  check "$l: agentic's agent file" "$(cat "$H/agents/planner/plan.md" 2>/dev/null)" "p-v1"
+  check "$l: link targets untouched" "$(shape_of "$BASE/linked-skill"; shape_of "$BASE/linked-agent")" "$before"
+  no_tmp "$l"
+done
+
+for top in skills agents; do
+  l="linked top folder $top"
+  rich
+  run --claude
+  check "$l: first install" "$RC" "0"
+  rm "$H/install-lock/record.json"
+  link_away "$top" "$BASE/linked-top"
+  before=$(shape_of "$BASE/linked-top")
+  echo more >> "$REPO/docs/notes.md"; push_all "$REPO" docs-only
+  run HEAD~1..HEAD --claude
+  check "$l: exit 0" "$RC" "0"
+  user_link "$l: top link stays" "$H/$top" "$BASE/linked-top"
+  check "$l: target untouched" "$(shape_of "$BASE/linked-top")" "$before"
+  check "$l: nothing copied" "$(copies | grep -v '/settings\.json$')" ""
+  check "$l: nothing named" "$(said | grep -E 'skills|agents')" ""
 done
 
 echo "== broke off, then agentic drops the edited file"
@@ -929,6 +994,8 @@ for mode in full range; do
   sync_as "$mode"
   check "$l: exit 0" "$RC" "0"
   settings_kept "$l" "$BASE/before.json"
+  check "$l: unedited rule copied" "$(kept rules/a.md)" "a-v1"
+  has "$l: unedited rule named" "$(said)" "rules/a.md"
 done
 
 echo "== normal install copies no settings.json"
@@ -1109,6 +1176,29 @@ for rec in record norecord; do
   dropped_ok "$l" hooks/only.sh only
 done
 
+for p in hooks/h.sh rules/a.md agents/x.md; do
+  for kind in filelink dangling; do
+    l="range drop of a name holding a $kind, $p"
+    rich
+    run --claude
+    check "$l: first install" "$RC" "0"
+    rm "$H/install-lock/record.json"
+    t="$BASE/ext.txt"; [ "$kind" = dangling ] && t="$BASE/nowhere"
+    guard "$H/$p"
+    rm "${H:?}/$p"; ln -s "$t" "$H/$p"
+    git_ "$REPO" rm -q "agent-agnostic/$p"; push_all "$REPO" drop
+    run HEAD~1..HEAD --claude
+    check "$l: exit 0" "$RC" "0"
+    gone "$l: name gone" "$H/$p"
+    c=$(find "$H/install-lock/changed" -mindepth 2 -path "$H/install-lock/changed/*/$p" 2>/dev/null | head -n1)
+    user_link "$l: link kept as a link" "${c:-/nonexistent}" "$t"
+    has "$l: named" "$(said)" "$p"
+    check "$l: target untouched" "$(cat "$BASE/ext.txt")" "ext"
+    gone "$l: dangling target not created" "$BASE/nowhere"
+    no_tmp "$l"
+  done
+done
+
 echo "== same content"
 for mode in full range norecord; do
   l="same content ($mode)"
@@ -1156,6 +1246,10 @@ pipe_run() { # <label> <path> <full|range>
   [ "$RC" -ne 124 ] && [ "$RC" -ne 137 ] && ok "$1: does not hang" || bad "$1: does not hang" "rc=$RC"
   failed "$1"
   [ -p "$H/$2" ] && ok "$1: pipe left" || bad "$1: pipe left" "not a pipe: $H/$2"
+  local unit=$2
+  case "$2" in skills/*|agents/*/*|agents/planner) unit=$(echo "$2" | cut -d/ -f1,2) ;; esac
+  printf '%s\n' "$ERR" | grep -qE "could not keep your files in ${unit//./\\.}( |\$)" &&
+    ok "$1: says why" || bad "$1: says why" "no line 'could not keep your files in $unit' in: $ERR"
 }
 for p in $EDITED agents/x.md skills/s1 agents/planner; do
   rich
@@ -1241,13 +1335,36 @@ else
   user_link "no copy, folder link at a hook only: link as it was" "$H/hooks/h.sh" "$BASE/extdir"
   check "no copy, folder link at a hook only: folder stays empty" "$(find "$BASE/extdir" -mindepth 1)" ""
   rw_changed
+  for p in hooks/h.sh rules/a.md agents/x.md; do
+    l="no copy, dropped $p"
+    rich
+    run --claude
+    check "$l: first install" "$RC" "0"
+    echo mine > "$H/$p"
+    git_ "$REPO" rm -q "agent-agnostic/$p"; push_all "$REPO" drop
+    ro_changed
+    run HEAD~1..HEAD --claude
+    failed "$l"
+    user_file "$l: user's file as it was" "$H/$p" mine
+    rw_changed
+    run HEAD~1..HEAD --claude
+    check "$l control: writable folder, exit 0" "$RC" "0"
+    gone "$l control: file gone" "$H/$p"
+    check "$l control: copy kept" "$(kept "$p")" "mine"
+  done
 fi
 
 echo "== antigravity target as before"
 fixture
-mkdir -p "$H/rules" "$BASE/extdir"
+mkdir -p "$H/rules" "$BASE/extdir"; echo in-dir > "$BASE/extdir/in.txt"
 echo mine > "$H/rules/g.md"; ln -s "$BASE/extdir" "$H/rules/a.md"
 run --agy
+failed "antigravity: folder link at a new name"
+has "antigravity: says verify failed" "$ERR" "verify failed"
+check "antigravity: linked folder holds the staged file beside the user's" \
+  "$(find "$BASE/extdir" -mindepth 1 -printf '%P\n' | sed 's/\.sync-tmp\.[0-9][0-9]*$/.sync-tmp.N/' | LC_ALL=C sort)" "$(printf 'a.md.sync-tmp.N\nin.txt')"
+check "antigravity: staged file is agentic's" "$(cat "$BASE"/extdir/a.md.sync-tmp.* 2>/dev/null)" "a-v1"
+check "antigravity: user's file in the folder untouched" "$(cat "$BASE/extdir/in.txt")" "in-dir"
 check "antigravity: user's file replaced as before" "$(cat "$H/rules/g.md" 2>/dev/null)" "g-v1"
 user_link "antigravity: folder link stays" "$H/rules/a.md" "$BASE/extdir"
 gone "antigravity: no copies, no install lock" "$H/install-lock"
