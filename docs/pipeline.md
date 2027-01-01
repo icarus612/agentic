@@ -412,7 +412,8 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   `resolve-config.sh` does not read back as given; `CLAUDE_WORKFLOWS_DIR` while
   the repo has a linked worktree; and a settings file that git does not ignore,
   is a symlink or not a regular file, or is not a JSON object with an object
-  `env`. A refusal leaves the file as it was. One line in `permissions.allow`,
+  `env`. A refusal leaves the file as it was. It also refuses in a submodule, a
+  separate git dir or a bare repo, where a saved value would never be read. One line in `permissions.allow`,
   `Bash(~/.claude/skills/dae/scripts/save-setting.sh:*)`, lets it run without a
   prompt when written exactly that way. dae calls it only for
   `CLAUDE_STATUS_PAGE`),

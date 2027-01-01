@@ -608,12 +608,13 @@ Saved from: type-binding-12-17-26 S11
 - **Saved-items check: notes count as the user's words.** Sections marked as not the user's words that sit above Specs count as the user's words, so a decline quoting one would pass.
 - **Saved-items check: two untested cases.** No test yet puts a level-3 heading, or quotes a `## Specs` line, inside an ask entry.
 
-**Status.** No plan. The plan's own post-landing checks (in `project-plans/dae-simplify-12-20-26/plan.md`, run after `sync-install.sh`) cover the three open questions; none has run yet.
+**Status.** No plan. The post-landing checks of `dae-simplify-12-20-26` (`project-plans/completed/dae-simplify-12-20-26.md`) cover the ask-file question, and those of `status-page-offer-12-30-26` cover the artifact-tool question. Neither plan has a check for the committee question. None of these checks has run yet.
 
 ## `status-page-offer-12-30-26` (status page): what is not solved or not tried
 
 - **A docs or plans folder saved only on this computer does not reach the guards.** `save-setting.sh` accepts `CLAUDE_DOCS_DIR` and `CLAUDE_PROJECT_PLANS_DIR`, but `scope-writes.sh`, `parent-tree-guard.sh` and `verify-run-scope.sh` read them from the run's worktree, which has no `.claude/settings.local.json`. dae saves neither today; the first-time setup step must settle it.
 - **Saving is refused where git does not ignore the local settings file.** `save-setting.sh` refuses when git does not ignore the project's `.claude/settings.local.json`. This repo's tracked `.gitignore` does not list it; on this computer a user-level git ignore file covers it. On a computer without that, dae says why and gives the line to add by hand. The first-time setup step has this on its list.
+- **A submodule project cannot save the status page answer.** `save-setting.sh` refuses in a submodule, so dae asks again each run unless the repo's own `.claude/settings.json` sets the value. dae runs inside a submodule were not tried.
 - **Not tried live.** The real artifact database and its version checks, publishing the page, the phone view, two sessions updating at once, saving the setting with no permission prompt, and whether a guard refuses the script or the artifact tools. The plan's post-landing checks cover them.
 - **No repo test covers how `page.html` behaves in a browser.** `tests/status-page.test.sh` runs its logic block in Node and greps the file. The tabs and panels were checked once by hand in headless Chrome with a stand-in database, where a display bug was found that no test would catch.
 - **Same folder name.** A page with no readme link is found by its title, so two projects in folders with the same name find the same page.

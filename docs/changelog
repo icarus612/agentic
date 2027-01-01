@@ -2,7 +2,7 @@
 
 ## 01-01-27
 
-Plan `status-page-offer-12-30-26` (PR 39). Subphases 1.1, 1.2 and 2.1 to 2.4 shipped; specs S1 to S11, S14, S15 and S19 are met on code and tests, and the live checks run after the merge. S12, S13 and S16 to S18 are not in this PR and are saved. Code review round 1 was tentative, proceed; its two findings were fixed.
+Plan `status-page-offer-12-30-26` (PR 39). Subphases 1.1, 1.2 and 2.1 to 2.4 shipped; specs S1 to S11, S14, S15 and S19 are met on code and tests, and the live checks run after the merge. S12, S13 and S16 to S18 are not in this PR and are saved. Code review round 1 was tentative, proceed; its two findings were fixed. PR review round 1 was tentative, proceed; its fixes make `save-setting.sh` refuse in a submodule, separate git dir or bare repo, make `parts[]` paths relative to the repo root, and correct the docs.
 
 - New skill `status-page`, with `page.html`: one shared artifact page per project, with an overview tab, a tab per run and overlap marks. Usable by hand, outside dae too.
 - New setting `CLAUDE_STATUS_PAGE`, read from the local and the pushed Claude settings, local first. While unset, dae asks once; map, analyze and chat-only prove runs ask for that run only and save nothing.
