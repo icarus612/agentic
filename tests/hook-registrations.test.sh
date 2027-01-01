@@ -44,7 +44,6 @@ ${PRE_AGENT}${T}${W} ${H}/builder-launch-guard.sh${T}30
 ${PRE_ASK}${T}${H}/plan-gate-warning.sh${T}30
 ${POST_WRITE}${T}${H}/smart-lint.sh${T}300
 ${POST_WRITE}${T}${H}/smart-test.sh${T}660
-${POST_WRITE}${T}${H}/claude-install-drift.sh${T}30
 ${POST_WRITE}${T}${H}/parent-tree-guard.sh${T}60
 ${POST_WRITE}${T}${H}/guard-audit.sh${T}30
 ${POST_BASH}${T}${H}/parent-tree-guard.sh${T}60
@@ -58,7 +57,8 @@ ${STOP}${T}${H}/ntfy-notifier.sh notification${T}30
 ${STOP}${T}${H}/parent-tree-guard.sh${T}60
 ${STOP}${T}${H}/workflow-diff-check.sh${T}600
 ${STOP}${T}${H}/prose-question-guard.sh${T}30
-${STOP}${T}${H}/guard-audit.sh${T}30"
+${STOP}${T}${H}/guard-audit.sh${T}30
+${STOP}${T}${H}/install-lock.py check${T}30"
 
 # group<TAB>expected handler count
 COUNTS="\
@@ -67,11 +67,11 @@ ${PRE_MONITOR}${T}1
 ${PRE_WRITE}${T}3
 ${PRE_AGENT}${T}1
 ${PRE_ASK}${T}1
-${POST_WRITE}${T}5
+${POST_WRITE}${T}4
 ${POST_BASH}${T}3
 ${POST_AGENT}${T}2
 ${POST_ASK}${T}2
-${STOP}${T}5"
+${STOP}${T}6"
 
 echo "hook registrations contract"
 
@@ -168,7 +168,6 @@ unscoped PreToolUse "Write|Edit|MultiEdit|NotebookEdit" "$W $H/art-approval-guar
 unscoped PreToolUse "Write|Edit|MultiEdit|NotebookEdit" "$W $H/branch-squash-guard.sh"
 unscoped PostToolUse "Write|Edit|MultiEdit" "$H/smart-lint.sh"
 unscoped PostToolUse "Write|Edit|MultiEdit" "$H/smart-test.sh"
-unscoped PostToolUse "Write|Edit|MultiEdit" "$H/claude-install-drift.sh"
 unscoped PostToolUse "Write|Edit|MultiEdit" "$H/parent-tree-guard.sh"
 unscoped PostToolUse "Write|Edit|MultiEdit" "$H/guard-audit.sh"
 unscoped PostToolUse Bash "$H/parent-tree-guard.sh"
@@ -177,6 +176,7 @@ unscoped PostToolUse Bash "$H/guard-audit.sh"
 unscoped Stop - "$H/parent-tree-guard.sh"
 unscoped Stop - "$H/prose-question-guard.sh"
 unscoped Stop - "$H/guard-audit.sh"
+unscoped Stop - "$H/install-lock.py check"
 unscoped PostToolUse Agent "$H/lane-bind-on-launch.sh"
 unscoped PostToolUse Agent "$H/guard-audit.sh"
 unscoped PreToolUse Agent "$W $H/builder-launch-guard.sh"
@@ -188,6 +188,18 @@ onfail=$(jq -r '.hooks.PreToolUse[] | select(.matcher=="Bash") | .hooks[] | sele
 check "5 look-only-shell-guard blocks on failure" "$onfail" "block"
 onfail_other=$(jq -r '[.hooks[][]?.hooks[]? | select(has("onFailure")) | .command | select(endswith("look-only-shell-guard.sh") | not)] | length' "$SETTINGS")
 check "5 no other handler sets onFailure" "$onfail_other" "0"
+
+# --- 5b: SessionStart --------------------------------------------------------
+check "5b SessionStart has one matcher block" "$(jq -r '.hooks.SessionStart | length' "$SETTINGS")" "1"
+check "5b SessionStart matcher is empty" "$(jq -c '[.hooks.SessionStart[]?.matcher]' "$SETTINGS")" '[""]'
+check "5b SessionStart holds exactly the two command handlers" \
+      "$(jq -c '[.hooks.SessionStart[]?.hooks[]? | [.type, .command]] | sort' "$SETTINGS")" \
+      "[[\"command\",\"$H/install-lock.py check\"],[\"command\",\"$H/worktree-reminder.sh\"]]"
+check "5b SessionStart install-lock.py check: timeout 30, no if" \
+      "$(jq -c --arg c "$H/install-lock.py check" '[.hooks.SessionStart[]?.hooks[]? | select(.command == $c) | [.timeout, has("if")]]' "$SETTINGS")" \
+      '[[30,false]]'
+check "5b no hook command contains sync-install" \
+      "$(jq -r '[.hooks[][]?.hooks[]? | select((.command // "") | contains("sync-install"))] | length' "$SETTINGS")" "0"
 
 # --- 6: no allow-workflow-cleanup entry --------------------------------------
 cleanup=$(jq -r '[.hooks[][]?.hooks[]? | select((.command // "") | contains("allow-workflow-cleanup"))] | length' "$SETTINGS")
@@ -213,7 +225,9 @@ for s in $scripts; do
   f="$FLAT/$rel"
   if [ ! -f "$f" ]; then bad "8 hook script exists: $rel" "missing: $f"; continue; fi
   ok "8 hook script exists: $rel"
-  if err=$(bash -n "$f" 2>&1); then ok "8 bash -n: $rel"; else bad "8 bash -n: $rel" "$err"; fi
+  if [[ "$rel" == *.py ]]; then
+    if err=$(python3 -I -c 'import ast,sys; ast.parse(open(sys.argv[1]).read(), sys.argv[1])' "$f" 2>&1); then ok "8 python parse: $rel"; else bad "8 python parse: $rel" "$err"; fi
+  elif err=$(bash -n "$f" 2>&1); then ok "8 bash -n: $rel"; else bad "8 bash -n: $rel" "$err"; fi
 done
 
 # --- 9: permissions ----------------------------------------------------------
@@ -273,8 +287,76 @@ Bash(git update-ref -d:*)
 Bash(sed -i:*)
 Bash(sed --in-place:*)
 Bash(awk -i:*)
-Bash(awk --in-place:*)"
-check "9 deny is unchanged" "$DENY" "$DENY_WANT"
+Bash(awk --in-place:*)
+Edit(~/.claude/rules/**)
+Edit(~/.claude/skills/**)
+Edit(~/.claude/hooks/**)
+Edit(~/.claude/agents/**)
+Edit(~/.claude/commands/**)
+Edit(~/.claude/CLAUDE.md)
+Edit(~/.claude/settings.json)
+Edit(~/.claude/settings.local.json)
+Edit(~/.claude/art-approvals/**)
+Edit(~/.claude/projects/**/*.jsonl)
+Edit(~/.claude/install-lock/**)
+mcp__github__merge_pull_request
+mcp__ccd_pr__set_auto_merge
+mcp__github__push_files
+mcp__github__create_or_update_file
+mcp__github__delete_file
+mcp__github__create_branch
+mcp__github__update_pull_request_branch"
+check "9 deny is the expected list" "$DENY" "$DENY_WANT"
+
+for t in create_pull_request update_pull_request create_repository fork_repository; do
+  check "9 deny lacks: mcp__github__$t" "$(count_exact "$DENY" "mcp__github__$t")" "0"
+done
+
+glob_re() {
+  local g="$1" re='' c
+  while [ -n "$g" ]; do
+    case "$g" in
+      '**/'*) re+='(.*/)?'; g="${g:3}" ;;
+      '**'*) re+='.*'; g="${g:2}" ;;
+      '*'*) re+='[^/]*'; g="${g:1}" ;;
+      *) c="${g:0:1}"; g="${g:1}"
+         if [[ "$c" == [A-Za-z0-9/_~-] ]]; then re+="$c"; else re+="\\$c"; fi ;;
+    esac
+  done
+  printf '^%s$' "$re"
+}
+edit_matches() {
+  local path="$1" rule body re
+  while IFS= read -r rule; do
+    [[ "$rule" == 'Edit('*')' ]] || continue
+    body="${rule#Edit(}"; body="${body%)}"
+    re=$(glob_re "$body")
+    [[ "$path" =~ $re ]] && printf '%s\n' "$rule"
+  done <<<"$2"
+}
+
+check "9 control: * stays within one segment" \
+      "$(edit_matches '~/.claude/projects/p/x.jsonl' 'Edit(~/.claude/*)')" ""
+
+for p in \
+  '~/.claude/rules/a.md' \
+  '~/.claude/projects/p/x.jsonl' \
+  '~/.claude/projects/p/sub/x.jsonl' \
+  '~/.claude/CLAUDE.md'; do
+  if [ -n "$(edit_matches "$p" "$DENY")" ]; then ok "9 an Edit deny matches: $p"
+  else bad "9 an Edit deny matches: $p" "no Edit deny line matches"; fi
+done
+
+for p in \
+  '~/.claude/projects/p/memory/note.md' \
+  '~/.claude/projects/-home-u-repos-x/memory/MEMORY.md' \
+  '~/.claude/projects/p/memory/sub/note.md' \
+  '~/.claude/plans/a.md' \
+  '~/.claude/plans/sub/a.md' \
+  '~/.claude/jobs/j1/state.json' \
+  '~/.claude/plugins/p/hooks/x.sh'; do
+  check "9 no Edit deny matches: $p" "$(edit_matches "$p" "$DENY")" ""
+done
 
 matching_rules() {
   local cmd="$1" rule body
