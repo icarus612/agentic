@@ -317,8 +317,9 @@ for TARGET_MODE in "${targets[@]}"; do
     ranged=$(printf '%b' "$units" | sort -u | sed '/^$/d')
     while IFS= read -r p; do
       rel=$(install_path "$p"); [ -n "$rel" ] || continue
-      [ -e "$claude_home/$rel" ] && { [ ! -L "$p" ] || { [ -f "$claude_home/$rel" ] && diff -q "$p" "$claude_home/$rel" >/dev/null; }; } && continue
       u=$(unit_of "$rel")
+      [ -e "$claude_home/$rel" ] && { [ ! -L "$p" ] || { [ -f "$claude_home/$rel" ] && diff -q "$p" "$claude_home/$rel" >/dev/null; }; } \
+        && { [ "$TARGET_MODE" != "claude" ] || [ ! -L "$claude_home/$u" ]; } && continue
       printf '%s\n' "$ranged" | grep -qxF -- "$u" && continue
       units="$units$u\n"
       [ -e "$claude_home/$rel" ] || restored="$restored$u\n"
