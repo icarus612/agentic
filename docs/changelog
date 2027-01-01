@@ -14,7 +14,7 @@ Plan `rule-file-lock-12-30-26`, the first of two PRs: the lock on `~/.claude`. A
 - The dead size lines in `tests/agent-headers.test.sh` are gone, and the loose sentences left from PR 36 are corrected.
 - Tests: new `tests/install-lock.test.sh` and `tests/sync-install-main-only.test.sh`; the affected tests passed (records in the lane exit reports).
 - Not in this PR: the outline and one question about locked-file changes before a PR goes ready (`rule-change-question-12-31-26`), and the builder lane lock (`lane-lock-12-31-26`).
-- Docs: `docs/pipeline.md`, `docs/known-issues.md`, `docs/architecture.md`, `docs/README.md`, `docs/antigravity-port.md`; `agent-agnostic/hooks/README.md` moved to `docs/agent-agnostic/hooks/README.md` with a link left in its place.
+- Docs: `README.md`, `docs/pipeline.md`, `docs/known-issues.md`, `docs/architecture.md`, `docs/README.md`, `docs/antigravity-port.md`; `agent-agnostic/hooks/README.md` moved to `docs/agent-agnostic/hooks/README.md` with a link left in its place.
 
 ## 12-30-26
 

@@ -12,17 +12,17 @@ Saved, not planned. This file keeps the ask safe until its own run plans it.
 
 **Why it stopped.** It is the second half of an ask that came in during plan review. The first half is in `rule-file-lock-12-30-26`: helper agents can't push, and the GitHub tools that write to branches are off. This half needs its own design. It is its own PR (user, 12-31-26: "Own small PR, right after (Recommended)").
 
-**Order.** After `rule-file-lock-12-30-26`. `enforcement-table-01-01-27` comes first: it makes agentic plans, this one included, name the code that holds each promise (user, 12-31-26: "Yes, its own tiny PR next (Recommended)").
+**Order.** After `rule-file-lock-12-30-26`, which is built (`project-plans/completed/rule-file-lock-12-30-26.md` once its PR is finished). `enforcement-table-01-01-27` comes first: it makes agentic plans, this one included, name the code that holds each promise (user, 12-31-26: "Yes, its own tiny PR next (Recommended)").
 
 Saved from: rule-file-lock-12-30-26 S13
 
-**Known so far** (read in the code on 12-31-26)
+**Known so far** (read in the code on 12-31-26; the last point again on 01-01-27, after the lock was built)
 - `scope-writes.sh` does not hold a builder to its own lane. For the edit tools it only asks "is this some lane's folder?" and then allows the write, apart from plans, docs and changelogs (`:87`, `:176-181`, `:216-247`). Any lane passes, also one of another run.
 - It does check the owner for a lane's contract, exit report and notes (`:145-174`): `<run-dir>/lanes/<lane-id>.agent` must hold the writer's `agent_id`. The same file could answer "is this my lane?" for product files. That makes the builder's part a small change.
 - The coder and tester are the hard part. They have their own `agent_id`, and nothing ties it to a lane. `lane-bind-on-launch.sh:17` skips every launch made by a subagent.
 - A possible way, a guess: when a builder starts a helper, the hook input holds the builder's `agent_id` and the new helper's id. So the helper could be recorded on the builder's lane. For a helper the builder waits for, that input comes only after the helper is done, which is too late.
 - The record for a builder also comes a moment after its launch. Today's message tells it to try again.
-- Commits: `branch-squash-guard.sh` already reads which folder a `git commit` or `git merge` works in, but not which agent runs it. Nothing stops a builder from committing in another lane.
+- Commits: `branch-squash-guard.sh` already reads which folder a `git commit` or `git merge` works in. Since the lock it also reads `agent_id` and `agent_type`, but uses them only for pushes. Nothing stops a builder from committing in another lane.
 
 **What would still depend on the closed shell.** A copy command or a script can still change a file in another lane. `parent-tree-guard.sh` looks at the result only in the run's parent folder and the lane the command runs in.
 

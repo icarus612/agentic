@@ -18,7 +18,7 @@ Saved, not planned. This file keeps the ask safe until its own run plans it.
 
 **Why it stopped.** It came up while `rule-file-lock-12-30-26` was being planned. It is its own tiny PR (user, 12-31-26: "Yes, its own tiny PR next (Recommended)").
 
-**Order.** Right after `rule-file-lock-12-30-26`, and before `lane-lock-12-31-26` and the other saved agentic plans.
+**Order.** Right after `rule-file-lock-12-30-26`, which is built (`project-plans/completed/rule-file-lock-12-30-26.md` once its PR is finished), and before `lane-lock-12-31-26` and the other saved agentic plans.
 
 Saved from: rule-file-lock-12-30-26 ask 12-31-26
 
@@ -28,6 +28,7 @@ Saved from: rule-file-lock-12-30-26 ask 12-31-26
 - `validate-plan.sh` in the `review-plan` skill checks a plan's structure. It is the likely home.
 - Only the plan review runs it. `plan-lifecycle.sh promote`, the step at the user's approval, does not. To refuse at approval, `promote` has to run it too.
 - `rule-file-lock-12-30-26` has such a table, under "What holds each promise": what must hold, the code that holds it, and the text that backs it up. Lines without code say "text only" and why. It can be the pattern.
+- Evidence from building the lock: "only docs may be links" in the source folders was first going to be written down. It became a refusal instead: `sync-install.sh` installs nothing if a link there is not named `README.md`. So asking "which code holds this?" can turn a sentence into code.
 - `validate-plan.sh` checks plans in every project, and the user asked only about agentic.
 
 **Out.** Plans in other projects. Any judgement on whether a named hook works.

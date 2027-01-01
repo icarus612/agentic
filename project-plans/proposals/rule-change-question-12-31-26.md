@@ -10,7 +10,7 @@ Saved, not planned. This file keeps the ask safe until its own run plans it.
 
 **Goal.** Just before a PR is marked ready, the user gets a brief outline of everything it changes in the locked files. Then comes one yes/no question. The user's words are in the sibling spec.
 
-**Why it stopped.** The user split the work in two: "Yes, two PRs (Recommended)" (12-31-26). This is the second one. It builds on the first, `rule-file-lock-12-30-26`, which locks `~/.claude`.
+**Why it stopped.** The user split the work in two: "Yes, two PRs (Recommended)" (12-31-26). This is the second one. It builds on the first, `rule-file-lock-12-30-26`, which locks `~/.claude` and is built (`project-plans/completed/rule-file-lock-12-30-26.md` once its PR is finished).
 
 **Order.** `enforcement-table-01-01-27` comes before this one: it makes agentic plans, this one included, name the code that holds each promise (user, 12-31-26: "Yes, its own tiny PR next (Recommended)").
 

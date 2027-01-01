@@ -160,6 +160,14 @@ positive returns.
 
 **Status.** Open. Lane notes plan `lane-notes-and-guard-fp-12-14-26`.
 
+## `parent-tree-guard.sh`: a file it had accepted was later denied
+
+**Limitation.** On 01-01-27 the guard accepted the documenter's moved `docs/agent-agnostic/hooks/README.md` (`ok` and `src` lines in the plans-ledger), and later wrote `deny` for the same path and content hash. A `deny` wins over an `ok`, so it then fired after most Bash calls of every agent and at the main session's stop, until the file was committed through the record stage. The cause is not known. The code shows that the scan writing the `deny` did not get the earlier `ok` from its lookup, and judged the file under a role other than `documenter`. The new link at the old path has a `link:` hash of its own, so it did not produce that `deny`. Way out: commit through the record stage, as the guard's message says.
+
+**Source.** `agent-agnostic/hooks/parent-tree-guard.sh` (`ledger_verdict`, `scan_root`); `rule-file-lock-12-30-26`.
+
+**Status.** No plan.
+
 ## `check-diff-hygiene.sh`: reworded comments count as new comments
 
 **Limitation.** The comment checks (banner and density) count every `+` line in the diff. git shows
@@ -784,11 +792,3 @@ Not yet checked live: that the app shows the message, which agent type `push-pr`
 **Source.** `agent-specific/claude/hooks/install-lock.py`, `agent-agnostic/hooks/sync-install.sh`, `agent-agnostic/hooks/branch-squash-guard.sh`; the plan, code review and exit reports of `rule-file-lock-12-30-26`.
 
 **Status.** Meant to shrink with the closed shell and the lane lock, both later PRs.
-
-## The root `README.md` still names the deleted drift hook
-
-**Limitation.** The directory map in the root `README.md` still lists `claude-install-drift.sh`, and not `install-lock.py`. Its sync paragraph does not say that the install takes only GitHub's `main`. The documenter's write-scope guard refuses edits to that file.
-
-**Source.** `README.md`; the Record list of `rule-file-lock-12-30-26`.
-
-**Status.** Owed by this run, by someone who may write the file. Saved from: rule-file-lock-12-30-26 3.1

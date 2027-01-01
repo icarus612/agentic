@@ -27,7 +27,7 @@ Saved, not planned. This file keeps the asks safe until their own runs plan them
 
 **Why it stopped.** Three plan checks of the first hook-rebuild PR were rejected (5, 3 and 6 blocking problems), all over loosening the guards that read command text. The user cut that PR down on 12-30-26: "Ship the sound parts now; move the closed shell up (Recommended)".
 
-**Order, from the user.** The checksum lock comes first (`rule-file-lock-12-30-26.md`). Then `enforcement-table-01-01-27.md`, which makes agentic plans, this one included, name the code that holds each promise (12-31-26: "Yes, its own tiny PR next (Recommended)"). The approval tied to the code version comes before the old guards go (`version-tied-approval-12-30-26.md`). Then the scripts PR and the closing PR: "Two PRs, one right after the other (Recommended)". The write lists, the read lists, the old scripts and the tests follow, each as a small PR.
+**Order, from the user.** The checksum lock comes first. It is built (`project-plans/completed/rule-file-lock-12-30-26.md` once its PR is finished). Then `enforcement-table-01-01-27.md`, which makes agentic plans, this one included, name the code that holds each promise (12-31-26: "Yes, its own tiny PR next (Recommended)"). The approval tied to the code version comes before the old guards go (`version-tied-approval-12-30-26.md`). Then the scripts PR and the closing PR: "Two PRs, one right after the other (Recommended)". The write lists, the read lists, the old scripts and the tests follow, each as a small PR.
 
 **One file, several PRs.** Each subphase above stands for one PR and gets its own run. The run that takes this file plans its own part and saves the rest again. The subphases are the user's order, not finished steps.
 
@@ -95,6 +95,7 @@ It refuses nothing new, so the scripts get tried out before they are the only wa
   - The new scripts come from commands agents really ran, reaching far back.
   - The script that runs a project's test, build or install step (S24).
   - A missing script is listed in the plan and usable in the same run (S25).
+- **One more script for the list of existing scripts:** `agent-agnostic/skills/dae/scripts/save-setting.sh`, installed as `~/.claude/skills/dae/scripts/save-setting.sh`. Dae calls it to save one of six dae settings, only in a project's `.claude/settings.local.json`. It comes with PR #39, a draft when this was written, so check first that it was merged. An earlier name was `save-switch.sh`. Relayed on 01-01-27 by the session that builds PR #39, not said by the user here; the user's yes or no on the list still decides.
 - **Our choice, in the approved plan:** kept old scripts may stay bash at first and are called through the closed shell.
 - **Acceptance:** still needs planning.
 - **Test oracle:** new contract tests

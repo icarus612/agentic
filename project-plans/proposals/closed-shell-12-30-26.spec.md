@@ -120,3 +120,4 @@ Copied word for word from the spec of `hook-rebuild-12-29-26`. Only the entries 
 | 12-31-26 | S25 changed: "A missing script never stops a run." added, from the option the user picked. S17 changed. Old last sentence: "No other hook counts toward the three and five." | PR review round 3, non-blocking; fixed with `rule-file-lock-12-30-26` |
 | 12-31-26 | S28 added from the user's "hooks over rules", which covers future agentic runs. | saved, not planned |
 | 01-01-27 | S28 changed from the user's "code over context". Old value: "Each protection here is held by a hook, a deny entry or a refusing script, with rule files only as a backup. Where only text can hold it, the plan says so with the reason." | saved, not planned; after enforcement-table-01-01-27 |
+| 01-01-27 | The script `save-setting.sh` from PR #39 added to the plan as one more script for the S8 list. Relayed by the session that builds that PR, not said by the user. No row changed. | saved, not planned |
