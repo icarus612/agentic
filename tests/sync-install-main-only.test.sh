@@ -68,7 +68,7 @@ run() { # [sync args...] ; sets OUT ERR RC
 
 lock_check() { # <event> ; sets COUT
   guard "$HOME" "$H"
-  COUT=$(printf '{"hook_event_name":"%s"}' "$1" | python3 "$REPO/agent-specific/claude/hooks/install-lock.py" --home "$H" check 2>&1)
+  COUT=$(printf '{"hook_event_name":"%s"}' "$1" | timeout 60 python3 "$REPO/agent-specific/claude/hooks/install-lock.py" --home "$H" check 2>&1)
 }
 
 jget() { python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(eval(sys.argv[2]))' "$1" "$2" 2>&1; }
@@ -387,15 +387,112 @@ no_links "linked, after ranged sync"
 lock_check Stop
 check "target-only commit, ranged: check prints nothing" "$COUT" ""
 
+readme_aside() { # <label> <content>
+  [ -n "$(find "$H/install-lock" -type f -path '*/changed/*/hooks/README.md' -exec grep -lxF -- "$2" {} + 2>/dev/null)" ] &&
+    ok "$1: changed copy kept" || bad "$1: changed copy kept" "no kept copy holding $2"
+}
+told_put_back() { # <label> <output>
+  has "$1: says put back" "${2,,}" "put back"
+  has "$1: names the file" "$2" "hooks/README.md"
+  has "$1: names the kept-copy folder" "$2" "install-lock/changed"
+}
+
 echo tampered > "$H/hooks/README.md"
 run --claude --check
 has "linked: --check reports an edited installed copy" "$OUT $ERR" "STALE"
 has "linked: --check names the edited copy" "$OUT $ERR" "README.md"
 lock_check Stop
 no_links "linked, check over an edited copy"
+installed "edited, end of turn" "readme-v2"
+told_put_back "edited, end of turn" "$COUT"
+readme_aside "edited, end of turn" tampered
+lock_check Stop
+check "edited, end of turn: then quiet" "$COUT" ""
 rm -f "$H/hooks/README.md"
 lock_check Stop
 no_links "linked, check over a deleted copy"
+installed "deleted" "readme-v2"
+has "deleted: told" "$COUT" "hooks/README.md"
+
+lock_check SessionStart
+lock_check SessionStart
+check "linked: nothing left to tell" "$COUT" ""
+echo tampered-at-start > "$H/hooks/README.md"
+lock_check SessionStart
+installed "edited, session start" "readme-v2"
+told_put_back "edited, session start" "$COUT"
+readme_aside "edited, session start" tampered-at-start
+
+chmod 755 "$H/hooks/README.md"
+lock_check Stop
+[ ! -x "$H/hooks/README.md" ] && ok "added can-run flag: removed" || bad "added can-run flag: removed"
+has "added can-run flag: told" "$COUT" "hooks/README.md"
+
+echo tampered-before-install > "$H/hooks/README.md"
+run --claude
+check "edited, next install: exit 0" "$RC" "0"
+installed "edited, next install" "readme-v2"
+told_put_back "edited, next install" "$OUT $ERR"
+readme_aside "edited, next install" tampered-before-install
+
+fixture
+link_readme
+run --claude
+echo readme-v2 > "$REPO/docs/README.md"; push_all "$REPO" target-pushed
+lock_check Stop
+check "target pushed, not installed: end of turn quiet" "$COUT" ""
+installed "target pushed, not installed" "readme-v1"
+echo tampered > "$H/hooks/README.md"
+lock_check Stop
+installed "target pushed, then edited: installed version back" "readme-v1"
+echo readme-uncommitted > "$REPO/docs/README.md"
+lock_check Stop
+check "uncommitted target: quiet" "$COUT" ""
+installed "uncommitted target" "readme-v1"
+echo tampered > "$H/hooks/README.md"
+lock_check SessionStart
+installed "uncommitted target, then edited: installed version back" "readme-v1"
+
+fixture
+link_readme
+run --claude
+blob=$(git -C "$REPO" rev-parse HEAD:agent-agnostic/hooks/README.md)
+there "unreadable link fixture: blob is loose" "$REPO/.git/objects/${blob:0:2}/${blob:2}"
+rm -f "$REPO/.git/objects/${blob:0:2}/${blob:2}"
+git -C "$REPO" cat-file -e "$blob" 2>/dev/null && bad "unreadable link fixture: git cannot read it" || ok "unreadable link fixture: git cannot read it"
+echo tampered > "$H/hooks/README.md"
+echo tampered > "$H/rules/a.md"
+lock_check Stop
+has "unreadable link: names the README" "$COUT" "README.md"
+check "unreadable link: other file still put back" "$(cat "$H/rules/a.md")" "a-v1"
+no_links "unreadable link"
+
+for kind in relative absolute; do
+  for state in edited deleted; do
+    label="outside link ($kind, $state)"
+    fixture
+    link_readme
+    run --claude
+    echo OUTSIDE-MARKER > "$BASE/outside.txt"
+    if [ "$kind" = relative ]; then target=../../../outside.txt; else target="$BASE/outside.txt"; fi
+    ln -sfn "$target" "$REPO/agent-agnostic/hooks/README.md"
+    push_all "$REPO" outside-link
+    check "$label fixture: link leads outside" "$(cat "$REPO/agent-agnostic/hooks/README.md")" "OUTSIDE-MARKER"
+    jedit "$H/install-lock/record.json" "d['commit']='$(git -C "$REPO" rev-parse HEAD)'"
+    if [ "$state" = edited ]; then echo tampered > "$H/hooks/README.md"; else rm "$H/hooks/README.md"; fi
+    echo tampered > "$H/rules/a.md"
+    lock_check Stop
+    check "$label control: the check ran" "$(cat "$H/rules/a.md")" "a-v1"
+    if [ "$state" = edited ]; then
+      check "$label: nothing written for it" "$(cat "$H/hooks/README.md" 2>/dev/null)" "tampered"
+    else
+      gone "$label: nothing written for it" "$H/hooks/README.md"
+    fi
+    check "$label: outside text not in the home" "$(grep -rl OUTSIDE-MARKER "$H")" ""
+    case "$COUT" in *OUTSIDE-MARKER*) bad "$label: outside text not in the output" "$COUT" ;; *) ok "$label: outside text not in the output" ;; esac
+    no_links "$label"
+  done
+done
 
 fixture
 run --claude

@@ -687,7 +687,7 @@ git -C "$ER" init -q -b main
 git -C "$ER" add -A >/dev/null; git -C "$ER" commit -qm one
 git -C "$ER" remote add origin "$E/origin.git"; git -C "$ER" push -q origin HEAD:main
 sync_() { guard "$HOME"; (cd "$ER" && bash agent-agnostic/hooks/sync-install.sh --claude --no-caveman "$@" 2>&1); }
-hook_() { OUT=$(printf '{"hook_event_name":"%s"}' "$1" | "$H/hooks/install-lock.py" check 2>&1); RC=$?; }
+hook_() { OUT=$(printf '{"hook_event_name":"%s"}' "$1" | timeout 120 "$H/hooks/install-lock.py" check 2>&1); RC=$?; }
 
 OUT=$(sync_); RC=$?
 check "first install succeeds" "$RC" "0"
@@ -704,6 +704,22 @@ same "hook is back" "$H/hooks/guard-run.sh" "$ER/agent-agnostic/hooks/guard-run.
 same "skill is back" "$H/skills/dae/SKILL.md" "$ER/agent-agnostic/skills/dae/SKILL.md"
 check "user's tui stays" "$(jget "$H/settings.json" "d['tui']")" "mine"
 check "user's allow stays" "$(jget "$H/settings.json" "'Bash(my-own:*)' in d['permissions']['allow']")" "True"
+
+HR="$H/hooks/README.md"; SR="$ER/docs/agent-agnostic/hooks/README.md"
+check "fixture: the hooks README is a committed link" \
+  "$(git -C "$ER" ls-files -s -- agent-agnostic/hooks/README.md | cut -c1-6)" "120000"
+[ -f "$HR" ] && [ ! -L "$HR" ] && ok "hooks README installed as a real file" || bad "hooks README installed as a real file"
+printf '\nedited\n' >> "$HR"; cp "$HR" "$E/changed-readme"
+hook_ Stop
+has "README edit told" "$OUT" "hooks/README.md"
+has "README edit says put back" "$OUT" "put back"
+has "README edit names the kept-copy folder" "$OUT" "install-lock/changed"
+same "README is back" "$HR" "$SR"
+[ -f "$HR" ] && [ ! -L "$HR" ] && ok "README back as a real file" || bad "README back as a real file"
+kept_ok "changed README copy kept" hooks/README.md "$E/changed-readme"
+rm -f "$HR"; hook_ Stop
+has "deleted README told" "$OUT" "hooks/README.md"
+same "deleted README comes back" "$HR" "$SR"
 
 printf '\nnewer\n' >> "$ER/agent-agnostic/rules/doc-format.md"
 git -C "$ER" commit -qam two; git -C "$ER" push -q origin HEAD:main
