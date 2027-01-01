@@ -61,3 +61,65 @@ Scripts: `verify-run-scope.sh` OK, all 45 changed files claimed. `check-diff-hyg
 ### Open questions
 
 None that hold up the verdict. Still for the post-landing checks: whether Claude Code refuses the edits as its docs say, whether the app shows the message, and which agent type `push-pr` reports to hooks.
+
+## Round 2 — 01-01-27
+
+```
+verdict: tentative
+next: proceed
+blocking: 0
+non-blocking: 5
+base: 524f5a8a97a22e4a52d827b57c3dc9613e2f10a6
+head: b71bff5476a8c9b65c151c13b2a4923c64bba351
+```
+
+Three new reviewers. The verdict is for the whole diff; the effort went into `3cbf5d6..b71bff5`, and the rest rests on round 1. Points that only one raised were tried again in a throwaway home. No severity profile was applied.
+
+Tests: cited the progress log record at 1663cc7 (the 20 picked files pass). Since then only docs and plan files changed, so nothing was run:
+
+- skipped: docs/ and project-plans/ (7 files) -> docs and plans pick no tests
+
+Scripts: `verify-run-scope.sh` OK, all 46 changed files claimed. `check-diff-hygiene.sh` (scope all and docs) OK. `check-unfinished.sh`: "OK: 2 dropped, 2 saved, 0 declined".
+
+All seven round 1 findings are fixed.
+
+### Findings
+
+None needs a code change now. Each is a case that `docs/known-issues.md` does not name yet; one line each is enough.
+
+- [non-blocking] `agent-specific/claude/hooks/install-lock.py:344,617`: after an install that broke off, the next install overwrites a hand edit of an agentic file with no copy and no message. Without the `unfinished` note the same edit is kept aside and told. Tried by all three. It is a second exception to S6: known-issues says only that nothing is checked in that time, not that the edit is lost. Rare: it needs a failed install and a hand edit. Write down.
+- [non-blocking] `agent-agnostic/hooks/sync-install.sh:192-195,240-244`: lane 8 covers folders only. A user's own single file in `rules/`, `hooks/` or `agents/`, or a plain file at `skills/<name>`, is overwritten with no copy and no message if agentic later ships something with that name. Tried. It is an exception to S10, older than this PR, and needs the same name by chance. Write down.
+- [non-blocking] `agent-agnostic/hooks/sync-install.sh:209-210,238-239`: if the swap itself fails (a write-protected folder of the user's, or a stop between `rm` and `mv`), the old skill can be half removed, and the new copy with the user's files stays in `<folder>.sync-tmp.<n>`. Nothing is lost. The next good install moves it to `install-lock/changed/`, not back into the skill. With no record yet, the leftover is listed as the user's own and stays. Write down.
+- [non-blocking] `agent-specific/claude/hooks/install-lock.py:350`: a named pipe or socket in a skill or agent folder makes every install fail until it is removed. For a pipe the message names the folder but not the file (`SpecialFileError`). Nothing is lost. New with lane 8, very rare. Write down.
+- [non-blocking] `agent-specific/claude/hooks/install-lock.py:338-345`: with no record, a whole folder that agentic removed is reported `DELETED` but stays in use, because every file in it counts as the user's. Tried. Known-issues covers a dropped file, not a whole folder. The same would hold for an `AGENTS.md` or `.gitkeep` inside a skill or agent folder, also with a record. This PR removes no such folder and the repo has no such file there. Write down.
+
+### Verified
+
+- Lane 8 does what round 1 asked. Files, subfolders, links (file, folder, dangling, relative) and odd names (space, newline, not UTF-8, leading dash) stay through the first range install, the checks at turn end and session start, and a full install after it.
+- A user's file where agentic now ships a folder, and the reverse, is kept aside and told. A removed folder keeps the user's file in place.
+- A failed copy, check or carry-over leaves the old folder as it was, and a second run ends clean.
+- With the README as a link, the first install by range ends clean. Expect one line, "kept a copy of: skills/push-pr/SKILL.md", because this PR changes that file.
+- The Antigravity target never carries files over, as the docs say.
+- The new sentences in `pipeline.md`, `known-issues.md`, the changelog, `README.md`, both lists in `AGENTS.md` and the script header match the code.
+- Size: no cut was found that loses no case.
+
+### Spec rows
+
+- S6: `met` holds, with the linked README exception on record and the first finding above as a second, rare one.
+- S10: `met` holds after lane 8 for files inside skill and agent folders; the second finding is the exception.
+- All other rows: as in round 1.
+
+### Doc files outside the docs root
+
+- tool-based/confluence/ci/README.md (a real doc file, not changed by this PR)
+
+### Unfinished items
+
+- S5, the outline and one question before ready: `project-plans/proposals/rule-change-question-12-31-26.md`
+- S13, the builder lane lock: `project-plans/proposals/lane-lock-12-31-26.md`
+- A script that refuses plans without named enforcement: `project-plans/proposals/enforcement-table-01-01-27.md`
+- The status page's "yes, for this repo": `project-plans/proposals/unfinished-items.md`
+
+### Open questions
+
+None that hold up the verdict. The live checks named in round 1 stay post-landing.
