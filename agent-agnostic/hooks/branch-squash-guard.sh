@@ -80,12 +80,10 @@
 #   a Write/Edit/write_to_file call targets. Shell commands use the
 #   directory the command executes in.
 #
-#   KNOWN LIMITATION: `gh pr merge` cannot be checked against "is this PR
-#   targeting main" from the command string alone (the target/base branch
-#   isn't visible without hitting the GitHub API) — Mode A's main
-#   protections apply only to local git operations (`git merge`, `git
-#   push`, branch creation), not to `gh pr merge`. `gh pr merge` is still
-#   always required to be --squash, in both modes, regardless of target.
+#   `gh pr merge` asks GitHub for the PR's target and refuses main, dev, the
+#   project's base branch, and any case it cannot check. Helper agents (a
+#   non-empty agent_id) may not push, except a general-purpose one pushing the
+#   branch checked out where the push runs.
 #
 # EXIT CODES
 #   0 - allowed (or hook has no opinion)
@@ -322,6 +320,7 @@ import json, re, sys
 MAXD = 8
 ASSIGN = re.compile(r"[A-Za-z_][A-Za-z0-9_]*=")
 SUBST = re.compile(r"\\.|\$\(|`", re.S)
+ARROW = re.compile(r"<<<|<>|<&|<|&>>|&>|>>|>&|>\||>")
 KEYWORDS = {"{", "!", "if", "then", "else", "elif", "while", "until", "do"}
 SHELLS = {"bash", "sh", "zsh", "dash"}
 WRAPPERS = {
@@ -533,19 +532,36 @@ def expand(toks, depth, out):
 def analyze(cmd, depth):
     out, toks, cur, pend = [], [], [], []
     have = False
+    plain = True
+    redir = False
     q = None
     opens = 0
+    braces = 0
     n = len(cmd)
 
     def flush_word():
-        nonlocal have
+        nonlocal have, plain, redir
         if have:
-            toks.append("".join(cur))
+            if redir:
+                redir = False
+            else:
+                toks.append("".join(cur))
             cur.clear()
             have = False
+        plain = True
+
+    def before_arrow():
+        nonlocal have
+        if have and plain and "".join(cur).isdigit():
+            cur.clear()
+            have = False
+        else:
+            flush_word()
 
     def flush_seg():
+        nonlocal redir
         flush_word()
+        redir = False
         if toks:
             expand(toks, depth, out)
             toks.clear()
@@ -628,9 +644,29 @@ def analyze(cmd, depth):
             if cmd[i] != "\n":
                 cur.append(cmd[i])
                 have = True
+                plain = False
         elif c in "'\"":
             q = c
             have = True
+            plain = False
+        elif c == "#" and not have and not braces:
+            j = cmd.find("\n", i)
+            i = n if j < 0 else j
+            continue
+        elif c == "$" and cmd.startswith(("{", "$"), i + 1):
+            braces += cmd[i + 1] == "{"
+            cur.append(cmd[i:i + 2])
+            have = True
+            i += 2
+            continue
+        elif c == "}" and braces:
+            braces -= 1
+            cur.append(c)
+            have = True
+        elif c == "(" and redir:
+            flush_word()
+            redir = False
+            continue
         elif c == "$" and cmd.startswith("(", i + 1):
             i = subst(i + 2, False)
             cur.append("$")
@@ -647,7 +683,8 @@ def analyze(cmd, depth):
             have = True
             continue
         elif c == "<" and cmd.startswith("<<", i) and not cmd.startswith("<<<", i):
-            flush_word()
+            before_arrow()
+            redir = False
             j = i + 2
             strip = j < n and cmd[j] == "-"
             if strip:
@@ -673,6 +710,11 @@ def analyze(cmd, depth):
                     j += 1
             pend.append(("".join(d), quoted, strip))
             i = j
+            continue
+        elif c in "<>" or (c == "&" and cmd.startswith(">", i + 1)):
+            before_arrow()
+            redir = True
+            i = ARROW.match(cmd, i).end()
             continue
         elif c in " \t":
             flush_word()
@@ -788,6 +830,104 @@ branch_creation_start_point() {
   return 1
 }
 
+agent_id=$(field agent_id)
+agent_type=$(field agent_type)
+
+read -r -d '' PY_PR_BASE <<'PY'
+import json, subprocess, sys
+
+d, pr, repo = sys.argv[1:4]
+args = ["gh", "pr", "view", pr] + (["-R", repo] if repo else []) + ["--json", "baseRefName"]
+try:
+    r = subprocess.run(args, cwd=d, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=10)
+    ref = json.loads(r.stdout)["baseRefName"]
+except Exception:
+    sys.exit(1)
+if r.returncode or not isinstance(ref, str) or not ref:
+    sys.exit(1)
+print(ref)
+PY
+
+# check_pr_merge <gh_env 0/1> <word...> — words after `gh pr merge`
+check_pr_merge() {
+  local gh_env="$1" pr="" npr=0 repo="" t target common base=""
+  local shown="gh pr merge ${*:2}" tail="the user merges this PR"
+  shift
+  while [ "$#" -gt 0 ]; do
+    t="$1"
+    shift
+    case "$t" in
+      -t | --subject | -b | --body | -F | --body-file | -A | --author-email | --match-head-commit) [ "$#" -eq 0 ] || shift ;;
+      -R | --repo)
+        repo="${1:-}"
+        [ "$#" -eq 0 ] || shift
+        ;;
+      --repo=*) repo="${t#*=}" ;;
+      --subject=* | --body=* | --body-file=* | --author-email=* | --match-head-commit=*) : ;;
+      --squash | --squash=* | --auto | --auto=* | --admin | --admin=* | -d | --delete-branch | --delete-branch=*) : ;;
+      -*) deny "unknown option '$t' ('$shown') — $tail." ;;
+      *)
+        pr="$t"
+        npr=$((npr + 1))
+        ;;
+    esac
+  done
+  [ "$npr" -ne 0 ] || deny "name the PR to merge ('$shown') — $tail."
+  [ "$npr" -eq 1 ] || deny "more than one PR word ('$shown') — $tail."
+  [ -n "$cur_dir" ] && [ -d "$cur_dir" ] || deny "the folder this merge runs in is unknown ('$shown') — $tail."
+  [ "$gh_env" = 0 ] || deny "GH_REPO/GH_HOST changes which PR is merged ('$shown') — $tail."
+  target=$(python3 -I -c "$PY_PR_BASE" "$cur_dir" "$pr" "$repo" 2>/dev/null) ||
+    deny "could not read the PR's target branch from GitHub ('$shown') — $tail."
+  if common=$(git -C "$cur_dir" rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
+    base=$("$(dirname "$0")/resolve-config.sh" CLAUDE_BASE_BRANCH --base-branch-default --root "$(dirname "$common")" 2>/dev/null) || base=""
+    base="${base#origin/}"
+  fi
+  case "$target" in
+    main | dev | "$base") deny "this PR targets '$target' ('$shown') — $tail." ;;
+  esac
+}
+
+# check_agent_push <word...> — words after `git push`, for a helper agent
+check_agent_push() {
+  local t own="" dir="$eff" gd nonflag=() src dst
+  local shown="git push $*"
+  [ "$agent_type" = "general-purpose" ] ||
+    deny "a helper agent of type '${agent_type:-none}' may not push ('$shown') — the publisher (push-pr) does the push."
+  local how="run 'git -C <worktree> push origin <branch>:<branch>', with the path and branch written out in full"
+  while [ "$#" -gt 0 ]; do
+    t="$1"
+    shift
+    case "$t" in
+      -o | --push-option) [ "$#" -eq 0 ] || shift ;;
+      --set-upstream | --quiet | --verbose | --progress | --no-progress | --porcelain | --dry-run | --verify | --no-verify | --atomic | --thin | --no-thin | --no-follow-tags | --signed=* | --no-signed | --ipv4 | --ipv6 | --push-option=*) : ;;
+      --*) deny "option '$t' is not allowed for a helper agent ('$shown') — $how." ;;
+      -?*) [[ "$t" =~ ^-[uqvn46]+$ ]] || deny "option '$t' is not allowed for a helper agent ('$shown') — $how." ;;
+      *) nonflag+=("$t") ;;
+    esac
+  done
+  gd="${gd_opt:-$seg_gitdir}"
+  if [ -n "$gd" ]; then
+    gd=$(join_path "$dir" "$gd") && [ -d "$gd" ] &&
+      own=$(git --git-dir="$gd" symbolic-ref -q HEAD 2>/dev/null)
+  elif [ -n "$dir" ] && [ -d "$dir" ]; then
+    own=$(git -C "$dir" symbolic-ref -q HEAD 2>/dev/null)
+  fi
+  own="${own#refs/heads/}"
+  [ -n "$own" ] || deny "no branch can be read where this push runs ('$shown') — $how."
+  for t in "${nonflag[@]:1}"; do
+    src="${t%%:*}"
+    dst="${t#*:}"
+    src="${src#refs/heads/}"
+    dst="${dst#refs/heads/}"
+    [ "$src" = HEAD ] && src="$own"
+    [ "$dst" = HEAD ] && dst="$own"
+    [ "$src" = "$own" ] && [ "$dst" = "$own" ] ||
+      deny "a helper agent may push only '$own' here, not '$t' ('$shown') — $how."
+  done
+}
+
+merges=0
+
 # cur_dir is the directory the next segment runs in; empty = unresolvable.
 cur_dir="$cwd"
 branch="" base="" mode_a=0 hotfix=0 on_base=0 on_main_modeA=0
@@ -817,9 +957,11 @@ for rec in "${records[@]}"; do
   [ "${toks[0]:-}" = git ] && [[ "$RO_SUBS" == *" ${toks[1]:-?} "* ]] && continue
 
   seg_gitdir=""
+  gh_env=0
   while [ "${#toks[@]}" -gt 0 ]; do
     case "${toks[0]}" in
       GIT_DIR=*) seg_gitdir="${toks[0]#GIT_DIR=}" ;;
+      GH_REPO=* | GH_HOST=*) gh_env=1 ;;
       [A-Za-z_]*=*)
         case "${toks[0]%%=*}" in *[!A-Za-z0-9_]*) break ;; esac
         ;;
@@ -947,6 +1089,7 @@ for rec in "${records[@]}"; do
         deny "git push to '$d' ('${words[*]}') — '${base:-the integration branch}', main and dev are never pushed directly; push a feature branch and open a PR."
       fi
     done
+    [ -z "$agent_id" ] || check_agent_push "${rest[@]}"
   fi
 
   # Mode A: branching FROM main is off-limits unless hotfix-authorized —
@@ -1002,10 +1145,11 @@ for rec in "${records[@]}"; do
     fi
   fi
 
-  # gh pr merge without --squash — denied regardless of branch/mode/hotfix
-  # (squash is universal, no exception); target-branch awareness (is this
-  # PR into main vs dev) is NOT checked — see the KNOWN LIMITATION note.
+  # gh pr merge: one per command, --squash, and a target GitHub says is not
+  # main, dev or the base; the hotfix escape does not lift this.
   if [ "${words[0]:-}" = "gh" ] && [ "${words[1]:-}" = "pr" ] && [ "${words[2]:-}" = "merge" ]; then
+    merges=$((merges + 1))
+    [ "$merges" -le 1 ] || deny "more than one gh pr merge in one command — run one at a time."
     squashed=0
     for t in "${words[@]:3}"; do
       case "$t" in
@@ -1015,6 +1159,7 @@ for rec in "${records[@]}"; do
     if [ "$squashed" = 0 ]; then
       deny "gh pr merge without --squash ('${words[*]}') — squash is universal for this user's repos; use 'gh pr merge --squash'."
     fi
+    check_pr_merge "$gh_env" "${words[@]:3}"
   fi
 
   [[ "$RO_SUBS" == *" $sub "* ]] || ctx_cache_reset

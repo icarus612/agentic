@@ -44,7 +44,7 @@ Every stage starts the same way: inside the worktree, confirm the working tree i
 confirm-check.sh --run-dir "$RUN_DIR" --action push-pr-open-draft --repo "$REPO" --branch "$BRANCH" --pr none
 ```
 
-   The check does not consume the record; step 3 consumes it only after the PR exists. If the check fails, that is the "failed-or-declined" outcome: record that the branch exists locally with the commit, push nothing, skip the PR step, and report the failed condition (the script's stderr) and the tagged question the orchestrator must ask — a valid outcome, not an error. Then push: `git push -u origin <branch>:<branch>`. Never `--force` in any form, never push main or the base branch, never a bare `git push`. A push that fails outright is the same "failed-or-declined" bucket and is handled the same way; a repo with no remote configured at all is the distinct third outcome ("publishing impossible for this run") — detect it here, once, record it, and continue local-only rather than blocking. A declined or failed open is retried only by re-running `open-draft` after a new confirmation — no stage blocks on it.
+   The check does not consume the record; step 3 consumes it only after the PR exists. If the check fails, that is the "failed-or-declined" outcome: record that the branch exists locally with the commit, push nothing, skip the PR step, and report the failed condition (the script's stderr) and the tagged question the orchestrator must ask — a valid outcome, not an error. Then push: `git -C <worktree> push -u origin <branch>:<branch>`. Never `--force` in any form, never push main or the base branch, never a bare `git push`. A push that fails outright is the same "failed-or-declined" bucket and is handled the same way; a repo with no remote configured at all is the distinct third outcome ("publishing impossible for this run") — detect it here, once, record it, and continue local-only rather than blocking. A declined or failed open is retried only by re-running `open-draft` after a new confirmation — no stage blocks on it.
 3. **Open the draft PR.** After a successful push, open a PR from the workflow branch to the base branch as a draft — `gh pr create --draft`, or the GitHub MCP capability with `draft: true` **only if `gh` is not installed**. "Available" means installed, never permitted: if `gh` exists but the call is denied, blocked by a permission rule, or stopped by the auto-mode classifier, STOP and report the denial — do not reach for the MCP path (see **A denial is not unavailability** below). This rides the same confirmation as the push, already checked above. Only `open-draft` ever creates a PR.
    - Check for a PR template (`.github/pull_request_template.md` or `.github/PULL_REQUEST_TEMPLATE/`) and structure the body with it.
    - Title: a one-line summary of the work, from the plan-derived summary in your args. Body: what the plan sets out to do, and a pointer to the plan file.
@@ -60,7 +60,7 @@ confirm-check.sh --run-dir "$RUN_DIR" --action push-pr-open-draft --repo "$REPO"
 ### `--stage update`
 
 1. **Commit authorized stragglers only.** Commit exactly the files the caller listed — the record stage's doc changes, for example — and nothing else; never sweep in unlisted changes, and nothing is committed at a lane merge itself.
-2. **Push.** `git push origin <branch>:<branch>`. Never `--force`, never main or the base branch. No confirmation is asked here — this stage runs as part of the lane-merge event or the record commit, and the user's approval at the plan gate already authorizes it. Report which of the three push outcomes occurred — this is what `build-dispatch.md`'s lane cleanup branches on.
+2. **Push.** `git -C <worktree> push origin <branch>:<branch>`. Never `--force`, never main or the base branch. No confirmation is asked here — this stage runs as part of the lane-merge event or the record commit, and the user's approval at the plan gate already authorizes it. Report which of the three push outcomes occurred — this is what `build-dispatch.md`'s lane cleanup branches on.
 3. No PR-state action: `update` never opens a PR, and an already-open PR simply tracks the newly pushed commits. If no PR is open, report that and continue.
 
 ### `--stage finalize`
@@ -115,7 +115,7 @@ plan-lifecycle.sh archive "$PLAN_DIR" --commit
 ```
 
    ONLY `plan.md` and `spec.md` move to `completed/` (`completed/<slug>-MM-DD-YY.md` and `completed/<slug>-MM-DD-YY.spec.md`; a dir without `spec.md` archives as before); the rest of the dir is removed and git history keeps the records. If `archive` refuses because the syllabus still has unchecked subphases, refuse the stage: Record did not finish, and that goes back to the caller — never `--force-incomplete` from here. A run with no `plan.md` (a plan-less run) skips this step. From this commit on the plan is CLOSED: anything the PR needs afterwards is new work — its own run and PR, or a plan-less fix branch cut from this branch carrying only the change and a changelog entry. Nothing reopens an archived plan.
-3. **Push.** `git push origin <branch>:<branch>`, before any PR-state change. Never `--force`, never main or the base branch, never a push without the explicit refspec. Report which of the three push outcomes occurred — a successful push here is what clears any lane cleanups deferred earlier in the run.
+3. **Push.** `git -C <worktree> push origin <branch>:<branch>`, before any PR-state change. Never `--force`, never main or the base branch, never a push without the explicit refspec. Report which of the three push outcomes occurred — a successful push here is what clears any lane cleanups deferred earlier in the run.
 4. **Check the confirmation.** The ready-flip is the second outward-facing PR-state change and needs a recorded user confirmation (see **How the user confirms** below). The caller passes the run dir as `RUN_DIR`; derive `REPO` with `gh repo view --json nameWithOwner -q .nameWithOwner` and `BRANCH` and `PR_NUMBER` from the worktree and its open PR. Run the check BEFORE `gh pr ready`; the push in step 3 already happened, so the check gates only the ready-flip:
 
 <!-- confirm-check-finalize -->
@@ -176,6 +176,8 @@ If any call in this skill is denied by a permission rule, blocked by the auto-mo
 A caller's confirmation authorizes the **outcome**; it never authorizes a **route** the harness refused. Rerouting past a block defeats the permission system whether or not the outcome was wanted, and from the outside it is indistinguishable from an agent doing the same thing for an outcome that was not. "The user already confirmed this stage" is therefore not a reason to proceed past a block — it is orthogonal to it.
 
 This governs every stage and every action here: pushes, PR creation, title/body edits, and the draft→ready flip.
+
+Write the path and the branch out in full, never as a variable; a push that is refused with the right form in the message may be run once in that form.
 
 ## Hand-off / next
 
