@@ -981,7 +981,7 @@ for rec in "${records[@]}"; do
   case "${words[0]}" in
     cd | pushd)
       i=1
-      while [[ "${words[i]:-}" =~ ^-[LPe@]+$ ]]; do i=$((i + 1)); done
+      while [ "${words[0]}" = cd ] && [[ "${words[i]:-}" =~ ^-[LPe]+$ ]]; do i=$((i + 1)); done
       [ "${words[i]:-}" != -- ] || i=$((i + 1))
       nd="${words[i]:-}"
       [ -n "$nd" ] || continue

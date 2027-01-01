@@ -60,7 +60,8 @@
 # PRECONDITIONS
 #   Run from the repo root, on main, not inside a linked worktree. Except with
 #   --check: origin is reachable, HEAD equals origin/main, and agent-agnostic/
-#   and agent-specific/ hold nothing uncommitted, untracked or ignored.
+#   and agent-specific/ hold nothing uncommitted, untracked or ignored, and
+#   no link other than README.md.
 #
 # EXIT CODES
 #   0 - synced and verified (or --check clean)
@@ -124,6 +125,8 @@ if [ "$check" = 0 ]; then
     || err "can't reach origin to fetch main — nothing synced"
   [ "$(git rev-parse HEAD)" = "$(git rev-parse refs/remotes/origin/main)" ] \
     || err "HEAD is not origin/main — pull or push first"
+  stray=$(find agent-agnostic agent-specific -type l ! -name README.md 2>/dev/null | tr '\n' ' ')
+  [ -z "$stray" ] || err "only README.md may be a link — nothing synced: $stray"
   mapfile -t linked < <(find agent-agnostic agent-specific -type l -exec readlink -f {} \; 2>/dev/null)
   dirty=$(git status --porcelain --untracked-files=all --ignored -- agent-agnostic agent-specific "${linked[@]}") \
     || err "git status failed — nothing synced"
