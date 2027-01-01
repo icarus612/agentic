@@ -25,7 +25,8 @@
 #
 #   With the claude target, install-lock.py also records and verifies what was
 #   installed, moving aside files that a later install no longer lists.
-#   Your own files in a synced folder are carried over into the new copy.
+#   Your own files in a synced folder are carried over into the new copy. A file of
+#   yours, or a changed one, is copied to install-lock/changed/ before it is replaced.
 #
 #   With the claude target and no --home, it finally runs install-caveman.sh (Caveman CLI, unwired).
 #   Files named AGENTS.md and .gitkeep are repo documentation/scaffolding and
@@ -189,8 +190,8 @@ for TARGET_MODE in "${targets[@]}"; do
     python3 "$lock_tool" --home "$claude_home" merge "$1" "$2"
   }
 
-  keep_user_files() { # <unit> <installed-folder> <staged-folder>
-    [ "$TARGET_MODE" != "claude" ] || [ ! -d "$2" ] || [ -L "$2" ] \
+  keep_user_files() { # <unit> <installed> <staged>
+    [ "$TARGET_MODE" != "claude" ] || { [ ! -e "$2" ] && [ ! -L "$2" ]; } \
       || python3 "$lock_tool" --home "$claude_home" keep "$1" "$3"
   }
 
@@ -201,7 +202,7 @@ for TARGET_MODE in "${targets[@]}"; do
     dest="$claude_home/$unit"
     if [ -z "$src" ]; then
       [ "$unit" = "settings.json" ] && return
-      if [ -e "$dest" ]; then
+      if [ -e "$dest" ] || { [ "$TARGET_MODE" = "claude" ] && [ -L "$dest" ]; }; then
         tmp="$dest.sync-tmp.$$"
         rm -rf "$tmp"
         keep_user_files "$unit" "$dest" "$tmp" || { echo "sync-install: could not keep your files in $unit ($TARGET_MODE)" >&2; rm -rf "$tmp"; fail=1; return; }
@@ -240,7 +241,9 @@ for TARGET_MODE in "${targets[@]}"; do
     else
       tmp="$dest.sync-tmp.$$"
       cp "$src" "$tmp" || { echo "sync-install: copy failed for $unit ($TARGET_MODE)" >&2; rm -f "$tmp"; fail=1; return; }
-      mv "$tmp" "$dest" || { echo "sync-install: install failed for $unit ($TARGET_MODE)" >&2; rm -f "$tmp"; fail=1; return; }
+      keep_user_files "$unit" "$dest" "$tmp" || { echo "sync-install: could not keep your files in $unit ($TARGET_MODE)" >&2; rm -f "$tmp"; fail=1; return; }
+      # -T: a link to a folder is replaced, not moved into.
+      mv $([ "$TARGET_MODE" = "claude" ] && echo -T) "$tmp" "$dest" || { echo "sync-install: install failed for $unit ($TARGET_MODE)" >&2; rm -f "$tmp"; fail=1; return; }
       diff "$src" "$dest" >/dev/null || { echo "sync-install: verify failed for $unit ($TARGET_MODE)" >&2; fail=1; return; }
     fi
     echo "$label ($TARGET_MODE): $unit"
@@ -314,7 +317,7 @@ for TARGET_MODE in "${targets[@]}"; do
     ranged=$(printf '%b' "$units" | sort -u | sed '/^$/d')
     while IFS= read -r p; do
       rel=$(install_path "$p"); [ -n "$rel" ] || continue
-      [ -e "$claude_home/$rel" ] && { [ ! -L "$p" ] || diff -q "$p" "$claude_home/$rel" >/dev/null; } && continue
+      [ -e "$claude_home/$rel" ] && { [ ! -L "$p" ] || { [ -f "$claude_home/$rel" ] && diff -q "$p" "$claude_home/$rel" >/dev/null; }; } && continue
       u=$(unit_of "$rel")
       printf '%s\n' "$ranged" | grep -qxF -- "$u" && continue
       units="$units$u\n"

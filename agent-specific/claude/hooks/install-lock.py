@@ -312,6 +312,7 @@ class Install:
         self.said = []
         self.lasting = []
         self.listed = {}
+        self.settings_checked = False
 
     def say(self, message):
         self.said.append(message)
@@ -359,27 +360,36 @@ class Install:
         return place
 
     def keep(self, unit, staged):
-        """Carries the user's files in a folder unit over to its staged copy."""
+        """Carries the user's files over to the staged copy and copies aside what it would lose."""
         def stop(error):
             raise error
 
-        ours = (self.record() or {}).get("files", {})
+        record = self.record()
+        ours = record["files"] if record else {}
+        tree = commit_files(record["repo"], record["commit"]) if record else {}
         top = self.home / unit
-        for folder, folders, names in os.walk(top, onerror=stop):
-            for name in names + [n for n in folders if os.path.islink(os.path.join(folder, n))]:
-                live = Path(folder, name)
-                path = live.relative_to(self.home).as_posix()
-                if path in ours:
-                    continue
-                inside = live.relative_to(top)
-                target = staged / inside
-                if not blocked_parent(staged, inside.parts) and lstat(target) is None:
-                    target.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(live, target, follow_symlinks=False)
-                elif not (is_file(live) and is_file(target) and live.read_bytes() == target.read_bytes()):
-                    kept, place = self.slot(path)
-                    shutil.copy2(live, kept, follow_symlinks=False)
-                    self.note("kept a copy of", path, place)
+        entries = [top]
+        if stat.S_ISDIR(os.lstat(top).st_mode):
+            entries = [Path(folder, name) for folder, folders, names in os.walk(top, onerror=stop)
+                       for name in names + [n for n in folders if os.path.islink(os.path.join(folder, n))]]
+        for live in entries:
+            path = live.relative_to(self.home).as_posix()
+            inside = live.relative_to(top)
+            target = staged / inside
+            if path in ours:
+                try:
+                    if is_file(live) and blob_sha(live.read_bytes()) == source_of(record["repo"], tree, ours[path])[1]:
+                        continue
+                except (KeyError, TypeError, Refused):
+                    pass
+            elif live != top and not blocked_parent(staged, inside.parts) and lstat(target) is None:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(live, target, follow_symlinks=False)
+                continue
+            if not (is_file(live) and is_file(target) and live.read_bytes() == target.read_bytes()):
+                kept, place = self.slot(path)
+                shutil.copy2(live, kept, follow_symlinks=False)
+                self.note("kept a copy of", path, place)
 
     def record(self):
         try:
@@ -535,6 +545,7 @@ class Install:
             self.say(f"settings.json was put back: its safety parts had changed. "
                      f"Earlier good copies are in {SETTINGS_OLD}, the changed file in {place}.")
         self.save_good_settings(data)
+        self.settings_checked = True
         return True
 
     def save_good_settings(self, data):
@@ -638,6 +649,11 @@ class Install:
             raise Refused(reason)
         if record and lstat(self.notes / "unfinished") is None:
             self.verify(record)
+        settings = self.home / "settings.json"
+        if not self.settings_checked and lstat(settings) is not None:
+            kept, place = self.slot("settings.json")
+            write_file(kept, settings.read_bytes())
+            self.note("kept a copy of", "settings.json", place)
         write_file(self.notes / "unfinished", b"")
 
     def finish(self, descriptor, repo, lines):
