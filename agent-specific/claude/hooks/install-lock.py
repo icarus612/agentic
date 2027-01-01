@@ -36,6 +36,34 @@ def git(repo, *args):
     return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, env=env)
 
 
+def commit_files(repo, commit):
+    """Returns {path: (mode, sha)} of the commit's blobs, empty if unreadable."""
+    listing = git(repo, "ls-tree", "-r", "-z", "--full-tree", commit)
+    files = {}
+    for entry in listing.stdout.split(b"\0"):
+        if entry:
+            info, name = entry.split(b"\t", 1)
+            mode, kind, sha = info.decode().split()
+            if kind == "blob":
+                files[os.fsdecode(name)] = (mode, sha)
+    return files if listing.returncode == 0 else {}
+
+
+def source_of(repo, tree, path):
+    """Returns (mode, sha) of path, following one link inside the tree."""
+    mode, sha = tree[path]
+    if mode != "120000":
+        return mode, sha
+    link = git(repo, "cat-file", "blob", sha)
+    if link.returncode != 0:
+        raise Refused("cannot read the repo")
+    return tree.get(os.path.normpath(os.path.join(os.path.dirname(path), os.fsdecode(link.stdout))))
+
+
+def blob_sha(data):
+    return hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest()
+
+
 def printable(text):
     return "".join(c if c.isprintable() else "?" for c in text)
 
@@ -418,15 +446,8 @@ class Install:
         unreadable = "cannot read the repo; the install was not checked"
         if ancestor != 0:
             return unreadable, []
-        listing = git(repo, "ls-tree", "-r", "-z", "--full-tree", commit)
-        tree = {}
-        for entry in listing.stdout.split(b"\0"):
-            if entry:
-                info, name = entry.split(b"\t", 1)
-                mode, kind, sha = info.decode().split()
-                if kind == "blob":
-                    tree[os.fsdecode(name)] = (mode, sha)
-        if listing.returncode != 0 or not tree:
+        tree = commit_files(repo, commit)
+        if not tree:
             return unreadable, []
 
         self.move_new_files(record)
@@ -436,7 +457,9 @@ class Install:
                 self.note("bad entry in the record, skipped", path)
             elif path != "settings.json" and source in tree:
                 try:
-                    self.put_back(repo, path, *tree[source])
+                    wanted = source_of(repo, tree, source)
+                    if wanted:
+                        self.put_back(repo, path, *wanted)
                 except (OSError, Refused) as error:
                     differing.append(path)
                     self.say(f"could not put back {printable(path)}: {describe(error)}")
@@ -466,8 +489,7 @@ class Install:
         found = lstat(live)
         regular = found is not None and stat.S_ISREG(found.st_mode)
         if regular and bool(found.st_mode & stat.S_IXUSR) == (mode == "100755"):
-            data = live.read_bytes()
-            if hashlib.sha1(b"blob %d\0" % len(data) + data).hexdigest() == sha:
+            if blob_sha(live.read_bytes()) == sha:
                 return
         parts = path.split("/")
         real_folder(self.home, parts[:-1])
