@@ -53,3 +53,54 @@ No `## Docs to move` path to check.
 ### Open questions
 
 None.
+
+## Round 2 — 01-01-27
+
+```
+verdict: tentative
+next: proceed
+blocking: 0
+non-blocking: 1
+base: 524f5a8a97a22e4a52d827b57c3dc9613e2f10a6
+head: 2d30f1f79e32c19ee4ee46b593af9901a38cda12
+```
+
+Reviewed `origin/main` (524f5a8) to `2d30f1f`, draft PR 39, mostly `834bcf4..2d30f1f`. Solo, rigor low. Severity profile: none.
+
+### Tests
+
+Cited, nothing run: `ran: pick-tests.py --since 834bcf4, 16 test files @ f9270a6 -> pass`, on top of the integration pass (43 files @ 56a306b) and the l4 run (17 files @ 49516fa). `f9270a6..2d30f1f` is docs and this report; `pick-tests.py --since f9270a6` picks no test (`skipped: docs/ and project-plans/ (4 files) -> docs and plans pick no tests`). Nothing was tried live: no artifact database, no publish, no phone view, no popup-free save.
+
+### Checked
+
+- Round 1 finding 1: `save-setting.sh:29-30` refuses where the first worktree entry is not a work tree. Tests A1 to A3 cover a submodule, its linked worktree and a separate git dir, each with a control. The bare repo the message names has no test of its own.
+- Round 1 finding 2: `status-page/SKILL.md` now says `parts[]` is relative to the repo's root, with a test.
+- Round 1 finding 3: the `**Status.**` line in `docs/known-issues.md` matches both plans' post-landing checks.
+- `verify-run-scope.sh`: `OK: all 27 changed files claimed by 5 exit report(s) or harness-owned`.
+- Specs: no row or code behind a row changed since round 1 beyond the two fixes; every row is `met` or `dropped`.
+- `unfinished-items.md`: five added lines, all this run's; the taken 12-28-26 line is gone at HEAD.
+- The old page's hand-back name and text are gone from `agent-agnostic/skills/`.
+- Commit messages in the range carry no attribution marker.
+
+### Doc files outside the docs root
+
+`check-diff-hygiene: OK - no doc files added or changed outside the docs root`
+
+- WARNING: real doc file outside the docs root (not blocking): agent-agnostic/hooks/README.md
+- WARNING: real doc file outside the docs root (not blocking): tool-based/confluence/ci/README.md
+
+No `## Docs to move` path to check.
+
+### Unfinished items
+
+`check-unfinished.sh`: `OK: 5 dropped, 5 saved, 0 declined`
+
+- none
+
+### Findings
+
+- [non-blocking] `docs/known-issues.md`, section `status-page-offer-12-30-26`, bullet "A submodule project cannot save the status page answer" — it names only a submodule. `save-setting.sh:29-30` also refuses a `--separate-git-dir` checkout and a bare repo (`docs/pipeline.md` and the changelog say so), so a reader of the known issues would not learn that such a project is asked again each run too. Fix: name all three in the bullet.
+
+### Open questions
+
+None.
