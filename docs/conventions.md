@@ -208,6 +208,33 @@ phase behaves in any project that adopts this library:
 Config vars are set in a project's own `.claude/settings.json` `env` block. This
 repo has none, so this `/docs` tree uses the plain defaults.
 
+### The status page setting
+
+`CLAUDE_STATUS_PAGE` says whether dae uses the project's
+[status page](pipeline.md#status-page): `true`, `false`, or unset. dae reads it
+from two files only: the main checkout's `.claude/settings.local.json` (this
+computer) and `.claude/settings.json` (pushed with the repo). The local value
+wins. A value from any other file, the user's own `~/.claude/settings.json`
+included, counts as unset. A set value is followed by every type of run.
+
+While it is unset, and the artifact tools are there, dae asks once in the run:
+
+- **Most runs** offer yes or no, for this repo or only on this computer, with
+  "yes, for this repo" recommended. The answer is saved on this computer at
+  once. "For this repo" also adds the value to `.claude/settings.json` through
+  the run's own PR.
+- **Runs that cannot change the repo's settings** (docs, sync, published prove,
+  a diagnose run with no cause picked, a build that reuses an approved plan)
+  save it here and say it is not in the repo yet.
+- **Map, analyze and chat-only prove runs** ask for that one run only. The
+  answer is never saved or recorded.
+
+The repo mentions the page only when the pushed value is `true`: then the record
+stage adds an "Agent work page" link to `<docs-root>/README.md`. When the pushed
+value is `false` or unset, that line is removed (`analyze` and `prove` leave
+this to the next run that updates docs). A local `false` over a pushed `true`
+leaves the readme alone.
+
 ## Plan format
 
 A plan is identified by `<feature-slug>-MM-DD-YY` and moves through a

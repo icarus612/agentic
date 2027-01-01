@@ -139,21 +139,46 @@ else
 fi
 
 check_has "08a: positive control, remote-delete-pending" "remote-delete-pending"
-check_has "08b: hand-back name" "progress-page-delete-pending"
-check_has "08c: reads the Progress page section" "Progress page"
-step_read=$(grep -nF -- '`Progress page` section' "$SKILL" | head -1 | cut -d: -f1)
+step3b="$ctl/step3b.md"
+awk 'index($0, "3b. **Read the status page section.**") == 1 { f = 1; print; next }
+     f && (/^[0-9]+[a-z]?\. / || /^## /) { f = 0 } f' "$SKILL" > "$step3b"
+check_has "08b: step 3b reads the section" '`Status page` section' "$step3b"
+check_has "08b: from the progress log" 'progress-log.md' "$step3b"
+check_has "08b: hand-back with page id and run name" 'status-tab-remove-pending: <page id> <run-name>' "$step3b"
+check_has "08b: caller uses the status-page skill" 'status-page' "$step3b"
+check_has "08b: with a recently done line" 'recently done' "$step3b"
+
+step_read=$(grep -nE '^3b\. \*\*Read the status page section\.\*\*' "$SKILL" | head -1 | cut -d: -f1)
 step_prune=$(grep -nE '^4\. \*\*Prune worktree' "$SKILL" | head -1 | cut -d: -f1)
 if [ -n "$step_read" ] && [ -n "$step_prune" ] && [ "$step_read" -lt "$step_prune" ]; then
-  pass "08d: slug is read before step 4"
+  pass "08c: section is read before step 4"
 else
-  fail "08d: slug is read before step 4" "read=$step_read prune=$step_prune"
+  fail "08c: section is read before step 4" "read=$step_read prune=$step_prune"
 fi
-check_has "08e: never deletes the page itself" "You never delete the page"
+check_has "08d: the page stays" "The page itself stays." "$step3b"
+
 ledger=$(grep -E '^8\. ' "$SKILL")
-if printf '%s' "$ledger" | grep -qF 'progress-page-delete-pending'; then
-  pass "08f: ledger names the hand-back"
+if printf '%s' "$ledger" | grep -qF 'status-tab-remove-pending'; then
+  pass "08e: ledger names the hand-back"
 else
-  fail "08f: ledger names the hand-back" "step 8 lacks it"
+  fail "08e: ledger names the hand-back" "step 8 lacks it"
+fi
+handoff="$ctl/handoff.md"
+awk '/^#+ / { f = /Hand-off/ } f' "$SKILL" > "$handoff"
+check_has "08e: Hand-off returns it" 'status-tab-remove-pending: <page id> <run-name>' "$handoff"
+
+printf 'progress-page-delete-pending\n' > "$ctl/old.md"
+if grep -rqF -- 'progress-page-delete-pending' "$ctl"; then
+  pass "08f: control: recursive grep hits the old name"
+else
+  fail "08f: control: recursive grep hits the old name" "grep broken"
+fi
+left=$(grep -rnF -- 'progress-page-delete-pending' "$REPO_ROOT/agent-agnostic/skills")
+rc=$?
+if [ "$rc" -eq 1 ]; then
+  pass "08f: old name gone from skills"
+else
+  fail "08f: old name gone from skills" "rc=$rc $left"
 fi
 
 echo "---"

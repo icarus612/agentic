@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agent work</title>
+<meta name="claude:search" content="Status board for the agent runs working on one project. It shows what waits on you, what is running, where runs change the same files, what comes next, what was recently done and what is saved for later. Each run has its own tab with its asks, branch, stage and parts.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root {
+  color-scheme: light;
+  --bg: #f4f5f7;
+  --card: #ffffff;
+  --text: #1c2128;
+  --muted: #5b6573;
+  --line: #d9dde3;
+  --accent: #2457c5;
+  --warn: #8a5300;
+  --warn-bg: #fff1d6;
+  --ok: #1e6b3a;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #111418;
+    --card: #1a1f26;
+    --text: #e6e9ee;
+    --muted: #9aa4b2;
+    --line: #2d343e;
+    --accent: #8ab0ff;
+    --warn: #ffca72;
+    --warn-bg: #3a2c10;
+    --ok: #7fd39c;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111418;
+  --card: #1a1f26;
+  --text: #e6e9ee;
+  --muted: #9aa4b2;
+  --line: #2d343e;
+  --accent: #8ab0ff;
+  --warn: #ffca72;
+  --warn-bg: #3a2c10;
+  --ok: #7fd39c;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 16px/1.45 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+.page { max-width: 46rem; margin: 0 auto; padding: 16px 12px 40px; }
+h1 { margin: 0 0 12px; font-size: 1.35rem; }
+h2 { margin: 0 0 8px; font-size: 1rem; }
+nav {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 8px;
+  margin-bottom: 8px;
+  border-bottom: 1px solid var(--line);
+}
+nav button {
+  flex: none;
+  max-width: 16rem;
+  padding: 8px 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--text);
+  font: inherit;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+nav button[aria-current="page"] { border-color: var(--accent); background: var(--accent); color: var(--card); }
+nav button:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+nav button[aria-current="page"]:focus-visible { outline-color: var(--card); }
+section {
+  margin-top: 12px;
+  padding: 12px 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+ul { margin: 0; padding: 0; list-style: none; }
+li { padding: 6px 0; border-top: 1px solid var(--line); }
+li:first-child { border-top: 0; }
+.meta { display: block; color: var(--muted); font-size: 0.85rem; }
+.note { margin: 0 0 4px; color: var(--muted); }
+.alert, .badge { background: var(--warn-bg); color: var(--warn); }
+.alert { margin: 8px 0; padding: 8px 12px; border-radius: 8px; }
+.badge { display: inline-block; margin-left: 6px; padding: 0 8px; border-radius: 999px; font-size: 0.78rem; }
+dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; margin: 0; }
+dt { color: var(--muted); }
+dd { margin: 0; }
+table { width: 100%; table-layout: fixed; border-collapse: collapse; }
+th, td { padding: 6px 4px; border-top: 1px solid var(--line); text-align: left; vertical-align: top; }
+th { border-top: 0; color: var(--muted); font-size: 0.85rem; font-weight: 600; }
+th + th, td + td { width: 3.6rem; text-align: center; }
+.done { color: var(--ok); font-weight: 600; }
+.open { color: var(--warn); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="page">
+  <h1 id="heading">Agent work</h1>
+  <div id="banner" class="alert" role="status" hidden>The database cannot be reached.</div>
+  <nav id="tabs" aria-label="Runs"></nav>
+  <main id="panel"></main>
+</div>
+
+<script id="logic">
+function asList(value) {
+  return Array.isArray(value) ? value : [];
+}
+
+function asText(value) {
+  return typeof value === "string" ? value : "";
+}
+
+function records(value) {
+  return asList(value).filter((entry) => entry !== null && typeof entry === "object");
+}
+
+function texts(value) {
+  return asList(value).filter((entry) => typeof entry === "string" && entry !== "");
+}
+
+function tabLabel(run) {
+  const chat = asText(run?.chat).trim();
+  if (chat) return chat;
+  const pr = Number.isFinite(run?.pr) ? String(run.pr) : asText(run?.pr).trim();
+  if (pr) return pr.startsWith("#") ? pr : "#" + pr;
+  return asText(run?.name);
+}
+
+function partPaths(run) {
+  return texts(run?.parts).map((part) => part.replace(/\/+$/, "")).filter(Boolean);
+}
+
+function sharedParts(left, right) {
+  const shared = [];
+  for (const a of left) {
+    for (const b of right) {
+      if (a === b || a.startsWith(b + "/")) shared.push(a);
+      else if (b.startsWith(a + "/")) shared.push(b);
+    }
+  }
+  return shared.filter((part, index) => shared.indexOf(part) === index).sort();
+}
+
+function overlaps(runs) {
+  const list = records(runs);
+  const found = [];
+  list.forEach((first, index) => {
+    for (const second of list.slice(index + 1)) {
+      if (first.name === second.name) continue;
+      const parts = sharedParts(partPaths(first), partPaths(second));
+      if (parts.length) found.push({ a: first.name, b: second.name, parts });
+    }
+  });
+  return found;
+}
+
+function dated(value) {
+  return records(value)
+    .map((entry) => ({ text: asText(entry.text), date: asText(entry.date) }))
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+}
+
+function overview(data) {
+  const runs = records(data?.runs);
+  const waiting = [];
+  const running = [];
+  for (const run of runs) {
+    const who = { name: asText(run.name), label: tabLabel(run) };
+    for (const text of texts(run.waiting)) waiting.push({ ...who, kind: "waiting", text });
+    for (const text of texts(run.questions)) waiting.push({ ...who, kind: "question", text });
+    running.push({ ...who, stage: asText(run.stage), updated: asText(run.updated) });
+  }
+  return {
+    waiting,
+    running,
+    overlap: overlaps(runs),
+    next: dated(data?.next),
+    done: dated(data?.done).reverse().slice(0, 10),
+    saved: dated(data?.saved),
+  };
+}
+</script>
+
+<script>
+const LISTS = ["runs", "next", "done", "saved"];
+const sources = Object.fromEntries(
+  LISTS.map((name) => [name, { records: [], fresh: false, failed: false }]),
+);
+let late = false;
+let selected = null;
+
+document.getElementById("heading").textContent = document.title;
+
+function el(tag, props, ...children) {
+  const node = document.createElement(tag);
+  for (const [key, value] of Object.entries(props || {})) node.setAttribute(key, value);
+  node.append(...children.flat().filter((child) => child !== null && child !== ""));
+  return node;
+}
+
+function when(iso) {
+  const date = new Date(iso);
+  if (!iso) return "";
+  return Number.isNaN(date.getTime())
+    ? iso
+    : date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
+
+// "Empty" may only be claimed after an answer from the store.
+function note(source, shown, emptyText) {
+  let message = "";
+  if (source.failed) {
+    message = shown ? "Cannot reach the database. This may be out of date." : "Cannot reach the database.";
+  } else if (!source.fresh && late) {
+    message = shown ? "No answer from the database yet. This may be out of date." : "Not reached: no answer from the database.";
+  } else if (!shown) {
+    message = source.fresh ? emptyText : "Loading.";
+  }
+  return message ? el("p", { class: "note" }, message) : null;
+}
+
+function section(title, ...children) {
+  return el("section", null, el("h2", null, title), ...children);
+}
+
+function listSection(title, source, emptyText, rows) {
+  return section(
+    title,
+    note(source, rows.length, emptyText),
+    rows.length ? el("ul", null, rows) : null,
+  );
+}
+
+function overlapBadge() {
+  return el("span", { class: "badge" }, "overlap");
+}
+
+function overviewPanel(runs, overlapping) {
+  const view = overview({
+    runs,
+    next: sources.next.records,
+    done: sources.done.records,
+    saved: sources.saved.records,
+  });
+  const labelOf = (name) => tabLabel(runs.find((run) => run.name === name));
+  const datedRows = (entries) =>
+    entries.map((entry) => el("li", null, entry.text, el("span", { class: "meta" }, when(entry.date))));
+
+  return [
+    listSection("Waiting on you", sources.runs, "Nothing waits on you.", view.waiting.map((entry) =>
+      el("li", null, entry.text,
+        el("span", { class: "meta" }, entry.label + (entry.kind === "question" ? ", question" : ", waiting"))),
+    )),
+    listSection("Running now", sources.runs, "Nothing is running.", view.running.map((run) =>
+      el("li", null,
+        el("strong", null, run.label),
+        overlapping.includes(run.name) ? overlapBadge() : null,
+        el("span", { class: "meta" }, [run.stage, when(run.updated)].filter(Boolean).join(" · "))),
+    )),
+    listSection("Overlap", sources.runs, "No runs overlap.", view.overlap.map((pair) =>
+      el("li", null,
+        el("strong", null, labelOf(pair.a)), " and ", el("strong", null, labelOf(pair.b)),
+        el("span", { class: "meta" }, pair.parts.join(", "))),
+    )),
+    listSection("Next up", sources.next, "Nothing is lined up.", datedRows(view.next)),
+    listSection("Recently done", sources.done, "Nothing is done yet.", datedRows(view.done)),
+    listSection("Saved for later", sources.saved, "Nothing is saved.", datedRows(view.saved)),
+  ];
+}
+
+function runPanel(run, runs) {
+  const pr = String(run.pr ?? "").replace(/^#/, "");
+  const facts = [
+    ["Run", run.name],
+    ["PR", pr ? "#" + pr : "none"],
+    ["Branch", asText(run.branch) || "none"],
+    ["Stage", asText(run.stage) || "unknown"],
+    ["Updated", when(asText(run.updated)) || "unknown"],
+  ];
+  const clashes = overlaps(runs)
+    .filter((pair) => pair.a === run.name || pair.b === run.name)
+    .map((pair) => {
+      const other = pair.a === run.name ? pair.b : pair.a;
+      return el("div", { class: "alert" },
+        "Overlaps with " + tabLabel(runs.find((entry) => entry.name === other)) + " (" + other + "): " + pair.parts.join(", "));
+    });
+  const items = records(run.items).map((item) => {
+    const done = item.state === "done";
+    return el("tr", null,
+      el("td", null, asText(item.text)),
+      el("td", { class: "done" }, done ? "done" : ""),
+      el("td", { class: "open" }, done ? "" : "open"));
+  });
+  const waits = texts(run.waiting).map((text) => el("li", null, text))
+    .concat(texts(run.questions).map((text) => el("li", null, text, el("span", { class: "meta" }, "question"))));
+  const parts = texts(run.parts).map((part) => el("li", null, part));
+
+  return [
+    note(sources.runs, 1, ""),
+    clashes,
+    section(tabLabel(run), el("dl", null, facts.flatMap(([term, value]) => [el("dt", null, term), el("dd", null, value)]))),
+    section("Asked", items.length
+      ? el("table", null,
+        el("thead", null, el("tr", null, el("th", null, "Asked"), el("th", null, "Done"), el("th", null, "Open"))),
+        el("tbody", null, items))
+      : el("p", { class: "note" }, "No items recorded.")),
+    section("Waiting on you", waits.length ? el("ul", null, waits) : el("p", { class: "note" }, "Nothing waits on you.")),
+    section("Parts it changes", parts.length ? el("ul", null, parts) : el("p", { class: "note" }, "No parts recorded.")),
+  ];
+}
+
+function render() {
+  const runs = sources.runs.records;
+  const overlapping = overlaps(runs).flatMap((pair) => [pair.a, pair.b]);
+  const current = runs.find((run) => run.id === selected);
+  if (!current) selected = null;
+
+  const tabs = document.getElementById("tabs");
+  const scrolled = tabs.scrollLeft;
+  const focused = tabs.contains(document.activeElement) ? document.activeElement.dataset.run : undefined;
+  const entries = [{ id: "", label: "Overview" }].concat(
+    runs.map((run) => ({ id: run.id, label: tabLabel(run), clash: overlapping.includes(run.name) })),
+  );
+  const buttons = entries.map((entry) => {
+    const button = el("button", { type: "button", "data-run": entry.id },
+      entry.label, entry.clash ? overlapBadge() : null);
+    if (entry.id === (selected ?? "")) button.setAttribute("aria-current", "page");
+    button.addEventListener("click", () => {
+      selected = entry.id || null;
+      render();
+    });
+    return button;
+  });
+  tabs.replaceChildren(...buttons);
+  tabs.scrollLeft = scrolled;
+  if (focused !== undefined) {
+    buttons.find((button) => button.dataset.run === focused)?.focus({ preventScroll: true });
+  }
+
+  const panel = current ? runPanel(current, runs) : overviewPanel(runs, overlapping);
+  document.getElementById("panel").replaceChildren(...panel.flat().filter(Boolean));
+  document.getElementById("banner").hidden = !LISTS.some((name) => sources[name].failed);
+}
+
+function fail(name) {
+  sources[name].failed = true;
+  render();
+}
+
+function receive(name, snapshot) {
+  const source = sources[name];
+  source.records = snapshot.docs.map((doc) => {
+    const record = { ...doc.data(), id: doc.id };
+    if (name === "runs" && !asText(record.name)) record.name = doc.id;
+    return record;
+  });
+  source.fresh = !snapshot.metadata.fromCache;
+  render();
+}
+
+async function connect() {
+  let db = null;
+  try {
+    db = await window.claude?.use("db");
+  } catch (error) {
+    console.error(error);
+  }
+  if (!db) {
+    LISTS.forEach(fail);
+    return;
+  }
+  for (const name of LISTS) {
+    try {
+      db.collection(name).onSnapshot(
+        (snapshot) => receive(name, snapshot),
+        (error) => {
+          console.error(error);
+          fail(name);
+        },
+      );
+    } catch (error) {
+      console.error(error);
+      fail(name);
+    }
+  }
+}
+
+setTimeout(() => {
+  late = true;
+  render();
+}, 10000);
+render();
+connect();
+</script>
+</body>
+</html>

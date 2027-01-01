@@ -17,6 +17,16 @@ Plan `rule-file-lock-12-30-26`, the first of two PRs: the lock on `~/.claude`. A
 - Not in this PR: the outline and one question about locked-file changes before a PR goes ready (`rule-change-question-12-31-26`), and the builder lane lock (`lane-lock-12-31-26`).
 - Docs: `README.md`, `AGENTS.md`, `docs/pipeline.md`, `docs/known-issues.md`, `docs/architecture.md`, `docs/README.md`, `docs/antigravity-port.md`; `agent-agnostic/hooks/README.md` moved to `docs/agent-agnostic/hooks/README.md` with a link left in its place.
 
+Plan `status-page-offer-12-30-26` (PR 39). Subphases 1.1, 1.2 and 2.1 to 2.4 shipped; specs S1 to S11, S14, S15 and S19 are met on code and tests, and the live checks run after the merge. S12, S13 and S16 to S18 are not in this PR and are saved. Code review round 1 was tentative, proceed; its two findings were fixed. PR review round 1 was tentative, proceed; its fixes make `save-setting.sh` refuse in a submodule, separate git dir or bare repo, make `parts[]` paths relative to the repo root, and correct the docs.
+
+- New skill `status-page`, with `page.html`: one shared artifact page per project, with an overview tab, a tab per run and overlap marks. Usable by hand, outside dae too.
+- New setting `CLAUDE_STATUS_PAGE`, read from the local and the pushed Claude settings, local first. While unset, dae asks once; map, analyze and chat-only prove runs ask for that run only and save nothing.
+- New `save-setting.sh`: saves six dae settings in `.claude/settings.local.json` and refuses every other name. One new `permissions.allow` line in the Claude settings lets it run without a prompt.
+- dae no longer makes a page per run. The asked / done / open table stays in the run's log. Where the page is on, dae keeps the run's tab current and warns about overlap.
+- `cleanup-merged` hands back `status-tab-remove-pending` in place of the old page delete. `document-local` adds or removes the "Agent work page" readme line when dae says so.
+- Tests: new `tests/status-page.test.sh` and `tests/save-setting.test.sh`; `dae-asking`, `cleanup-merged-contract`, `neutral-wording` and `settings-permissions` updated.
+- Docs: `docs/pipeline.md`, `docs/conventions.md`, `docs/architecture.md`, `docs/known-issues.md`, `docs/README.md`.
+
 ## 12-30-26
 
 Plan `test-picker-12-30-26` (PR 37). Subphases 1.1, 1.2 and 2.1 shipped. Code review round 1 was tentative, proceed, with no blocking finding.
