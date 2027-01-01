@@ -1,5 +1,21 @@
 # Changelog
 
+## 01-01-27
+
+Plan `rule-file-lock-12-30-26`, the first of two PRs: the lock on `~/.claude`. All six subphases shipped. Code review rounds 1 and 2 were tentative, proceed, with no blocking finding; five of their findings were fixed.
+
+- Claude's deny list refuses agents' edits to the installed hooks, skills, agents, rules, commands, `CLAUDE.md`, settings, approval records, chat logs and the lock's notes.
+- The GitHub and app tools that merge, and the GitHub tools that write to branches, are denied for every session.
+- New hook `install-lock.py` (turn end and session start): puts changed installed files and the safety parts of `settings.json` back, moves new files aside, tells the user, and says when a merged change is not installed yet.
+- `sync-install.sh` installs only GitHub's `main`, with nothing uncommitted in the source folders and no link other than `README.md`. It records what it installed. A setting the user changed now survives an install.
+- `branch-squash-guard.sh`: no agent merge into `main`, `dev` or the base branch; helpers don't push, except the publisher's checked-out branch; redirects and comments are read correctly, and `cd --`, `-P`, `-L`, `-e` are followed.
+- `push-pr` names the worktree in each push.
+- `claude-install-drift.sh` and the `--check` at session start are gone.
+- The dead size lines in `tests/agent-headers.test.sh` are gone, and the loose sentences left from PR 36 are corrected.
+- Tests: new `tests/install-lock.test.sh` and `tests/sync-install-main-only.test.sh`; the affected tests passed (records in the lane exit reports).
+- Not in this PR: the outline and one question about locked-file changes before a PR goes ready (`rule-change-question-12-31-26`), and the builder lane lock (`lane-lock-12-31-26`).
+- Docs: `docs/pipeline.md`, `docs/known-issues.md`, `docs/architecture.md`, `docs/README.md`, `docs/antigravity-port.md`; `agent-agnostic/hooks/README.md` moved to `docs/agent-agnostic/hooks/README.md` with a link left in its place.
+
 ## 12-30-26
 
 Plan `test-picker-12-30-26` (PR 37). Subphases 1.1, 1.2 and 2.1 shipped. Code review round 1 was tentative, proceed, with no blocking finding.
@@ -19,7 +35,7 @@ Plan `hook-rebuild-12-29-26`, the first small PR of the hook rebuild. Subphases 
 - `smart-test.sh` no longer asks for a test for a script inside the session's temporary folder.
 - Approvals, the lane-files guard, the PR-ready guard and the look-only guard are unchanged.
 - Tests: new `tests/remove-lane.test.sh` and `tests/smart-test-session-tmp.test.sh`; the tests the plan names pass (records in the lane exit reports).
-- Docs: `docs/pipeline.md`, `docs/known-issues.md`, `docs/antigravity-known-items.md`, `docs/antigravity-port.md`, `docs/architecture.md`, `docs/README.md`.
+- Docs: `README.md`, `docs/pipeline.md`, `docs/known-issues.md`, `docs/antigravity-known-items.md`, `docs/antigravity-port.md`, `docs/architecture.md`, `docs/README.md`.
 
 ## 12-29-26
 

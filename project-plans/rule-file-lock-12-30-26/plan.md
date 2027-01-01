@@ -10,14 +10,14 @@
 
 ## Phase syllabus
 - [ ] Phase 1: The lock and the install step
-  - [ ] 1.1: One small Python script that checks and puts back (lane 1)
-  - [ ] 1.2: The install step takes only GitHub's main, and records what it installed (lane 1, after: 1.1)
+  - [x] 1.1: One small Python script that checks and puts back (lane 1)
+  - [x] 1.2: The install step takes only GitHub's main, and records what it installed (lane 1, after: 1.1)
 - [ ] Phase 2: Merges, pushes and a leftover
-  - [ ] 2.1: No agent merge into a restricted branch (lane 2)
-  - [ ] 2.2: Drop the dead size lines from a test (lane 2)
-  - [ ] 2.3: Helper agents never push (lane 2, after: 2.1)
+  - [x] 2.1: No agent merge into a restricted branch (lane 2)
+  - [x] 2.2: Drop the dead size lines from a test (lane 2)
+  - [x] 2.3: Helper agents never push (lane 2, after: 2.1)
 - [ ] Phase 3: Turn it on
-  - [ ] 3.1: Deny list, hook entries, and the old drift checks go (lane 3, after: 1.1, 1.2, 2.1, 2.3)
+  - [x] 3.1: Deny list, hook entries, and the old drift checks go (lane 3, after: 1.1, 1.2, 2.1, 2.3)
 
 ## Goal & scope
 
@@ -242,6 +242,7 @@ Read on 12-31-26 from `code.claude.com/docs/en/`:
   - A commit with no `settings.json` works, and the installed one is not moved aside. An `AGENTS.md` inside an installed skill folder is not moved aside either.
 - **Test oracle:** new contract tests
 - **Test approach:** `tests/install-lock.test.sh` with throwaway repos and homes, one case per line above. Also a control where the check is pointed at a wrong commit and must report.
+- **Shipped:** as planned (lane 1), then rework after code review round 1 (lane 5): a notice already stored is not stored again.
 
 ### 1.2: The install step takes only GitHub's main, and records what it installed
 - **Specs:** S4, S6, S9, S14
@@ -276,6 +277,7 @@ Read on 12-31-26 from `code.claude.com/docs/en/`:
   - A commit with no `settings.json`: the installed one is still there afterwards.
 - **Test oracle:** new contract tests for the refusals; existing suite for the rest
 - **Test approach:** the five existing files build repos with no `origin`. Give each fixture a bare `origin`, push after each fixture commit that is then synced, and copy `install-lock.py` in wherever the Claude target is synced. One assertion must change: C3 in `tests/sync-install-settings-merge.test.sh` says the repo wins on `tui`. It becomes two cases, one where the user changed it and one where the user did not. C7 keeps passing, because there the install still has agentic's old value. The other assertions stay; any further change is listed in the exit report with its reason. `tests/caveman-vendored.test.sh` counts `curl` and `gh` calls: use plain `git fetch`.
+- **Shipped:** as planned (lane 1), with rework after review: a linked source file installs as a real file (lane 5), and any link not named `README.md` is refused (lane 6).
 
 ## Phase 2: Merges, pushes and a leftover
 
@@ -321,6 +323,7 @@ Read on 12-31-26 from `code.claude.com/docs/en/`:
   - Commands other than `gh pr merge` never call `gh`.
 - **Test oracle:** new contract tests
 - **Test approach:** new cases with a fake `gh` first in `PATH` that logs its calls, and a throwaway home, because the base branch also comes from the user's own settings. No case for `gh pr merge` exists in this file today. Also run `tests/pr-ready-hygiene-guard.test.sh` and `tests/agy-port.test.sh`: both name the command or run this guard.
+- **Shipped:** as planned (lane 2), with rework after review: `cd --`, `-P`, `-L` and `-e` are followed, and a variable as PR or repo gets a message to write it out (lane 5); the option skip is for `cd` only, not `pushd` (lane 6).
 
 ### 2.2: Drop the dead size lines from a test
 - **Specs:** S2
@@ -407,6 +410,7 @@ Read on 12-31-26 from `code.claude.com/docs/en/`:
   - `claude-install-drift` appears nowhere outside `docs/`, `project-plans/`, the root `README.md` (the documenter fixes it at Record), the check in `tests/agy-port.test.sh:48` and the move fixture in `tests/sync-install-handover.test.sh:131`.
 - **Test oracle:** new contract tests for the changed rows; existing suite for the rest
 - **Test approach:** in `tests/hook-registrations.test.sh`: drop the drift rows (`:47`, `:171`); counts become 4 for the write tools and 6 for `Stop`; `SessionStart` gets its own check; the deny list check gets the new lines; section 8 parses `.py` files with Python instead of `bash -n`. Also run `tests/settings-permissions.test.sh`, `tests/neutral-wording.test.sh`, `tests/agent-headers.test.sh`, `tests/agy-port.test.sh`, `tests/sync-install-handover.test.sh`, `tests/worktree-reminder.test.sh` and `tests/install-lock.test.sh`.
+- **Shipped:** as planned (lane 3), except `agent-agnostic/hooks/README.md`: a builder may not change a doc outside the docs root, so Record moved it to `docs/agent-agnostic/hooks/README.md`, applied the text and left a link.
 
 ## Base sync
 

@@ -373,9 +373,9 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   configured rung to `resolve-config.sh`),
   `sync-install.sh` (this repo → `~/.claude`, deletions included; run by hand
   from the main checkout after a PR merges and `cleanup-merged` runs, per the
-  project rule `source-push-sync`, and also wired via a `SessionStart` hook in
-  `settings.json`, which runs it in `--check` mode as a passive drift warning
-  on every session start). This repo lands like every other: a `<type>/<name>`
+  project rule `source-push-sync`; it refuses anything that is not exactly
+  GitHub's `main`, see "The lock on `~/.claude`" below). This repo lands like
+  every other: a `<type>/<name>`
   branch, a draft PR from `push-pr`, a user squash merge. The `push-main` skill
   is gone. `plan-lifecycle.sh promote | archive | supersede` take `--commit`,
   which commits exactly the paths the subcommand moved or removed in the same
@@ -402,7 +402,7 @@ Bash, applying to a **consuming** project, not to `agentic` (except
 - `branch-squash-guard.sh` finds the real git subcommand by skipping global options (`-C`, `-c`, `--git-dir`, `--work-tree` and the rest, also in `=` form), and judges a push inside a subshell, a command substitution, a wrapper (`env`, `timeout`, `nice`, `nohup`, `setsid`, `stdbuf`, `time`, `command`) or `bash -c` text the same way. A force push, or a push that names the base, `main` or `dev`, is denied even when the repo cannot be read. On `main`, a Write to an untracked file under `<checkout>/.artifacts/reports/` is allowed, so a chat run can save its notes there; every other write on `main` stays denied. The "finishing a merge" exception now looks in the command's real folder, which closes the old `cd` squash gap. `tests/lib/git-push-forms.tsv` lists the forms the tests run, as a Claude payload and as an Antigravity payload.
 - Run markers. `scope-writes.sh`, `parent-tree-guard.sh` and `workflow-diff-check.sh` walk up from the working folder to find a run. Once the walk has left a linked worktree, they ignore the main-checkout marker of a chat run (`dae-run-detect.sh` holds the check, and a submodule does not count as a linked worktree). A chat run creates a `.live` file in its notes folder, and `resolve-scratch.sh --release <notes-folder>` removes it. When `resolve-scratch.sh` creates the marker, it first writes `.artifacts/scratch-baseline`: one `<content hash> <absolute path>` line for each file that `git status` shows as dirty (an empty or absent hash is skipped), and adds a `baseline-sha256: <sha256 of that file>` line to the marker. In the `scratch` role, `parent-tree-guard.sh` does not flag a dirty path whose current hash equals its baseline line, but only if the baseline is a regular file (not a link) and its sha256 matches exactly one `baseline-sha256:` line in the marker; otherwise it judges every path as before. A marker that already exists never gets a new baseline. `--release` removes the baseline together with the marker. When no other run is live, the same call removes `.artifacts/progress-log.md`, but only if its first line is the chat-run heading. The notes are never removed.
 - `sync-install.sh` run from an outdated copy hands over to the repo copy. It does so only on `main` in the main checkout, when the repo copy matches the last commit, and once (`SYNC_INSTALL_HANDED_OVER=1`). Range mode also installs any source file the install lacks and prints `RESTORED`, even for a file outside the range, so a file removed by hand from the install comes back. It loads the whole script before acting and installs by temp file and rename. `agent-specific/claude/hooks/*` and `agent-specific/claude/rules/*` map to the Claude target only.
-- The five Claude-only hooks (`confirm-record.sh`, `confirm-check.sh`, `lane-bind-on-launch.sh`, `prose-question-guard.sh`, `claude-install-drift.sh`) live in `agent-specific/claude/hooks/` and install flat to `~/.claude/hooks/`. `lane-artifact-shell-guard.sh` allows one exact absolute-path `git mv` of the recorder to that folder and nothing else new.
+- The eight Claude-only hooks (`art-approval-guard.sh`, `art-approval-record.sh`, `confirm-check.sh`, `confirm-record.sh`, `dae-run-record.sh`, `install-lock.py`, `lane-bind-on-launch.sh`, `prose-question-guard.sh`) live in `agent-specific/claude/hooks/` and install flat to `~/.claude/hooks/`. `lane-artifact-shell-guard.sh` allows one exact absolute-path `git mv` of the recorder to that folder and nothing else new.
 - `pgrep-loop-guard.sh` (`agent-agnostic/hooks/`, wired in Claude `PreToolUse` on `Bash` and `Monitor`, and in Antigravity's `bash-guards`) denies a `while` or `until` loop that runs `pgrep -f` or `--full`: that form matches the loop's own shell, so the wait never ends. One-shot `pgrep -f`, `pgrep` without `-f`, `for` loops, quoted text and heredoc bodies pass. In-place `sed -i` and `awk -i` (and their `--in-place` forms) are in `permissions.deny` on Claude and denied by `agy-permissions.sh` on Antigravity. `builder`, `coder` and `contract-tester` are told to change files with Write or Edit only and never to wait with a `pgrep -f` loop.
 - `cleanup-merged` never deletes a remote branch itself. It resolves
   `CLAUDE_GH_AUTO_DELETE` (default `false`) through `resolve-config.sh`: when
@@ -504,8 +504,9 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   `scope-writes.sh`, `parent-tree-guard.sh`, `lane-artifact-shell-guard.sh` and
   every `Stop` hook are unscoped by design (guards must see every call; an `if`
   on `Stop` stops the hook running); `smart-lint`, `smart-test`,
-  `claude-install-drift` and `lane-bind-on-launch` are unscoped because `if`
-  does not match their calls (see `known-issues.md`). The test pins this.
+  `lane-bind-on-launch` are unscoped because `if` does not match their calls
+  (see `known-issues.md`). `install-lock.py check` (`SessionStart` and `Stop`,
+  30) has no `if` either. The test pins this.
 - `pr-ready-hygiene-guard.sh` (`PreToolUse` on Bash) gates the draft-to-ready PR
   flip. It judges each PR the command names, never the cwd branch. Each target
   (number, URL or branch, plus any `-R`/`--repo` value) is resolved through `gh`
@@ -590,7 +591,7 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   no origin ref at all, the branch is compared with the local base branch. The first push of the
   base branch itself still needs approval for every image. The guard fails closed, and it also
   blocks a command that writes an image and commits it, or runs a script or merge and then pushes:
-  run those as separate commands. Details are in `agent-agnostic/hooks/README.md`.
+  run those as separate commands. Details are in [`agent-agnostic/hooks/README.md`](agent-agnostic/hooks/README.md).
 - `build-dispatch.md` step 5 runs `git -C <parent> status --porcelain` after each
   lane-child removal; a non-empty result stops the schedule as an unclaimed write.
 - Wired: `workflow-diff-check.sh` (`Stop`, global via `settings.json`;
@@ -699,7 +700,129 @@ Bash, applying to a **consuming** project, not to `agentic` (except
   the plans-ledger, rather than blaming the current role; ledger `src` lines
   are role-tagged and inherited under `plans_root`, so a moved plan keeps its
   approval), `branch-squash-guard.sh`
-  (`PreToolUse`; enforces the squash-only branch policy per `push-policy`).
+  (`PreToolUse`; enforces the squash-only branch policy per `push-policy`, the
+  merge check and the push check below).
+
+## The lock on `~/.claude`
+
+Agents can't edit the installed files. The way in is a change that is on
+agentic's GitHub `main`. A locked file that changes anyway is put back and the
+user is told. What gets past this is listed in
+[`known-issues.md`](known-issues.md).
+
+### How it works
+
+1. **Deny list.** Claude Code refuses the edit tools, and the simple shell writes
+   it can read, on the locked places.
+2. **Install.** `sync-install.sh` runs only from `main` in the main checkout.
+   Except with `--check`, it fetches, and refuses unless `HEAD` equals
+   `origin/main`, the two source folders (`agent-agnostic/`, `agent-specific/`)
+   hold nothing uncommitted, untracked or ignored, and no link in them has
+   another name than `README.md`. For `~/.claude` it calls `install-lock.py`
+   before and after copying, under one lock file, and the script records the
+   installed commit and the file list.
+3. **Check.** `install-lock.py check` runs when a turn ends and when a session
+   starts. It compares each installed file's git checksum and can-run flag with
+   the recorded commit. A changed or missing file is put back. A new file in
+   `rules/`, `skills/`, `hooks/` or `agents/` is moved aside. At a session start
+   it also says when a merged change is not installed yet (from what was last
+   fetched; it never fetches or installs).
+4. **Branch guard.** `branch-squash-guard.sh` checks where a PR goes before an
+   agent merges it, and who pushes what.
+
+The script's notes are in `~/.claude/install-lock/`: the record, the changed
+copies (`changed/<date-time>/`), the last good `settings.json` with up to five
+older ones (`own/`), and the messages. Copies of the settings are readable only
+by the user. A message shows at once, and one from the end of a turn is given to
+Claude again at the next session start. An install that breaks off leaves an
+`unfinished` note; until an install succeeds, only a damaged or missing settings
+file is repaired.
+
+A linked `README.md` in the source folders installs as a real file.
+
+### Locked places
+
+| Place in `~/.claude` | Agents' edits refused | Checked |
+|---|---|---|
+| `hooks/`, `agents/`, `rules/` | yes | put back |
+| `skills/` | yes | put back, except `skills/synced` and `skills/.trash` |
+| `settings.json` | yes | safety parts put back |
+| `CLAUDE.md`, `commands/` | yes | told once, not put back, older copy kept |
+| `settings.local.json`, `art-approvals/`, `projects/**/*.jsonl`, `install-lock/` | yes | no |
+
+Memory notes, plans, jobs and plugins are not locked.
+
+### `settings.json`
+
+| Part | At the check | At an install |
+|---|---|---|
+| `permissions.deny`, `permissions.ask` | agentic's list | agentic's list |
+| `permissions.allow` | agentic's lines return, added lines stay | the same |
+| `hooks` | events agentic sets go back, other events stay | the same |
+| `disableAllHooks: true`, `defaultMode: "bypassPermissions"` | removed | removed |
+| any other key | left alone | the user's choice stays; a value the user never changed follows agentic |
+| file damaged or gone | last good copy returns, damaged file kept, user told | the same, then the install goes on |
+
+Without a last good copy a damaged file is left as it is, and an install stops.
+A missing file is then made from agentic's copy at an install.
+
+**Repair.** No hook can run in a session that started with a damaged or missing
+settings file. If Claude shows "Settings Error", ask Claude to run
+`~/.claude/hooks/install-lock.py check`. The user's own settings come back, if
+there is a last good copy. Installing agentic again repairs it too.
+
+### Merge check
+
+An agent's `gh pr merge` must be `--squash` and name its PR. The guard asks
+GitHub for the target and refuses `main`, `dev` and the project's base branch.
+It also refuses when it can't check: no PR named, a variable as PR or repo, an
+unknown option or folder, two merges in one command, `GH_REPO=` or `GH_HOST=` in
+front, or `gh` missing, failing or slow (10 seconds). The hotfix escape does not
+lift this. The base branch is read from the local folder and may come from a
+machine-wide setting: if that says `dev`, a repo whose base is `develop` is
+covered only if its own settings say so. A child lane's `git merge` is not
+touched. The GitHub merge tool and the app's "merge when ready" switch are
+denied.
+
+The guard drops redirects and `#` comments when it reads a command, for all its
+checks.
+
+### Push check
+
+| Who | May push |
+|---|---|
+| main session | as before: anything but `main`, `dev` and the base |
+| helper of type `general-purpose` (the publisher's type) | only the branch checked out where the push runs, or in the `git -C` folder |
+| any other helper, or one with no type | nothing |
+
+`push-pr` pushes as `git -C <worktree> push origin <branch>:<branch>`. A wrong
+folder is refused when the branch is named; a bare `git push` pushes whatever
+branch its folder has. The five GitHub tools that write to branches are denied
+for every session: push files, create or update a file, delete a file, create a
+branch, update a PR's branch.
+
+### What holds each promise
+
+| Promise | Held by | Text behind it |
+|---|---|---|
+| edit tools don't change locked places | block: 11 deny entries | `source-push-sync` |
+| a locked file from agentic is put back, a new one moved aside, the user told | hook: `install-lock.py` | none |
+| a change to the user's `CLAUDE.md` or commands is kept and told once | the same hook | none |
+| safety parts of the settings come back | hook and install script | `source-push-sync` |
+| the user's own settings and "always allow" clicks survive | the settings merge in `install-lock.py` | `source-push-sync` |
+| settings copies stay private | the script's file modes; block on `install-lock/` | none |
+| "turn all hooks off" is undone | install script (the hook can't run while hooks are off) | none |
+| a damaged settings file is repaired | hook and install script | none |
+| the same, in a session that started with it | text only until the next install | the repair command above |
+| only GitHub's `main` is installed | install script refuses; the hook puts back other copies | `source-push-sync` |
+| a merged change is not forgotten | hook says so at session start | none |
+| the install is then run | text only | `source-push-sync` |
+| no agent merge into a restricted branch | hook: `branch-squash-guard.sh`; block: 2 entries | `push-policy` |
+| helpers don't push | hook: `branch-squash-guard.sh` | `push-policy`, `push-pr` |
+| no agent uses the branch-writing GitHub tools | block: 5 entries | none |
+| agentic's `main` changes only through a PR | GitHub's own protection | `push-policy` |
+| builders and coders don't write docs | hook: `scope-writes.sh` | the agents' files |
+| the user's `CLAUDE.md` and commands stay out of this repo | text only: a reworded line would pass a compare | review gates |
 
 ## Naming
 

@@ -44,21 +44,21 @@ Copied word for word from the spec of `hook-rebuild-12-29-26`. Only the entries 
 
 | ID | Spec | Status |
 |----|------|--------|
-| S1 | A changed letter in an installed rule file is noticed by checksum, whether the file got longer, shorter or stayed the same length. | `open` |
-| S2 | The wrong and loose sentences left from PR 36 are corrected in the docs and in the saved closed-shell proposal and its spec. | `open` |
-| S3 | Agents cannot edit the locked files in `~/.claude`: every hook, everything dae uses, all rules, skills and agents, the settings, the records of the user's approvals and the chat logs. Model picks, "always allow" clicks, memory notes, plugins and Claude's own working files keep working. | `open` |
-| S4 | The install step copies only code that is on GitHub's main into `~/.claude`, and refuses anything else. | `open` |
-| S5 | A change to a locked file may be written on a branch. Just before the PR is marked ready, the user gets a brief outline of everything it changes there, then one yes/no question, asked again if the text changes after the yes. | `open` |
-| S6 | A locked file that came from agentic and gets changed anyway is put back to the installed version, the changed copy is kept, and the user is told. | `open` |
-| S7 | The user's own `CLAUDE.md` and three commands are locked where they are: agents' edits are refused. If one changes anyway, the change stays, the user is told once, and the older version is kept. Neither their text nor a checksum of it enters the public repo. | `open` |
-| S8 | Agents cannot merge a PR into a restricted branch: `main`, `dev` or the project's base branch. Child lanes and PRs into any other branch can still be merged. The GitHub merge tool and the app's "merge when ready" switch are off for agents. | `open` |
-| S9 | In `settings.json` only the safety parts are put back: the permission lists and the hooks. "Turn all hooks off" and "always skip permission prompts" are undone, whoever set them. Display and other choices the user makes stay, also when agentic is installed again. Model picks and "always allow" clicks stay. | `open` |
-| S10 | A new file in a locked folder that did not come from agentic is moved aside and the user is told. Files there at the install stay. | `open` |
-| S11 | Helper agents cannot push: builder, coder, contract-tester and every other named worker are refused. The publisher can push only the branch checked out where it works. | `open` |
-| S12 | The GitHub tools that write to branches are off for all agents, the main session included: push files, create or update a file, delete a file, create a branch, update a PR's branch. | `open` |
-| S13 | A builder and its helpers can change only the builder's own lane. The merge into the parent is done by the main session. | `open` |
-| S14 | When the check or an install finds `settings.json` damaged or gone, the last good version comes back with the user's own settings, and the safety parts are checked on it. A damaged file is kept aside and the user is told. The copies stay on this machine, readable only by the user. | `open` |
-| S15 | Code over context: each protection in this plan is held by code, meaning a hook, a block in the settings, a script that refuses or GitHub's own protection. Written text is only a backup. Where no code holds it, the plan marks it as text only, with the reason. | `open` |
+| S1 | A changed letter in an installed rule file is noticed by checksum, whether the file got longer, shorter or stayed the same length. | `met` |
+| S2 | The wrong and loose sentences left from PR 36 are corrected in the docs and in the saved closed-shell proposal and its spec. | `met` |
+| S3 | Agents cannot edit the locked files in `~/.claude`: every hook, everything dae uses, all rules, skills and agents, the settings, the records of the user's approvals and the chat logs. Model picks, "always allow" clicks, memory notes, plugins and Claude's own working files keep working. | `met` |
+| S4 | The install step copies only code that is on GitHub's main into `~/.claude`, and refuses anything else. | `met` |
+| S5 | A change to a locked file may be written on a branch. Just before the PR is marked ready, the user gets a brief outline of everything it changes there, then one yes/no question, asked again if the text changes after the yes. | `dropped` |
+| S6 | A locked file that came from agentic and gets changed anyway is put back to the installed version, the changed copy is kept, and the user is told. | `met` |
+| S7 | The user's own `CLAUDE.md` and three commands are locked where they are: agents' edits are refused. If one changes anyway, the change stays, the user is told once, and the older version is kept. Neither their text nor a checksum of it enters the public repo. | `met` |
+| S8 | Agents cannot merge a PR into a restricted branch: `main`, `dev` or the project's base branch. Child lanes and PRs into any other branch can still be merged. The GitHub merge tool and the app's "merge when ready" switch are off for agents. | `met` |
+| S9 | In `settings.json` only the safety parts are put back: the permission lists and the hooks. "Turn all hooks off" and "always skip permission prompts" are undone, whoever set them. Display and other choices the user makes stay, also when agentic is installed again. Model picks and "always allow" clicks stay. | `met` |
+| S10 | A new file in a locked folder that did not come from agentic is moved aside and the user is told. Files there at the install stay. | `met` |
+| S11 | Helper agents cannot push: builder, coder, contract-tester and every other named worker are refused. The publisher can push only the branch checked out where it works. | `met` |
+| S12 | The GitHub tools that write to branches are off for all agents, the main session included: push files, create or update a file, delete a file, create a branch, update a PR's branch. | `met` |
+| S13 | A builder and its helpers can change only the builder's own lane. The merge into the parent is done by the main session. | `dropped` |
+| S14 | When the check or an install finds `settings.json` damaged or gone, the last good version comes back with the user's own settings, and the safety parts are checked on it. A damaged file is kept aside and the user is told. The copies stay on this machine, readable only by the user. | `met` |
+| S15 | Code over context: each protection in this plan is held by code, meaning a hook, a block in the settings, a script that refuses or GitHub's own protection. Written text is only a backup. Where no code holds it, the plan marks it as text only, with the reason. | `met` |
 
 ## Rounds
 
@@ -80,3 +80,6 @@ Copied word for word from the spec of `hook-rebuild-12-29-26`. Only the entries 
 | 12-31-26 | Plan review round 2: rejected, 4 blocking. S12 confirmed by the user: "Yes, off for everyone (Recommended)". S15 added from the user's "hooks over rules". | plan amended, one question and one read-back open |
 | 01-01-27 | Plan review round 3: tentative, 0 blocking. S6 changed: only files from agentic can be put back. Old value: "A locked file that gets changed anyway is put back to the installed version, the changed copy is kept, and the user is told." The script for later agentic plans is saved as `enforcement-table-01-01-27`. | plan amended |
 | 01-01-27 | S15 changed from the user's "Yes, blocks count (Recommended)" and "code over context". Old value: "Each protection in this plan is held by a hook, a deny entry or a refusing script, with rule files only as a backup. Where only text can hold it, the plan says so with the reason." | no question open |
+| 01-01-27 | S5 dropped: not planned in this plan, it is the second PR: "Yes, two PRs (Recommended)", saved as rule-change-question-12-31-26 | dropped |
+| 01-01-27 | S13 dropped: not planned in this plan, its own PR: "Own small PR, right after (Recommended)", saved as lane-lock-12-31-26 | dropped |
+| 01-01-27 | Record. Built and tested in lanes 1 to 6; code review rounds 1 and 2 tentative, proceed. S5 and S13 go to their own PRs. | S1 to S4, S6 to S12, S14 and S15 met as built; live checks are post-landing; root README.md still owed |
