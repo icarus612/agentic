@@ -196,7 +196,7 @@ Shared CLI footer script for Claude Code (`statusLine` in `settings.json`) and A
 
 ## Claude-only hooks
 
-Eight hooks need Claude Code's own payload or `~/.claude` paths, so they live in `agent-specific/claude/hooks/`, not in this folder: `art-approval-guard.sh`, `art-approval-record.sh`, `confirm-check.sh`, `confirm-record.sh`, `dae-run-record.sh`, `install-lock.py`, `lane-bind-on-launch.sh` and `prose-question-guard.sh`. Antigravity's hooks live in `agent-specific/antigravity/hooks/`. A new hook that needs a single tool's payload or paths goes in that tool's folder; only a hook that runs unchanged on both tools belongs here.
+Seven hooks need Claude Code's own payload or `~/.claude` paths, so they live in `agent-specific/claude/hooks/`, not in this folder: `art-approval-guard.sh`, `art-approval-record.sh`, `claude-install-drift.sh`, `confirm-check.sh`, `confirm-record.sh`, `lane-bind-on-launch.sh` and `prose-question-guard.sh`. Antigravity's hooks live in `agent-specific/antigravity/hooks/`. A new hook that needs a single tool's payload or paths goes in that tool's folder; only a hook that runs unchanged on both tools belongs here.
 
 ## Installation
 
