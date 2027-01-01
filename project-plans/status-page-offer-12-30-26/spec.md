@@ -70,6 +70,8 @@ This is now bigger than the small 'offer a page' PR; one PR or pieces (pieces, s
 
 **01-01-27 — typed wizard answer, which way to go** (A: status page first, setup right after, one script that can save six of dae's settings; B: setup first, with the page question inside it; or keep the plan as it was) — a but i want to make sure setup includes other claude env vars and everything else dae related for a project (set up docs, etc.)
 
+**01-01-27 — wizard answers at the plan gate** — "Authorize the guard-hook edits in subphases 2.4?": "authorize". "Status page plan: approve it?": "approve"
+
 ## Specs
 
 | ID | Spec | Status |
