@@ -233,7 +233,7 @@ for TARGET_MODE in "${targets[@]}"; do
   all_source_files() {
     find agent-agnostic agent-specific \( -type f -o -type l -exec test -f {} \; \) ! -name AGENTS.md ! -name .gitkeep \
       \( -path '*/skills/*' -o -path '*/hooks/*' -o -path '*/rules/*' -o -path '*/agents/*' \
-         -o -path 'agent-specific/claude/settings.json' -o -path 'agent-specific/antigravity/hooks.json' \) \
+         -o -path 'agent-specific/claude/settings.json' -o -path 'agent-specific/antigravity/hooks.json' \) -print \
       2>/dev/null | sort
   }
 
