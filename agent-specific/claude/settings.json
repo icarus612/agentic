@@ -102,7 +102,25 @@
       "Bash(sed -i:*)",
       "Bash(sed --in-place:*)",
       "Bash(awk -i:*)",
-      "Bash(awk --in-place:*)"
+      "Bash(awk --in-place:*)",
+      "Edit(~/.claude/rules/**)",
+      "Edit(~/.claude/skills/**)",
+      "Edit(~/.claude/hooks/**)",
+      "Edit(~/.claude/agents/**)",
+      "Edit(~/.claude/commands/**)",
+      "Edit(~/.claude/CLAUDE.md)",
+      "Edit(~/.claude/settings.json)",
+      "Edit(~/.claude/settings.local.json)",
+      "Edit(~/.claude/art-approvals/**)",
+      "Edit(~/.claude/projects/**/*.jsonl)",
+      "Edit(~/.claude/install-lock/**)",
+      "mcp__github__merge_pull_request",
+      "mcp__ccd_pr__set_auto_merge",
+      "mcp__github__push_files",
+      "mcp__github__create_or_update_file",
+      "mcp__github__delete_file",
+      "mcp__github__create_branch",
+      "mcp__github__update_pull_request_branch"
     ],
     "ask": [
       "Bash(git branch -D:*)",
@@ -130,7 +148,8 @@
           },
           {
             "type": "command",
-            "command": "cd ~/repos/agentic 2>/dev/null && ~/.claude/hooks/sync-install.sh --check >&2 || true"
+            "command": "~/.claude/hooks/install-lock.py check",
+            "timeout": 30
           }
         ]
       }
@@ -244,11 +263,6 @@
           },
           {
             "type": "command",
-            "command": "~/.claude/hooks/claude-install-drift.sh",
-            "timeout": 30
-          },
-          {
-            "type": "command",
             "command": "~/.claude/hooks/parent-tree-guard.sh",
             "timeout": 60
           },
@@ -337,6 +351,11 @@
           {
             "type": "command",
             "command": "~/.claude/hooks/guard-audit.sh",
+            "timeout": 30
+          },
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/install-lock.py check",
             "timeout": 30
           }
         ]

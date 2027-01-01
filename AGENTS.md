@@ -18,7 +18,7 @@ agentic/
 │   │                          smart-lint.sh, smart-test.sh, … (wired via settings.json)
 ├── agent-specific/            ← bound to ONE agent tool (never installs to ~/.claude as skills/rules)
 │   ├── claude/                settings.json — versioned source of ~/.claude/settings.json (MERGED, not copied)
-│   │   ├── hooks/             the Claude-only hooks: claude-install-drift.sh, confirm-check.sh,
+│   │   ├── hooks/             the Claude-only hooks: install-lock.py, confirm-check.sh,
 │   │   │                      confirm-record.sh, dae-run-record.sh, lane-bind-on-launch.sh,
 │   │   │                      prose-question-guard.sh
 │   │   └── rules/             claude-runtime.md
@@ -101,7 +101,7 @@ to bindings by `domain:`.
     paths lives in that tool's folder (`agent-specific/claude/hooks/` or
     `agent-specific/antigravity/hooks/`); only a hook that works unchanged on
     both tools goes in `agent-agnostic/hooks/`. The Claude-only hooks are
-    `claude-install-drift.sh`, `confirm-check.sh`, `confirm-record.sh`,
+    `install-lock.py`, `confirm-check.sh`, `confirm-record.sh`,
     `dae-run-record.sh`, `lane-bind-on-launch.sh` and `prose-question-guard.sh`.
 
 Litmus: *"must always hold"* → rule. *"how to do a job"* → skill. *"must happen
