@@ -1,0 +1,344 @@
+#!/usr/bin/env bash
+# Contract test: sync-install.sh installs only origin/main, under the install lock.
+
+set -uo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+REAL_HOME=$(getent passwd "$(id -u)" | cut -d: -f6)
+[ -n "$REAL_HOME" ] || { echo "ABORT: cannot tell the real home" >&2; exit 99; }
+REAL_HOME=$(readlink -m "$REAL_HOME")
+guard() {
+  local p r
+  for p in "$@"; do
+    r=$(readlink -m "$p")
+    case "$r" in "$REAL_HOME"|"$REAL_HOME/.claude"|"$REAL_HOME/.claude/"*) echo "ABORT: real home: $p" >&2; exit 99 ;; esac
+  done
+}
+
+TOP=$(mktemp -d) || exit 99
+trap 'chmod -R u+w "$TOP" 2>/dev/null; rm -rf "$TOP"' EXIT
+export TMPDIR="$TOP" HOME="$TOP/home" XDG_CONFIG_HOME="$TOP/home/.config" PYTHONDONTWRITEBYTECODE=1
+guard "$TOP" "$HOME"
+mkdir -p "$HOME"
+
+PASS=0; FAIL=0
+ok()   { PASS=$((PASS+1)); printf '  PASS  %s\n' "$1"; }
+bad()  { FAIL=$((FAIL+1)); printf '  FAIL  %s\n       %s\n' "$1" "${2:-}"; }
+check(){ [ "$2" = "$3" ] && ok "$1" || bad "$1" "expected '$3', got '$2'"; }
+has()  { case "$2" in *"$3"*) ok "$1" ;; *) bad "$1" "missing '$3' in: $2" ;; esac; }
+there(){ [ -e "$2" ] && ok "$1" || bad "$1" "missing: $2"; }
+gone() { [ ! -e "$2" ] && [ ! -L "$2" ] && ok "$1" || bad "$1" "present: $2"; }
+
+git_() { git -C "$1" -c user.email=t@t -c user.name=t "${@:2}"; }
+push_all() { git_ "$1" add -A >/dev/null && git_ "$1" commit -qm "$2" >/dev/null && git_ "$1" push -q origin main 2>/dev/null; }
+
+settings_src() { # <tui>
+  printf '{\n  "permissions": {"allow": ["Bash(pnpm:*)"], "deny": ["Bash(rm:*)"]},\n  "tui": "%s"\n}\n' "$1"
+}
+
+# sets BASE REPO ORIGIN H
+fixture() {
+  BASE=$(mktemp -d); ORIGIN="$BASE/origin.git"; REPO="$BASE/repo"; H="$BASE/claude-home"
+  guard "$H"
+  git -c init.defaultBranch=main init -q --bare "$ORIGIN"
+  git clone -q "$ORIGIN" "$REPO" 2>/dev/null
+  git -C "$REPO" symbolic-ref HEAD refs/heads/main
+  mkdir -p "$REPO/agent-agnostic/hooks" "$REPO/agent-agnostic/rules" "$REPO/agent-agnostic/skills/s1" \
+           "$REPO/agent-specific/claude/hooks" "$REPO/agent-specific/antigravity/rules" "$REPO/docs"
+  cp "$REPO_ROOT/agent-agnostic/hooks/sync-install.sh" "$REPO/agent-agnostic/hooks/sync-install.sh"
+  cp "$REPO_ROOT/agent-specific/claude/hooks/install-lock.py" "$REPO/agent-specific/claude/hooks/install-lock.py"
+  chmod +x "$REPO/agent-agnostic/hooks/sync-install.sh" "$REPO/agent-specific/claude/hooks/install-lock.py"
+  echo a-v1 > "$REPO/agent-agnostic/rules/a.md"
+  echo b-v1 > "$REPO/agent-agnostic/rules/b.md"
+  echo s-v1 > "$REPO/agent-agnostic/skills/s1/SKILL.md"
+  echo g-v1 > "$REPO/agent-specific/antigravity/rules/g.md"
+  settings_src repo-value > "$REPO/agent-specific/claude/settings.json"
+  echo note > "$REPO/docs/notes.md"
+  echo '*.ignored' > "$REPO/.gitignore"
+  push_all "$REPO" one
+}
+
+run() { # [sync args...] ; sets OUT ERR RC
+  local e="$BASE/stderr"
+  guard "$HOME" "$H"
+  OUT=$(cd "$REPO" && bash agent-agnostic/hooks/sync-install.sh "$@" --no-caveman --home "$H" 2>"$e"); RC=$?
+  ERR=$(cat "$e")
+}
+
+lock_check() { # <event> ; sets COUT
+  guard "$HOME" "$H"
+  COUT=$(printf '{"hook_event_name":"%s"}' "$1" | python3 "$REPO/agent-specific/claude/hooks/install-lock.py" --home "$H" check 2>&1)
+}
+
+jget() { python3 -c 'import json,sys;d=json.load(open(sys.argv[1]));print(eval(sys.argv[2]))' "$1" "$2" 2>&1; }
+
+jedit() { python3 -c 'import json,sys;p=sys.argv[1];d=json.load(open(p));exec(sys.argv[2]);json.dump(d,open(p,"w"),indent=2)' "$1" "$2"; }
+
+snap() { # installed files only, notes folder left out
+  ( cd "$1" && find . -path ./install-lock -prune -o -printf '%p %y %m\n' | sort &&
+    find . -path ./install-lock -prune -o -type f -exec sha256sum {} + | sort )
+}
+
+refused() { # <label> <target flag> ; home must not exist before or after
+  run "$2"
+  [ "$RC" -ne 0 ] && ok "$1: refused" || bad "$1: refused" "exit 0: $OUT $ERR"
+  gone "$1: nothing written to the home" "$H"
+  gone "$1: nothing written under HOME" "$HOME/.claude"
+}
+
+control() { # <label>
+  run --claude
+  check "$1 control: clean checkout installs (exit)" "$RC" "0"
+  check "$1 control: rule installed" "$(cat "$H/rules/a.md" 2>/dev/null)" "$(cat "$REPO/agent-agnostic/rules/a.md")"
+}
+
+echo "== refusals"
+fixture
+cp "$REPO/agent-agnostic/rules/a.md" "$BASE/keep"
+echo local-edit >> "$REPO/agent-agnostic/rules/a.md"
+refused "uncommitted edit" --claude
+has "uncommitted edit: names the file" "$ERR" "a.md"
+cp "$BASE/keep" "$REPO/agent-agnostic/rules/a.md"
+control "uncommitted edit"
+
+fixture
+cp "$REPO/agent-specific/claude/settings.json" "$BASE/keep"
+settings_src local-edit > "$REPO/agent-specific/claude/settings.json"
+git_ "$REPO" add agent-specific/claude/settings.json
+refused "staged edit in agent-specific" --claude
+has "staged edit: names the file" "$ERR" "settings.json"
+cp "$BASE/keep" "$REPO/agent-specific/claude/settings.json"
+git_ "$REPO" add agent-specific/claude/settings.json
+control "staged edit"
+
+fixture
+echo new > "$REPO/agent-agnostic/rules/untracked-one.md"
+refused "untracked file" --claude
+has "untracked file: names the file" "$ERR" "untracked-one.md"
+rm "$REPO/agent-agnostic/rules/untracked-one.md"
+control "untracked file"
+
+fixture
+echo x > "$REPO/agent-specific/claude/hooks/left.ignored"
+check "ignored fixture: git really ignores it" "$(git -C "$REPO" status --porcelain)" ""
+refused "ignored file" --claude
+has "ignored file: names the file" "$ERR" "left.ignored"
+rm "$REPO/agent-specific/claude/hooks/left.ignored"
+control "ignored file"
+
+fixture
+echo a-v2 > "$REPO/agent-agnostic/rules/a.md"
+git_ "$REPO" commit -qam unpushed
+refused "unpushed commit" --claude
+git_ "$REPO" push -q origin main 2>/dev/null
+control "unpushed commit"
+
+fixture
+git clone -q "$ORIGIN" "$BASE/other" 2>/dev/null
+echo a-v2 > "$BASE/other/agent-agnostic/rules/a.md"
+push_all "$BASE/other" elsewhere
+refused "behind origin (not yet fetched)" --claude
+git_ "$REPO" pull -q --ff-only origin main >/dev/null 2>&1
+control "behind origin"
+check "behind origin control: newer rule installed" "$(cat "$H/rules/a.md" 2>/dev/null)" "a-v2"
+
+fixture
+mv "$ORIGIN" "$ORIGIN.away"
+refused "unreachable origin" --claude
+has "unreachable origin: says origin" "$ERR" "origin"
+mv "$ORIGIN.away" "$ORIGIN"
+control "unreachable origin"
+
+fixture
+run nosuchref..HEAD --claude
+[ "$RC" -ne 0 ] && ok "bad range: refused" || bad "bad range: refused" "$OUT"
+gone "bad range: nothing written to the home" "$H"
+control "bad range"
+
+fixture
+echo local-edit >> "$REPO/agent-specific/antigravity/rules/g.md"
+refused "antigravity target, uncommitted edit" --agy
+git_ "$REPO" checkout -q -- agent-specific/antigravity/rules/g.md
+run --agy
+check "antigravity control: clean checkout installs" "$RC" "0"
+there "antigravity control: rule installed" "$H/rules/a.md"
+gone "antigravity target gets no install lock" "$H/install-lock"
+
+for which in folder lockfile; do
+  fixture
+  mkdir -p "$H" "$BASE/elsewhere"
+  if [ "$which" = folder ]; then
+    ln -s "$BASE/elsewhere" "$H/install-lock"
+  else
+    mkdir -m 700 "$H/install-lock"; : > "$BASE/elsewhere/target"; ln -s "$BASE/elsewhere/target" "$H/install-lock/lock"
+  fi
+  before=$(snap "$H"; find "$BASE/elsewhere" -printf '%P %s\n' | sort)
+  run --claude
+  [ "$RC" -ne 0 ] && ok "linked $which: refused" || bad "linked $which: refused" "$OUT"
+  check "linked $which: nothing written" "$(snap "$H"; find "$BASE/elsewhere" -printf '%P %s\n' | sort)" "$before"
+  rm -rf "$H"
+  control "linked $which"
+done
+
+echo "== what does not stop an install"
+fixture
+echo more >> "$REPO/docs/notes.md"
+echo loose > "$REPO/loose.txt"
+echo x > "$REPO/docs/left.ignored"
+run --claude
+check "edits outside the source folders: exit 0" "$RC" "0"
+there "edits outside the source folders: installed" "$H/rules/a.md"
+
+echo "== clean checkout"
+fixture
+run --claude
+check "clean install: exit 0" "$RC" "0"
+check "clean install: rule" "$(cat "$H/rules/a.md" 2>/dev/null)" "a-v1"
+check "clean install: settings" "$(jget "$H/settings.json" 'd["tui"]')" "repo-value"
+check "install-lock folder is 0700" "$(stat -c %a "$H/install-lock" 2>/dev/null)" "700"
+gone "clean install: no unfinished" "$H/install-lock/unfinished"
+check "record names HEAD" "$(jget "$H/install-lock/record.json" 'd["commit"]')" "$(git -C "$REPO" rev-parse HEAD)"
+lock_check SessionStart
+check "check right after install prints nothing (session start)" "$COUT" ""
+lock_check Stop
+check "check right after install prints nothing (end of turn)" "$COUT" ""
+echo tampered > "$H/rules/a.md"
+lock_check Stop
+has "positive control: check does report a changed rule" "$COUT" "a.md"
+
+echo "== range runs hand over the whole list"
+fixture
+run --claude
+echo more >> "$REPO/docs/notes.md"; push_all "$REPO" docs-only
+run HEAD~1..HEAD --claude
+check "no changed units: exit 0" "$RC" "0"
+check "no changed units: record moves to HEAD" "$(jget "$H/install-lock/record.json" 'd["commit"]')" "$(git -C "$REPO" rev-parse HEAD)"
+check "no changed units: record holds every file" \
+  "$(jget "$H/install-lock/record.json" 'all(k in d["files"] for k in ("rules/a.md","rules/b.md","skills/s1/SKILL.md","hooks/install-lock.py","settings.json"))')" "True"
+
+echo "== a failing finish"
+fixture
+mv "$REPO/agent-specific/claude/hooks/install-lock.py" "$REPO/agent-specific/claude/hooks/install-lock-real.py"
+cat > "$REPO/agent-specific/claude/hooks/install-lock.py" <<'EOF'
+import os, runpy, sys
+sys.dont_write_bytecode = True
+if "finish" in sys.argv:
+    sys.exit(1)
+runpy.run_path(os.path.join(os.path.dirname(os.path.abspath(__file__)), "install-lock-real.py"), run_name="__main__")
+EOF
+push_all "$REPO" stub
+run --claude
+there "failing finish: copies had run" "$H/rules/a.md"
+check "failing finish: sync exits 1" "$RC" "1"
+
+echo "== a sync that fails halfway"
+if [ "$(id -u)" = 0 ]; then
+  bad "halfway failure" "cannot be induced as root"
+else
+  fixture
+  run --claude
+  echo a-v2 > "$REPO/agent-agnostic/rules/a.md"
+  mkdir -p "$REPO/agent-agnostic/agents"; echo x-v1 > "$REPO/agent-agnostic/agents/x.md"
+  push_all "$REPO" two
+  mkdir -p "$H/agents"; chmod 555 "$H/agents"
+  run --claude
+  [ "$RC" -ne 0 ] && ok "halfway: sync fails" || bad "halfway: sync fails" "$OUT"
+  there "halfway: unfinished left" "$H/install-lock/unfinished"
+  cp "$REPO/agent-agnostic/rules/a.md" "$H/rules/a.md"
+  lock_check SessionStart
+  has "halfway: session start says broke off" "$COUT" "broke off"
+  lock_check Stop
+  check "halfway: nothing old put over new" "$(cat "$H/rules/a.md")" "a-v2"
+  chmod 755 "$H/agents"
+  run --claude
+  check "halfway: second sync exit 0" "$RC" "0"
+  gone "halfway: unfinished cleared" "$H/install-lock/unfinished"
+  check "halfway: file arrives" "$(cat "$H/agents/x.md" 2>/dev/null)" "x-v1"
+  lock_check SessionStart
+  check "halfway: check quiet afterwards" "$COUT" ""
+fi
+
+echo "== damaged settings.json with a last good copy"
+for state in finished broke-off; do
+  fixture
+  run --claude
+  jedit "$H/settings.json" 'd["model"]="opus"; d["permissions"]["allow"].append("Bash(mine:*)")'
+  lock_check Stop
+  there "$state: last good copy saved" "$H/install-lock/own/settings.json"
+  [ "$state" = broke-off ] && : > "$H/install-lock/unfinished"
+  printf '{"perm-DAMAGED' > "$H/settings.json"
+  run --claude
+  check "$state: install goes through" "$RC" "0"
+  check "$state: user's model kept" "$(jget "$H/settings.json" 'd.get("model")')" "opus"
+  check "$state: user's allow kept" "$(jget "$H/settings.json" '"Bash(mine:*)" in d["permissions"]["allow"]')" "True"
+  has "$state: damaged file kept aside" "$(cat "$H"/install-lock/changed/*/settings.json 2>/dev/null)" "DAMAGED"
+  gone "$state: no unfinished" "$H/install-lock/unfinished"
+done
+
+echo "== damaged or missing settings.json without a last good copy"
+fixture
+run --claude
+rm -rf "$H/install-lock/own"
+echo a-v2 > "$REPO/agent-agnostic/rules/a.md"; push_all "$REPO" two
+cp "$H/settings.json" "$BASE/good.json"
+printf '{"perm-DAMAGED' > "$H/settings.json"
+before=$(snap "$H")
+run --claude
+[ "$RC" -ne 0 ] && ok "no good copy: refused" || bad "no good copy: refused" "$OUT"
+check "no good copy: no installed file changed" "$(snap "$H")" "$before"
+cp "$BASE/good.json" "$H/settings.json"
+run --claude
+check "no good copy control: repaired file installs" "$RC" "0"
+check "no good copy control: new rule arrives" "$(cat "$H/rules/a.md")" "a-v2"
+rm -rf "$H/install-lock/own"; rm "$H/settings.json"
+run --claude
+check "missing without a copy: exit 0" "$RC" "0"
+check "missing without a copy: made from agentic's" "$(jget "$H/settings.json" 'd["tui"]')" "repo-value"
+
+echo "== a deleted rule, no range"
+fixture
+run --claude
+there "deleted rule control: installed first" "$H/rules/b.md"
+git_ "$REPO" rm -q agent-agnostic/rules/b.md; push_all "$REPO" del
+run --claude
+check "deleted rule: exit 0" "$RC" "0"
+gone "deleted rule: gone from rules/" "$H/rules/b.md"
+there "deleted rule: other rule stays" "$H/rules/a.md"
+
+echo "== settings changed in a commit older than the range"
+fixture
+run --claude
+chmod 640 "$H/settings.json"
+settings_src newer-value > "$REPO/agent-specific/claude/settings.json"; push_all "$REPO" settings
+echo a-v2 > "$REPO/agent-agnostic/rules/a.md"; push_all "$REPO" rule
+run HEAD~1..HEAD --claude
+check "older settings change: exit 0" "$RC" "0"
+check "older settings change: arrives" "$(jget "$H/settings.json" 'd["tui"]')" "newer-value"
+check "merged settings keeps the installed mode" "$(stat -c %a "$H/settings.json")" "640"
+
+echo "== a commit with no settings.json"
+for mode in range full; do
+  fixture
+  run --claude
+  jedit "$H/settings.json" 'd["model"]="opus"'
+  cp "$H/settings.json" "$BASE/before.json"
+  git_ "$REPO" rm -q agent-specific/claude/settings.json; push_all "$REPO" nosettings
+  if [ "$mode" = range ]; then run HEAD~1..HEAD --claude; else run --claude; fi
+  check "no source ($mode): exit 0" "$RC" "0"
+  check "no source ($mode): installed settings stay" "$(cmp -s "$BASE/before.json" "$H/settings.json" && echo same)" "same"
+done
+
+echo "== --check stays offline and writes nothing"
+fixture
+run --claude
+mv "$ORIGIN" "$ORIGIN.away"
+settings_src edited-value > "$REPO/agent-specific/claude/settings.json"
+echo a-edit > "$REPO/agent-agnostic/rules/a.md"
+before=$(find "$H" -printf '%P %y %m %s %T@\n' | sort)
+run --claude --check
+has "--check: reports the edited settings" "$OUT $ERR" "STALE (claude): settings.json"
+check "--check: writes nothing" "$(find "$H" -printf '%P %y %m %s %T@\n' | sort)" "$before"
+
+printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
+[ "$FAIL" = 0 ]

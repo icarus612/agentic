@@ -51,11 +51,21 @@ else
 fi
 
 copy="$SANDBOX/repo"; home="$SANDBOX/home"
-mkdir -p "$copy" "$home"
-( cd "$REPO_ROOT" && tar --exclude=./.git --exclude=./.workflows --exclude=./node_modules -cf - . ) | ( cd "$copy" && tar -xf - )
-git -C "$copy" -c init.defaultBranch=main init -q
+REAL_HOME=$(getent passwd "$(id -u)" | cut -d: -f6)
+[ -n "$REAL_HOME" ] || { echo "ABORT: cannot tell the real home" >&2; exit 99; }
+export HOME="$SANDBOX/user-home" XDG_CONFIG_HOME="$SANDBOX/user-home/.config" PYTHONDONTWRITEBYTECODE=1
+for p in "$HOME" "$home"; do
+  case "$(readlink -m "$p")" in "$(readlink -m "$REAL_HOME")"|"$(readlink -m "$REAL_HOME")/.claude"|"$(readlink -m "$REAL_HOME")/.claude/"*)
+    echo "ABORT: real home: $p" >&2; exit 99 ;; esac
+done
+mkdir -p "$HOME" "$home"
+git -c init.defaultBranch=main init -q --bare "$SANDBOX/origin.git"
+git clone -q "$SANDBOX/origin.git" "$copy" 2>/dev/null
+git -C "$copy" symbolic-ref HEAD refs/heads/main
+( cd "$REPO_ROOT" && tar --exclude=./.git --exclude=./.workflows --exclude=./node_modules --exclude=__pycache__ -cf - . ) | ( cd "$copy" && tar -xf - )
 git -C "$copy" -c user.email=t@t -c user.name=t add -A >/dev/null 2>&1
 git -C "$copy" -c user.email=t@t -c user.name=t commit -qm init >/dev/null 2>&1
+git -C "$copy" push -q origin main >/dev/null 2>&1
 
 out=$( cd "$copy" && bash agent-agnostic/hooks/sync-install.sh --claude --home "$home" --full 2>&1 ); rc=$?
 [ "$rc" -eq 0 ] && ok "full sync exits 0" || bad "full sync exits 0" "rc=$rc: $out"
