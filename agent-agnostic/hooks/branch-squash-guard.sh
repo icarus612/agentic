@@ -872,6 +872,8 @@ check_pr_merge() {
         ;;
     esac
   done
+  # the word splitter hands a substitution over as "$"
+  [[ "$pr$repo" != *[\$\`]* ]] || deny "write the PR number and repo out in full ('$shown')."
   [ "$npr" -ne 0 ] || deny "name the PR to merge ('$shown') — $tail."
   [ "$npr" -eq 1 ] || deny "more than one PR word ('$shown') — $tail."
   [ -n "$cur_dir" ] && [ -d "$cur_dir" ] || deny "the folder this merge runs in is unknown ('$shown') — $tail."
@@ -978,7 +980,10 @@ for rec in "${records[@]}"; do
   # no opinion rather than guessing.
   case "${words[0]}" in
     cd | pushd)
-      nd="${words[1]:-}"
+      i=1
+      while [[ "${words[i]:-}" =~ ^-[LPe@]+$ ]]; do i=$((i + 1)); done
+      [ "${words[i]:-}" != -- ] || i=$((i + 1))
+      nd="${words[i]:-}"
       [ -n "$nd" ] || continue
       case "$nd" in -*) continue ;; esac
       if nd=$(join_path "$cur_dir" "$nd") && [ -d "$nd" ]; then

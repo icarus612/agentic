@@ -124,7 +124,8 @@ if [ "$check" = 0 ]; then
     || err "can't reach origin to fetch main — nothing synced"
   [ "$(git rev-parse HEAD)" = "$(git rev-parse refs/remotes/origin/main)" ] \
     || err "HEAD is not origin/main — pull or push first"
-  dirty=$(git status --porcelain --untracked-files=all --ignored -- agent-agnostic agent-specific) \
+  mapfile -t linked < <(find agent-agnostic agent-specific -type l -exec readlink -f {} \; 2>/dev/null)
+  dirty=$(git status --porcelain --untracked-files=all --ignored -- agent-agnostic agent-specific "${linked[@]}") \
     || err "git status failed — nothing synced"
   [ -z "$dirty" ] \
     || err "source files differ from origin/main: $(printf '%s\n' "$dirty" | cut -c4- | tr '\n' ' ')"
@@ -216,7 +217,7 @@ for TARGET_MODE in "${targets[@]}"; do
     if [ -d "$src" ]; then
       tmp="$dest.sync-tmp.$$"
       rm -rf "$tmp"
-      cp -R "$src" "$tmp" || { echo "sync-install: copy failed for $unit ($TARGET_MODE)" >&2; rm -rf "$tmp"; fail=1; return; }
+      cp -RL "$src" "$tmp" || {echo "sync-install: copy failed for $unit ($TARGET_MODE)" >&2; rm -rf "$tmp"; fail=1; return; }
       rm -rf "$dest"
       mv "$tmp" "$dest" || { echo "sync-install: install failed for $unit ($TARGET_MODE)" >&2; rm -rf "$tmp"; fail=1; return; }
       diff -r "$src" "$dest" >/dev/null || { echo "sync-install: verify failed for $unit ($TARGET_MODE)" >&2; fail=1; return; }
@@ -230,7 +231,7 @@ for TARGET_MODE in "${targets[@]}"; do
   }
 
   all_source_files() {
-    find agent-agnostic agent-specific -type f ! -name AGENTS.md ! -name .gitkeep \
+    find agent-agnostic agent-specific \( -type f -o -type l -exec test -f {} \; \) ! -name AGENTS.md ! -name .gitkeep \
       \( -path '*/skills/*' -o -path '*/hooks/*' -o -path '*/rules/*' -o -path '*/agents/*' \
          -o -path 'agent-specific/claude/settings.json' -o -path 'agent-specific/antigravity/hooks.json' \) \
       2>/dev/null | sort
@@ -297,11 +298,11 @@ for TARGET_MODE in "${targets[@]}"; do
     ranged=$(printf '%b' "$units" | sort -u | sed '/^$/d')
     while IFS= read -r p; do
       rel=$(install_path "$p"); [ -n "$rel" ] || continue
-      [ -e "$claude_home/$rel" ] && continue
+      [ -e "$claude_home/$rel" ] && { [ ! -L "$p" ] || diff -q "$p" "$claude_home/$rel" >/dev/null; } && continue
       u=$(unit_of "$rel")
       printf '%s\n' "$ranged" | grep -qxF -- "$u" && continue
       units="$units$u\n"
-      restored="$restored$u\n"
+      [ -e "$claude_home/$rel" ] || restored="$restored$u\n"
     done < <(all_source_files)
   fi
 

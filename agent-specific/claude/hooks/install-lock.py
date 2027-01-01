@@ -703,7 +703,7 @@ def run_check(install):
                 stored = kept
                 notices.unlink(missing_ok=True)
             elif run:
-                write_file(notices, ("\n".join(kept + run) + "\n").encode())
+                write_file(notices, ("\n".join(dict.fromkeys(kept + run)) + "\n").encode())
         except OSError as error:
             run.append(f"could not use install-lock/notices: {describe(error)}")
     tell(session, run, stored)
