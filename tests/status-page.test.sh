@@ -330,6 +330,7 @@ if [ -f "$SKILL" ]; then
   present "update: record path" 'runs/<run-name>' "$TMP/update"
   present "update: one record per run" 'one record per run' "$J"
   present "update: version check" 'version' "$TMP/update"
+  present "update: parts relative to the repo root" "relative to the repo.{1,3}s root folder" "$TMP/update"
   present "update: no secrets" 'secrets' "$J"
   present "update: never republish for data" '(never|not) republish' "$J"
 

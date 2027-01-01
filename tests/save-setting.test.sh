@@ -239,6 +239,42 @@ run CLAUDE_STATUS_PAGE false
 check "home file: write exits 0" "$RC" "0"
 check "home file: untouched" "$(cksum "$HOME/.claude/settings.json")" "$HBEFORE"
 
+tree() { find "$@" -print | LC_ALL=C sort; find "$@" -type f -exec cksum {} + | LC_ALL=C sort; }
+
+not_a_tree() { # label checkout entry watched-dirs...
+  local label="$1" dir="$2" entry="$3" before after; shift 3
+  check "$label control: first worktree entry" \
+    "$(git -C "$dir" worktree list --porcelain | head -n 1)" "worktree $entry"
+  check "$label control: entry is not a work tree" \
+    "$(git -C "$entry" rev-parse --is-inside-work-tree 2>/dev/null)" "false"
+  check "$label control: settings file is ignored" \
+    "$(git -C "$dir" check-ignore .claude/settings.local.json)" ".claude/settings.local.json"
+  before=$(tree "$@")
+  run_in "$dir" CLAUDE_STATUS_PAGE true
+  after=$(tree "$@")
+  check "$label: exit 1" "$RC" "1"
+  check "$label: stderr message" "$(cat "$TMP/err")" \
+    "save-setting: $entry is not a work tree (a submodule, separate git dir or bare repo), so a value saved there would never be read"
+  check "$label: nothing written or created" "$after" "$before"
+}
+
+new_repo; SUBSRC="$R"
+new_repo; SUPER="$R"
+git -C "$SUPER" -c protocol.file.allow=always submodule --quiet add "$SUBSRC" sub
+git -C "$SUPER" commit -qm submodule
+not_a_tree "A1 submodule" "$SUPER/sub" "$SUPER/.git/modules/sub" "$SUPER"
+
+SUBWT="$TMP/subwt"
+git -C "$SUPER/sub" worktree add -q -b feature/s "$SUBWT"
+not_a_tree "A2 linked worktree of a submodule" "$SUBWT" "$SUPER/.git/modules/sub" "$SUPER" "$SUBWT"
+
+SEP="$TMP/separate"; SEPGIT="$TMP/separate.git"
+git init -q -b main --separate-git-dir "$SEPGIT" "$SEP"
+printf '.claude/settings.local.json\n' > "$SEP/.gitignore"
+git -C "$SEP" add .gitignore
+git -C "$SEP" commit -qm init
+not_a_tree "A3 separate git dir" "$SEP" "$SEPGIT" "$SEP" "$SEPGIT"
+
 echo
 echo "$PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ]
