@@ -1,16 +1,5 @@
 #!/usr/bin/env bash
-# install-lock.test.sh
-#
-# SYNOPSIS
-#   bash tests/install-lock.test.sh
-#
-# DESCRIPTION
-#   Contract test for agent-specific/claude/hooks/install-lock.py. One case per
-#   acceptance line. Every repo, origin and home is a throwaway under mktemp -d.
-#
-# EXIT CODES
-#   0  every case passed
-#   1  at least one assertion failed, or a safety guard tripped
+# Contract test for install-lock.py; every repo, origin and home is a throwaway.
 
 set -uo pipefail
 export PYTHONDONTWRITEBYTECODE=1
