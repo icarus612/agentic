@@ -14,10 +14,10 @@
 
 | ID | Spec | Status |
 |----|------|--------|
-| S1 | An installed file whose source is a link, today the hooks README, is treated like every other installed file: changed or deleted, it comes back from the installed commit, a changed copy is kept, and the user is told. | `open` |
-| S2 | After an install that broke off, the next install keeps a copy of each agentic file that was edited by hand in between, `settings.json` included, and tells the user. | `open` |
-| S3 | When agentic ships a name the user already uses for a single file in `rules/`, `hooks/` or `agents/`, or for a plain file or link where a skill or agent folder goes, the install keeps a copy of the user's one and tells the user. | `open` |
-| S4 | PR 39 is taken into this branch first, and nothing of either side is lost or doubled. | `open` |
+| S1 | An installed file whose source is a link, today the hooks README, is treated like every other installed file: changed or deleted, it comes back from the installed commit, a changed copy is kept, and the user is told. | `met` |
+| S2 | After an install that broke off, the next install keeps a copy of each agentic file that was edited by hand in between, `settings.json` included, and tells the user. | `met` |
+| S3 | When agentic ships a name the user already uses for a single file in `rules/`, `hooks/` or `agents/`, or for a plain file or link where a skill or agent folder goes, the install keeps a copy of the user's one and tells the user. | `met` |
+| S4 | PR 39 is taken into this branch first, and nothing of either side is lost or doubled. | `met` |
 
 ## Rounds
 
@@ -26,3 +26,4 @@
 | 01-01-27 | S1 to S4 derived from the ask. "A plain file or link where a folder goes" in S3 comes from the main session's reading of gap 3, not from the user's words. | planned |
 | 01-01-27 | S2 made clearer after plan gate round 1: `settings.json` is named. Old value: "After an install that broke off, the next install keeps a copy of each agentic file that was edited by hand in between, and tells the user." | plan revised |
 | 01-01-27 | S2 made simpler after plan gate round 2: the whole `settings.json` counts. Old value: "`settings.json` with changed safety parts included". | plan revised |
+| 01-01-27 | Record. Built in lanes 9 to 11; code review round 1 tentative, proceed, 0 blocking, 7 non-blocking: two fixed, the rest written down. S1 to S3 rest on the lane 10 and 11 tests, S4 on the lane 9 checks. | S1 to S4 met; live checks are post-landing |

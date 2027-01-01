@@ -795,19 +795,30 @@ Claude again at the next session start. An install that breaks off leaves an
 `unfinished` note; until an install succeeds, only a damaged or missing settings
 file is repaired.
 
-A linked `README.md` in the source folders installs as a real file.
+A linked `README.md` in the source folders installs as a real file. The check
+treats it like any other installed file: it puts it back from the link's target
+in the recorded commit.
 
-An install keeps your own files and links inside a skill or agent folder that it
-replaces, and also when agentic removes that folder. `keep_user_files` in
-`sync-install.sh` runs `install-lock.py keep` to do this, for the Claude target
-only.
+Before an install replaces or deletes a file, `keep_user_files` in
+`sync-install.sh` runs `install-lock.py keep`, for the Claude target only. A file
+or link that is neither the recorded version nor the new one is copied to
+`install-lock/changed/` and named. This covers single files and skill and agent
+folders, also after an install that broke off. If the copy fails, that file or
+folder is not replaced and the install fails.
 
-- A file of yours where agentic now ships one is replaced. A copy is kept in
-  `install-lock/changed/`.
+- Your own files and links inside a skill or agent folder are carried over into
+  the new one, also when agentic removes that folder.
+- A file, link or folder of yours where agentic now ships a file in such a folder
+  is copied, then replaced. So is a single file or link at a name agentic ships.
 - A file added to such a folder after the first install does not stay there. The
   check moves it to `install-lock/changed/`.
-- If your files can't be carried over, the install fails and the old folder
-  stays.
+
+`settings.json` is merged, not replaced. `install-lock.py begin` copies the whole
+file to `install-lock/changed/` before an install when the check could not vouch
+for it: an earlier install broke off, there is no record, the recorded commit
+can't be read or is not on `main`, agentic's `settings.json` at that commit is
+missing or can't be read, or the file changed during the check. If that copy
+fails, the install stops before it installs anything.
 
 ### Locked places
 
@@ -879,6 +890,7 @@ branch, update a PR's branch.
 | a change to the user's `CLAUDE.md` or commands is kept and told once | the same hook | none |
 | safety parts of the settings come back | hook and install script | `source-push-sync` |
 | the user's own settings and "always allow" clicks survive | the settings merge in `install-lock.py` | `source-push-sync` |
+| a changed or unknown file is copied before an install replaces it | install script: `sync-install.sh` and `install-lock.py` | none |
 | settings copies stay private | the script's file modes; block on `install-lock/` | none |
 | "turn all hooks off" is undone | install script (the hook can't run while hooks are off) | none |
 | a damaged settings file is repaired | hook and install script | none |

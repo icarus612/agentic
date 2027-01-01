@@ -8,10 +8,10 @@
 
 ## Phase syllabus
 - [ ] Phase 1: Take in PR 39
-  - [ ] 1.1: Merge main into this branch (lane 9)
+  - [x] 1.1: Merge main into this branch (lane 9)
 - [ ] Phase 2: Close the gaps
-  - [ ] 2.1: Put a linked source file back like any other (lane 10, after: 1.1)
-  - [ ] 2.2: Copy a changed or unknown file before an install replaces it (lane 10, after: 2.1)
+  - [x] 2.1: Put a linked source file back like any other (lane 10, after: 1.1)
+  - [x] 2.2: Copy a changed or unknown file before an install replaces it (lane 10, after: 2.1)
 
 ## Goal & scope
 

@@ -752,7 +752,7 @@ What the check does not notice:
 - An added "allow" line, new entries under other hook events, and changes to `autoMode`, `statusLine` or `env` (which holds the base branch the merge check uses). `skipDangerousModePermissionPrompt` is left to the user.
 - `disableAllHooks: true` stops the check. The next install removes it from `~/.claude/settings.json`; nothing removes it from a project's settings. The deny list still works.
 - A rewrite of a file that had no source at the install. A new file named `AGENTS.md` or `.gitkeep`. Anything in `skills/synced`.
-- After an install that broke off, nothing is checked until one succeeds; only a damaged or missing settings file is repaired.
+- After an install that broke off, nothing is checked until one succeeds; only a damaged or missing settings file is repaired. The next install copies a changed file before it replaces it.
 - No hook starts the repair in a session that began with a damaged or missing settings file. A session already running is not covered by any docs read.
 - A merged change nobody has fetched gets no "not installed yet" line.
 - Another open session does not hear of a put-back.
@@ -767,7 +767,8 @@ Settings:
 Linked sources:
 
 - Only `README.md` may be a link under the two source folders. The install refuses any other. One is a link today, `agent-agnostic/hooks/README.md`.
-- The check does not put back a changed installed copy of a linked `README.md`, and says nothing. The next install puts it back without keeping a copy; `--check` reports it.
+- A link to another link is not put back.
+- An edited linked `README.md` can be reported as "put back" after an install; the copy is still kept.
 - A change only to a link's target gives no "not installed yet" line.
 - A link that points outside the repo stops the install with "git status failed".
 
@@ -780,9 +781,21 @@ Install and notes:
 - A read-only `settings.json` fails the install partway and leaves the unfinished note.
 - A locked top folder that is a link gets no new-file check and no put-back; the user is told.
 - An install needs GitHub. A PR that lands between the pull and the install makes it refuse until the next pull.
-- The first install has no record. In a skill or agent folder it installs, each file that differs from agentic's new one counts as yours, so expect "kept a copy of" lines. A file that agentic dropped earlier stays.
-- An install that fails while it carries your files over leaves the old folder. A retry can keep a second copy of the same file.
+- The first install has no record. Each file it installs that differs from agentic's new one is copied, single files too, and so is `settings.json`, so expect "kept a copy of" lines. A single file it drops is copied and removed; a file that agentic dropped earlier stays.
+- An install that fails while it copies or carries over your files leaves the old file or folder. A retry can keep a second copy of the same file.
 - An empty folder of yours inside a skill or agent folder is not carried over.
+- After an install that broke off, a newer or ranged install can copy and name files that nobody edited.
+- `settings.json` can be copied and named although nobody edited it: after a broken-off install, with no record, when the recorded commit or agentic's settings in it can't be read, or when the file changed during the check.
+- A hook event, or an `ask` or `deny` list, that only the new version sets replaces yours without naming it. The older file is in `install-lock/own/settings-old/` until five newer ones replace it.
+- An edit of the safety parts of `settings.json` while an install is running gets no copy.
+- With no record, after a break-off, or at a name that is new to the record, a folder of yours where agentic ships a single file is not copied. The install fails and leaves it there.
+- A full install reports an edited file that agentic dropped as "moved aside". A dangling link of yours at a dropped name is copied and removed.
+- A named pipe at an agentic name fails the install only if the install replaces that name. Otherwise it is moved to `install-lock/changed/` and agentic's file is put back.
+- A named pipe or socket of yours inside a skill or agent folder can make installs fail until you remove it. The message may not name the file.
+- A stop or a failure during the folder swap can leave a skill half removed, with the new copy and your files in `<folder>.sync-tmp.<n>`. The next good install moves it to `install-lock/changed/`; with no record it stays.
+- With no record, a skill or agent folder that agentic removed is reported deleted but stays in use, because its files count as yours.
+- When a file in a skill folder becomes a folder of the same name, the install says "moved aside" about agentic's own new folder, then writes it again.
+- A message names at most 10 files, then "and N more". All copies are made.
 
 Merge check misses:
 
@@ -807,6 +820,6 @@ Outside all of this:
 
 Not yet checked live: that the app shows the message, which agent type `push-pr` reports to hooks, and the blocks themselves. See the post-landing checks of `rule-file-lock-12-30-26`.
 
-**Source.** `agent-specific/claude/hooks/install-lock.py`, `agent-agnostic/hooks/sync-install.sh`, `agent-agnostic/hooks/branch-squash-guard.sh`; the plan, code review and exit reports of `rule-file-lock-12-30-26`.
+**Source.** `agent-specific/claude/hooks/install-lock.py`, `agent-agnostic/hooks/sync-install.sh`, `agent-agnostic/hooks/branch-squash-guard.sh`; the plans, code reviews and exit reports of `rule-file-lock-12-30-26` and `rule-file-lock-gaps-01-01-27`.
 
 **Status.** Meant to shrink with the closed shell and the lane lock, both later PRs.

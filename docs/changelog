@@ -17,6 +17,15 @@ Plan `rule-file-lock-12-30-26`, the first of two PRs: the lock on `~/.claude`. A
 - Not in this PR: the outline and one question about locked-file changes before a PR goes ready (`rule-change-question-12-31-26`), and the builder lane lock (`lane-lock-12-31-26`).
 - Docs: `README.md`, `AGENTS.md`, `docs/pipeline.md`, `docs/known-issues.md`, `docs/architecture.md`, `docs/README.md`, `docs/antigravity-port.md`; `agent-agnostic/hooks/README.md` moved to `docs/agent-agnostic/hooks/README.md` with a link left in its place.
 
+Plan `rule-file-lock-gaps-01-01-27`, on the same branch and PR as the lock: closes three gaps in it. Subphases 1.1, 2.1 and 2.2 shipped. Code review round 1 was tentative, proceed, with no blocking finding and seven non-blocking ones; two were fixed and the rest are written down.
+
+- A changed or deleted installed hooks README now comes back like every other installed file.
+- Before an install replaces or deletes a file that is neither the recorded version nor the new one, it keeps a copy and says so. This covers edits made after an install that broke off, and your own single file or link at a name agentic ships.
+- An install copies the whole `settings.json` first when the check could not vouch for it, for example after a broken-off install or with no record.
+- `main`, with PR 39, is merged into the branch.
+- Tests: new cases in `tests/install-lock.test.sh` and `tests/sync-install-main-only.test.sh`; the affected tests passed (records in the lane exit reports).
+- Docs: `docs/pipeline.md`, `docs/known-issues.md`, `docs/antigravity-known-items.md`, `docs/README.md`, `docs/architecture.md`.
+
 Plan `status-page-offer-12-30-26` (PR 39). Subphases 1.1, 1.2 and 2.1 to 2.4 shipped; specs S1 to S11, S14, S15 and S19 are met on code and tests, and the live checks run after the merge. S12, S13 and S16 to S18 are not in this PR and are saved. Code review round 1 was tentative, proceed; its two findings were fixed. PR review round 1 was tentative, proceed; its fixes make `save-setting.sh` refuse in a submodule, separate git dir or bare repo, make `parts[]` paths relative to the repo root, and correct the docs.
 
 - New skill `status-page`, with `page.html`: one shared artifact page per project, with an overview tab, a tab per run and overlap marks. Usable by hand, outside dae too.

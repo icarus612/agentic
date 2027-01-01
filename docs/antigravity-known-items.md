@@ -38,6 +38,10 @@ Things to know when running `agentic` on Antigravity, plus the one boundary clea
   1. First-run `go install` of the private `pixel-art-builder` repo needs `BypassSandbox: true`.
   2. Invoke `~/.gemini/config/hooks/mark-spec.sh` explicitly if `~/.gemini/config/hooks` is not on `PATH`.
 
+### `sync-install.sh --agy`: a link to a folder at a new file name
+
+With your own link to a folder where agentic ships a new single file, the install fails and leaves a `*.sync-tmp.*` file in the linked folder.
+
 ### `statusline.py` activation
 - `sync-install.sh` installs `statusline.py` to both `~/.claude/hooks/` and `~/.gemini/config/hooks/`, and wires Claude Code automatically via `agent-specific/claude/settings.json`.
 - Because `sync-install.sh` does not modify `~/.gemini/antigravity-cli/settings.json`, enable the footer once inside `agy`:
